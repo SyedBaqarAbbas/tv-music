@@ -1646,9 +1646,20 @@ public final class NativeTvActivity extends Activity {
     }
     private static void textChanged(TextView view,String value){if(!value.contentEquals(view.getText()))view.setText(value);}
     private int dp(float value){return NativeUi.dp(this,value);}
-    private static final class Entry{
+    static final class Entry{
         final String id;final NativeTrack track;final boolean current,past;
         Entry(String id,NativeTrack track,boolean current,boolean past){this.id=id;this.track=track;this.current=current;this.past=past;}
+
+        Bundle shiftArgs(List<Entry> visible,int delta){
+            // DiffUtil can retain this row's listeners across snapshots that recreate every Entry.
+            int at=0;
+            while(at<visible.size()&&!id.equals(visible.get(at).id))at++;
+            if(at==visible.size()||visible.get(at).current)return null;
+            int target=at+delta;
+            if(target<0||target>=visible.size()||visible.get(target).current)return null;
+            int before=delta<0?target:target+1;
+            return NativePlaybackCommands.moveArgs(id,before<visible.size()?visible.get(before).id:"");
+        }
     }
     private final class MoreHolder extends RecyclerView.ViewHolder{
         MoreHolder(Runnable more){
@@ -1853,10 +1864,8 @@ public final class NativeTvActivity extends Activity {
         }
         private void shift(Entry entry,int delta){
             if(!moving.isEmpty())return;
-            int at=visible.indexOf(entry),target=at+delta;
-            if(at<0||target<0||target>=visible.size()||visible.get(target).current)return;
-            int before=delta<0?target:target+1;
-            send(NativePlaybackCommands.MOVE,NativePlaybackCommands.moveArgs(entry.id,before<visible.size()?visible.get(before).id:""),"Queue updated.");
+            Bundle args=entry.shiftArgs(visible,delta);
+            if(args!=null)send(NativePlaybackCommands.MOVE,args,"Queue updated.");
         }
         @Override public int getItemCount(){return visible.size();}
     }
