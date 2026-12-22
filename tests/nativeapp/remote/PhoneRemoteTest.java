@@ -79,10 +79,17 @@ public final class PhoneRemoteTest {
             check(!RemoteArtwork.trusted(URI.create(url)));
         JSONObject batch=new JSONObject().put("ids",new JSONArray(Arrays.asList(id,id)));
         check(one.selection(batch).equals(Arrays.asList(song,song)));
-        one.remember(new NativeTrack(id,"Sample","Artist","Release",90,original,NativeTrack.Type.MUSIC_VIDEO));
+        var linked=new NativeTrack(id,"Sample","Artist","Release",90,original,NativeTrack.Type.MUSIC_VIDEO,
+                "UC_artist","MPRE_release");
+        JSONObject visible=one.remember(linked);
+        check(!visible.has("artistId")&&!visible.has("albumId"));
+        var saved=Phones.Phone.decode(Phones.Phone.encode(linked));
+        check(saved.artistId.equals("UC_artist")&&saved.albumId.equals("MPRE_release"));
         one.remember(song);
         check(one.selection(batch).get(0).type==NativeTrack.Type.MUSIC_VIDEO);
         check(one.selection(batch).get(0).album.equals("Release"));
+        check(one.selection(batch).get(0).artistId.equals("UC_artist"));
+        check(one.selection(batch).get(0).albumId.equals("MPRE_release"));
         rejected(()->late.selection(batch));
         rejected(()->one.selection(new JSONObject().put("ids",new JSONArray(Collections.nCopies(201,id)))));
         phones.grant(one,Phones.LOCAL);

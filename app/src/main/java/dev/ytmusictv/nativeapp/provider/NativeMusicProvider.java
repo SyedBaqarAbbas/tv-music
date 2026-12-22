@@ -150,7 +150,7 @@ public final class NativeMusicProvider implements AutoCloseable {
             if (filter == Filter.VIDEO && track.type == NativeTrack.Type.SONG) continue;
             if (filter == Filter.VIDEO && track.type == NativeTrack.Type.UNKNOWN) {
                 track = new NativeTrack(track.videoId, track.title, track.artist, track.album,
-                        track.durationSeconds, track.thumbnailUrl, NativeTrack.Type.VIDEO);
+                        track.durationSeconds, track.thumbnailUrl, NativeTrack.Type.VIDEO, track.artistId, track.albumId);
             }
             rows.add(track);
         }
@@ -393,7 +393,7 @@ public final class NativeMusicProvider implements AutoCloseable {
             String albumArtist = albumArtist(header);
             String albumImage = albumArtwork(header);
             if (albumImage.isEmpty()) albumImage = secureArtwork(album.thumbnailUrl);
-            List<NativeTrack> tracks = new ArrayList<>(albumMetadata(parseAlbumTracks(response, 200), albumArtist, album.title, albumImage));
+            List<NativeTrack> tracks = new ArrayList<>(albumMetadata(parseAlbumTracks(response, 200), albumArtist, album.title, albumImage, album.id));
             boolean allRowsReadable = tracks.size() == albumRowCount(albumShelf(response));
             String next = continuation(albumShelf(response));
             Set<String> seen = new HashSet<>();
@@ -401,7 +401,7 @@ public final class NativeMusicProvider implements AutoCloseable {
             while (!next.isEmpty() && tracks.size() < 200 && pages++ < 3 && seen.add(next)) {
                 JSONObject following = api("browse", new JSONObject().put("continuation", next), false);
                 if (albumShelf(following) == null) break;
-                List<NativeTrack> additional = albumMetadata(parseAlbumTracks(following, 200 - tracks.size()), albumArtist, album.title, albumImage);
+                List<NativeTrack> additional = albumMetadata(parseAlbumTracks(following, 200 - tracks.size()), albumArtist, album.title, albumImage, album.id);
                 allRowsReadable &= additional.size() == albumRowCount(albumShelf(following));
                 tracks.addAll(additional);
                 next = continuation(albumShelf(following));
@@ -422,7 +422,7 @@ public final class NativeMusicProvider implements AutoCloseable {
         String image = albumArtwork(header);
         if (image.isEmpty()) image = secureArtwork(fallbackImage);
         return albumMetadata(parseTrackRows(new JSONObject().put("rows", contents), limit, true),
-                albumArtist(header), header == null ? "" : text(header.optJSONObject("title")), image);
+                albumArtist(header), header == null ? "" : text(header.optJSONObject("title")), image, "");
     }
     private static String secureArtwork(String url) { return url != null && url.startsWith("https://") ? url : ""; }
     private static String albumArtwork(JSONObject header) {
@@ -431,11 +431,12 @@ public final class NativeMusicProvider implements AutoCloseable {
         JSONObject thumbnails = renderer == null ? null : renderer.optJSONObject("thumbnail");
         return thumbnail(thumbnails == null ? null : thumbnails.optJSONArray("thumbnails"));
     }
-    private static List<NativeTrack> albumMetadata(List<NativeTrack> rows, String artist, String title, String image) {
+    private static List<NativeTrack> albumMetadata(List<NativeTrack> rows, String artist, String title, String image, String albumId) {
         List<NativeTrack> result = new ArrayList<>(rows.size());
         for (NativeTrack track : rows) result.add(new NativeTrack(track.videoId, track.title,
                 track.artist.isEmpty() ? artist : track.artist, track.album.isEmpty() ? title : track.album,
-                track.durationSeconds, track.thumbnailUrl.isEmpty() ? image : track.thumbnailUrl, track.type));
+                track.durationSeconds, track.thumbnailUrl.isEmpty() ? image : track.thumbnailUrl, track.type,
+                track.artistId, albumId.isEmpty() ? track.albumId : albumId));
         return Collections.unmodifiableList(result);
     }
     private static JSONObject albumHeader(JSONObject response) {
@@ -1039,7 +1040,7 @@ public final class NativeMusicProvider implements AutoCloseable {
         String title = text(titleText);
         if (title.isEmpty() || title.equals("[Deleted video]") || title.equals("[Private video]")
                 || title.equals("Deleted video") || title.equals("Private video")) return null;
-        String artist = "", album = "";
+        String artist = "", album = "", artistId = "", albumId = "";
         int duration = 0;
         for (int index = 1; index < columns.length(); index++) {
             JSONObject description = columnText(columns.optJSONObject(index));
@@ -1054,8 +1055,12 @@ public final class NativeMusicProvider implements AutoCloseable {
                 JSONObject browse = endpoint == null ? null : endpoint.optJSONObject("browseEndpoint");
                 String type = browse == null ? "" : pathString(browse,
                         "browseEndpointContextSupportedConfigs", "browseEndpointContextMusicConfig", "pageType");
-                if (type.contains("ALBUM")) album = label;
+                if (type.contains("ALBUM")) {
+                    album = label;
+                    albumId = browse.optString("browseId");
+                }
                 else if (type.contains("ARTIST") || type.contains("USER_CHANNEL")) {
+                    if (artistId.isEmpty()) artistId = browse.optString("browseId");
                     if (artists.length() > 0) artists.append(", ");
                     artists.append(label);
                 }
@@ -1110,7 +1115,21 @@ public final class NativeMusicProvider implements AutoCloseable {
                 album = parts[last - 1];
             }
         }
-        return new NativeTrack(id, title, artist, album, duration, image, type);
+        // Compact search rows keep the targets in their own Go to artist/album actions.
+        // Other menu actions (playlists, radio, etc.) must never become shortcuts.
+        if (artistId.isEmpty() || albumId.isEmpty()) {
+            Object items = path(row, "menu", "menuRenderer", "items");
+            if (items instanceof JSONArray) {
+                JSONArray menu = (JSONArray) items;
+                for (int i = 0; i < Math.min(40, menu.length()); i++) {
+                    String target = pathString(menu.optJSONObject(i), "menuNavigationItemRenderer",
+                            "navigationEndpoint", "browseEndpoint", "browseId");
+                    if (artistId.isEmpty() && target.startsWith("UC")) artistId = target;
+                    if (albumId.isEmpty() && target.startsWith("MPRE")) albumId = target;
+                }
+            }
+        }
+        return new NativeTrack(id, title, artist, album, duration, image, type, artistId, albumId);
     }
 
     private static JSONObject columnText(JSONObject column) {
@@ -1138,6 +1157,10 @@ public final class NativeMusicProvider implements AutoCloseable {
         return builder.toString();
     }
     private static String pathString(JSONObject object, String... path) {
+        Object value = path(object, path);
+        return value instanceof String ? (String) value : "";
+    }
+    private static Object path(JSONObject object, String... path) {
         Object current = object;
         for (String key : path) {
             if (current instanceof JSONObject) current = ((JSONObject) current).opt(key);
@@ -1146,7 +1169,7 @@ public final class NativeMusicProvider implements AutoCloseable {
                 catch (NumberFormatException ignored) { return ""; }
             } else return "";
         }
-        return current instanceof String ? (String) current : "";
+        return current;
     }
     private static String thumbnail(JSONArray entries) {
         if (entries == null) return "";

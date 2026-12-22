@@ -63,15 +63,20 @@ public final class Phones {
             if(known!=null&&known!=track){
                 NativeTrack.Type type=track.type;
                 if(type==NativeTrack.Type.UNKNOWN||type==NativeTrack.Type.VIDEO&&known.isVideoSource)type=known.type;
-                if(type!=track.type||track.artist.isEmpty()||track.album.isEmpty()||track.durationSeconds==0){
+                boolean retainArtist=track.artistId.isEmpty()&&!known.artistId.isEmpty()
+                        &&(track.artist.isEmpty()||track.artist.equals(known.artist));
+                boolean retainAlbum=track.albumId.isEmpty()&&!known.albumId.isEmpty()
+                        &&(track.album.isEmpty()||track.album.equals(known.album));
+                if(type!=track.type||track.artist.isEmpty()||track.album.isEmpty()||track.durationSeconds==0||retainArtist||retainAlbum){
                     track=new NativeTrack(id,track.title,track.artist.isEmpty()?known.artist:track.artist,
                             track.album.isEmpty()?known.album:track.album,
                             track.durationSeconds==0?known.durationSeconds:track.durationSeconds,
-                            track.thumbnailUrl.isEmpty()?known.thumbnailUrl:track.thumbnailUrl,type);
+                            track.thumbnailUrl.isEmpty()?known.thumbnailUrl:track.thumbnailUrl,type,
+                            retainArtist?known.artistId:track.artistId,retainAlbum?known.albumId:track.albumId);
                 }
             }
             songs.put(id,track);
-            return encode(track).put("art",cover(track.thumbnailUrl));
+            return publicTrack(track).put("art",cover(track.thumbnailUrl));
         }
         public synchronized List<NativeTrack> selection(JSONObject request) throws JSONException {
             JSONArray ids=request.getJSONArray("ids");
@@ -85,13 +90,20 @@ public final class Phones {
             return selected;
         }
         public static JSONObject encode(NativeTrack t) throws JSONException {
+            JSONObject saved=publicTrack(t);
+            if(!t.artistId.isEmpty())saved.put("artistId",t.artistId);
+            if(!t.albumId.isEmpty())saved.put("albumId",t.albumId);
+            return saved;
+        }
+        private static JSONObject publicTrack(NativeTrack t) throws JSONException {
             return new JSONObject().put("id",t.videoId).put("title",t.title).put("artist",t.artist)
                     .put("album",t.album).put("duration",t.durationSeconds).put("art",t.thumbnailUrl).put("video",t.isVideoSource)
                     .put("type",t.type.name());
         }
         public static NativeTrack decode(JSONObject o) throws JSONException {
             return new NativeTrack(o.getString("id"),o.getString("title"),o.optString("artist"),o.optString("album"),
-                    o.optInt("duration"),o.optString("art"),NativeTrack.Type.restore(o.optString("type"),o.optBoolean("video")));
+                    o.optInt("duration"),o.optString("art"),NativeTrack.Type.restore(o.optString("type"),o.optBoolean("video")),
+                    o.optString("artistId"),o.optString("albumId"));
         }
         synchronized void change(int mask){
             if(permissions!=mask){permissions=mask;rightsVersion++;songs.clear();covers.clear();}

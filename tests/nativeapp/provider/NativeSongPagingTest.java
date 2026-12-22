@@ -19,6 +19,10 @@ public final class NativeSongPagingTest {
     private static JSONObject text(String label) throws Exception {
         return new JSONObject().put("simpleText", label);
     }
+    private static JSONObject target(String id) throws Exception {
+        return new JSONObject().put("navigationEndpoint", new JSONObject()
+                .put("browseEndpoint", new JSONObject().put("browseId", id)));
+    }
     private static JSONArray songs(int first, int end) throws Exception {
         JSONArray rows = new JSONArray();
         for (int i = first; i < end; i++) {
@@ -113,6 +117,14 @@ public final class NativeSongPagingTest {
             JSONArray runs = new JSONArray();
             for (String part : new String[]{"Artist", " • ", i == 2 ? "1M views" : "Release", " • ", "3:35"})
                 runs.put(new JSONObject().put("text", part));
+            if (i == 1) {
+                JSONArray items = new JSONArray();
+                for (String id : new String[]{"VLplaylist", "MPRE_release", "UC_primary", "UC_other"})
+                    items.put(new JSONObject().put("menuNavigationItemRenderer", target(id)));
+                row.put("menu", new JSONObject().put("menuRenderer", new JSONObject().put("items", items)));
+            }
+            if (i == 2) row.put("menu", new JSONObject().put("menuRenderer", new JSONObject()
+                    .put("items", new JSONArray().put(new JSONObject().put("menuNavigationItemRenderer", target("UC_bad/id"))))));
             columns.put(new JSONObject().put("musicResponsiveListItemFlexColumnRenderer",
                     new JSONObject().put("text", new JSONObject().put("runs", runs))));
         }
@@ -120,10 +132,13 @@ public final class NativeSongPagingTest {
         JSONObject response = section(new JSONArray().put(new JSONObject().put("musicShelfRenderer", tracks)));
         List<NativeTrack> releases = NativeMusicProvider.firstPage("example", Filter.SONG, response).tracks;
         check(releases.size() == 2 && releases.get(0).title.equals("Example"));
+        check(releases.get(0).artistId.equals("UC_primary") && releases.get(0).albumId.equals("MPRE_release"));
+        check(releases.get(1).artistId.isEmpty() && releases.get(1).albumId.isEmpty());
         check(releases.get(0).album.equals("Release") && releases.get(0).durationSeconds == 215);
         check(NativeMusicProvider.firstPage("example live", Filter.SONG, response).tracks.get(0).title.endsWith("(Live)"));
         tracks.put("title", text("Videos"));
         List<NativeTrack> clips = NativeMusicProvider.firstPage("example", Filter.VIDEO, response).tracks;
+        check(clips.get(0).artistId.isEmpty() && clips.get(0).albumId.isEmpty());
         check(clips.size() == 1 && clips.get(0).album.isEmpty() && clips.get(0).type == NativeTrack.Type.MUSIC_VIDEO);
 
         NativeSongPage search = NativeSongPage.search(preview.tracks, "graham", Filter.SONG, "first");
