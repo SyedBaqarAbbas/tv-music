@@ -7,13 +7,16 @@ import static org.robolectric.util.ReflectionHelpers.*;
 import android.os.Bundle;
 import android.os.Looper;
 import android.view.View;
+import android.webkit.CookieManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import androidx.media3.common.Player;
 import androidx.recyclerview.widget.RecyclerView;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
+import dev.ytmusictv.nativeapp.provider.MusicHttpShadow;
 import java.util.ArrayList;
 import java.util.Map;
+import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -40,6 +43,49 @@ public class NowPlayingControlsTest {
         callInstanceMethod(app, "applySnapshot", ClassParameter.from(Bundle.class, snapshot));
     }
 
+    private void awaitWrite(NativeTvActivity app) throws Exception {
+        for (int i=0; i<200 && getField(app, "likeWriter")!=null; i++) {
+            Thread.sleep(5);
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertNull(getField(app, "likeWriter"));
+    }
+
+    @Test @Config(shadows = MusicHttpShadow.class)
+    public void signedInHeartUpdatesBothListsAndKeepsTheTvCopyOnRejection() throws Exception {
+        assertTrue(MusicHttpShadow.installed());
+        var activity = Robolectric.buildActivity(NativeTvActivity.class).create();
+        try {
+            var app = activity.get();
+            CookieManager.getInstance().setCookie("https://music.youtube.com", "SAPISID=test-only");
+            Button heart = getField(app, "heart");
+            ArrayList<NativeTrack> liked = getField(app, "library");
+            TvFavourites saved = getField(app, "favourites");
+            snapshot(app, "song_id_100", Player.REPEAT_MODE_OFF);
+            NativeTrack original = getField(app, "playing");
+            heart.performClick();
+            snapshot(app, "song_id_101", Player.REPEAT_MODE_OFF);
+            awaitWrite(app);
+            assertEquals("https://music.youtube.com/youtubei/v1/like/like?prettyPrint=false", MusicHttpShadow.url);
+            assertEquals(original.videoId, new JSONObject(MusicHttpShadow.body).getJSONObject("target").getString("videoId"));
+            assertTrue(saved.contains(original));
+            assertEquals(original.videoId, liked.get(0).videoId);
+            assertFalse(heart.isSelected());
+            snapshot(app, original.videoId, Player.REPEAT_MODE_OFF);
+            heart.performClick();
+            awaitWrite(app);
+            assertTrue(MusicHttpShadow.url.contains("/like/removelike?"));
+            assertTrue(liked.isEmpty());
+            assertFalse(saved.contains(original));
+            MusicHttpShadow.reject = true;
+            heart.performClick();
+            awaitWrite(app);
+            assertTrue(heart.isSelected());
+            assertTrue(saved.contains(original));
+            assertTrue(liked.isEmpty());
+        } finally { activity.destroy(); }
+    }
+
     @Test public void heartFollowsTheRecordingAndRepeatFollowsTheSession() throws Exception {
         var activity = Robolectric.buildActivity(NativeTvActivity.class).create();
         try {
@@ -54,11 +100,7 @@ public class NowPlayingControlsTest {
             heart.performClick();
             assertTrue(heart.isSelected());
             // No Music cookies. The TV save still survives the account check.
-            for (int i=0; i<100 && getField(app, "likeWriter")!=null; i++) {
-                Thread.sleep(5);
-                Shadows.shadowOf(Looper.getMainLooper()).idle();
-            }
-            assertNull(getField(app, "likeWriter"));
+            awaitWrite(app);
             snapshot(app, "song_id_101", Player.REPEAT_MODE_ALL);
             assertFalse(heart.isSelected());
             assertTrue(repeat.isSelected());
