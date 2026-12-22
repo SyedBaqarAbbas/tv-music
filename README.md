@@ -36,7 +36,7 @@ The native preview uses Java Android Views, recycled lists, one Media3 player/se
 
 TV and phone searches start in **Songs**. The dedicated Songs and Videos filters use separate YouTube Music results and pagination from the first request. **Videos** finds video edits, performances and uploads. Switching filters keeps the query. The TV shares up to eight recent public result pages for two minutes. Each browser keeps its own position. The app uses provider metadata to identify recordings. It favors a release over an adjacent alternate take of the same song when the query leaves the version open. A Song label alone cannot guarantee a studio master. Playing, queuing and saving keep the selected recording ID.
 
-In **Songs** or **Videos**, move down to **Show more** to extend the results. Open an artist through **Search → Artists** and choose **Songs** to browse that artist’s tracks. **Show more** reveals up to 20 additional songs at a time and moves focus to the first new song. Back restores the loaded results. The catalogue determines which recordings are available.
+In search results for **Songs** or **Videos**, move down to **Show more** to extend the list. On an artist’s **Songs** tab, keep scrolling to load up to 20 more songs at a time. Loading starts when five or fewer songs remain below the visible rows. If loading stalls, select **Show more** to retry. **Back** restores the loaded results. The catalogue determines which recordings are available.
 
 On an artist page, choose **Play all** beside **Songs** and **Releases** to replace the queue and start the artist’s songs in catalogue order. It loads beyond the preview automatically and skips repeated recordings. The queue holds up to 200 songs.
 
