@@ -152,6 +152,12 @@ public final class NativeSongPagingTest {
         NativeTrack linked = NativeMusicProvider.recordingLinks(old, queue);
         check(linked.artistId.equals("UC_artist") && linked.albumId.equals("MPRE_original"));
         check(linked.videoId.equals(old.videoId) && linked.title.equals(old.title) && old.artistId.isEmpty());
+        NativeTrack missing = new NativeTrack(old.videoId, old.title, old.artist, "", 0, "", false);
+        NativeTrack discovered = NativeMusicProvider.recordingLinks(missing, queue);
+        check(discovered.album.equals("Release") && discovered.albumId.equals("MPRE_original"));
+        check(missing.album.isEmpty() && missing.albumId.isEmpty());
+        NativeTrack video = new NativeTrack(old.videoId, old.title, old.artist, "", 0, "", true);
+        check(NativeMusicProvider.recordingLinks(video, queue).album.isEmpty());
         credits.getJSONObject(1).put("text", "Other edition");
         check(NativeMusicProvider.recordingLinks(old, queue).albumId.isEmpty());
 

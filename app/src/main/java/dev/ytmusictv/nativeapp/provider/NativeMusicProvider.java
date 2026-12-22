@@ -277,15 +277,19 @@ public final class NativeMusicProvider implements AutoCloseable {
             JSONObject byline = row.optJSONObject("longBylineText");
             JSONArray runs = byline == null ? null : byline.optJSONArray("runs");
             if (runs == null) break;
-            String artistId = track.artistId, albumId = track.albumId;
+            String artistId = track.artistId, albumId = track.albumId, album = track.album;
             for (int j = 0; j < Math.min(runs.length(), 40); j++) {
                 JSONObject run = runs.optJSONObject(j);
                 String id = pathString(run, "navigationEndpoint", "browseEndpoint", "browseId");
                 if (artistId.isEmpty() && id.startsWith("UC")) artistId = id;
-                if (albumId.isEmpty() && id.startsWith("MPRE")
-                        && track.album.equalsIgnoreCase(run.optString("text").trim())) albumId = id;
+                if (!id.startsWith("MPRE") || !albumId.isEmpty() && !albumId.equals(id)) continue;
+                String release = run.optString("text").trim();
+                if (!release.isEmpty() && (album.equalsIgnoreCase(release) || album.isEmpty() && !track.isVideoSource)) {
+                    albumId = id;
+                    album = release;
+                }
             }
-            return new NativeTrack(track.videoId, track.title, track.artist, track.album, track.durationSeconds,
+            return new NativeTrack(track.videoId, track.title, track.artist, album, track.durationSeconds,
                     track.thumbnailUrl, track.type, artistId, albumId);
         }
         return track;
