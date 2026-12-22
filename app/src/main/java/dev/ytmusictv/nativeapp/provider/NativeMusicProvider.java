@@ -35,6 +35,8 @@ public final class NativeMusicProvider implements AutoCloseable {
     public interface Callback<T> { void onSuccess(T result); void onError(String message); }
     private static final String ORIGIN = "https://music.youtube.com";
     private static final int MAX_RESULTS = 60;
+    private static final Pattern CLOCK = Pattern.compile("\\d{1,2}:\\d{2}(?::\\d{2})?");
+    private static final String SIGN_IN_HINT = "Sign in to see your liked songs on this TV.";
     private static final Pattern VERSION = Pattern.compile("\"INNERTUBE_CLIENT_VERSION\"\\s*:\\s*\"([^\"]+)\"");
     private static final Pattern VISITOR = Pattern.compile("\"VISITOR_DATA\"\\s*:\\s*\"([^\"]+)\"");
     private final Handler main;
@@ -425,7 +427,7 @@ public final class NativeMusicProvider implements AutoCloseable {
         submit(callback, () -> {
             String cookies = cookies();
             if (cookies.isEmpty() || sessionId(cookies).isEmpty()) {
-                throw new IOException("Sign in through Account, then open Library again.");
+                throw new IOException(SIGN_IN_HINT);
             }
             // LM is the account's Liked Music playlist. Despite its name,
             // FEmusic_liked_videos is the distinct saved-library Songs screen.
@@ -442,7 +444,7 @@ public final class NativeMusicProvider implements AutoCloseable {
             if (tracks.isEmpty() && "sign_in_required".equals(messageKind))
                 throw new IOException("Music requires sign-in for this library. Open Account and sign in again.");
             if (tracks.isEmpty() && ("unavailable".equals(messageKind) || "other_message".equals(messageKind)))
-                throw new IOException("The account's liked-track list is unavailable. Refresh Library or check Account.");
+                throw new IOException("Liked songs are unavailable. Select Refresh on Home or check Account.");
             return tracks;
         });
     }
@@ -492,7 +494,7 @@ public final class NativeMusicProvider implements AutoCloseable {
         if (!visitorData.isEmpty()) header(headers, "X-Goog-Visitor-Id", visitorData);
         if (authenticated) {
             String sessionId = sessionId(cookieHeader);
-            if (sessionId.isEmpty()) throw new IOException("Sign in through Account, then open Library again.");
+            if (sessionId.isEmpty()) throw new IOException(SIGN_IN_HINT);
             long timestamp = System.currentTimeMillis() / 1000;
             String hash = sha1(timestamp + " " + sessionId + " " + ORIGIN);
             header(headers, "Authorization", "SAPISIDHASH " + timestamp + "_" + hash);
@@ -591,7 +593,7 @@ public final class NativeMusicProvider implements AutoCloseable {
     }
     private static List<NativeTrack> parseTrackRows(JSONObject response, int limit, boolean preserveDuplicates) {
         LinkedHashMap<String, NativeTrack> tracks = new LinkedHashMap<>();
-        collect(response, tracks, 0, new int[]{0}, Math.min(200, limit), preserveDuplicates);
+        collect(response, tracks, 0, new int[]{0}, Math.min(200, limit), preserveDuplicates, "");
         return Collections.unmodifiableList(new ArrayList<>(tracks.values()));
     }
     private static int countKey(Object value, String wanted, int depth) {
@@ -718,26 +720,39 @@ public final class NativeMusicProvider implements AutoCloseable {
         if (value instanceof Number) return "number";
         return "other";
     }
-    private static void collect(Object value, LinkedHashMap<String, NativeTrack> tracks, int depth, int[] visited, int limit, boolean preserveDuplicates) {
+    private static void collect(Object value, LinkedHashMap<String, NativeTrack> tracks, int depth, int[] visited,
+                                int limit, boolean preserveDuplicates, String shelfArtist) {
         if (depth > 48 || visited[0]++ > 20_000 || tracks.size() >= limit) return;
         if (value instanceof JSONObject) {
             JSONObject object = (JSONObject) value;
             JSONObject row = object.optJSONObject("musicResponsiveListItemRenderer");
             if (row != null) {
-                NativeTrack track = track(row);
+                NativeTrack track = track(row, shelfArtist);
                 if (track != null) tracks.putIfAbsent(preserveDuplicates ? Integer.toString(tracks.size()) : track.videoId, track);
                 return;
             }
             java.util.Iterator<String> keys = object.keys();
-            while (keys.hasNext() && tracks.size() < limit && visited[0] <= 20_000)
-                collect(object.opt(keys.next()), tracks, depth + 1, visited, limit, preserveDuplicates);
+            while (keys.hasNext() && tracks.size() < limit && visited[0] <= 20_000) {
+                String key = keys.next();
+                Object child = object.opt(key);
+                String artist = shelfArtist;
+                // Top artist matches have compact rows like "Song • 4:46". The
+                // artist is shared by this card only, never by adjacent results.
+                if ("musicCardShelfRenderer".equals(key) && child instanceof JSONObject) {
+                    JSONObject card = (JSONObject) child;
+                    String subtitle = text(card.optJSONObject("subtitle")).trim();
+                    artist = subtitle.equals("Artist") || subtitle.startsWith("Artist •")
+                            ? text(card.optJSONObject("title")).trim() : "";
+                }
+                collect(child, tracks, depth + 1, visited, limit, preserveDuplicates, artist);
+            }
         } else if (value instanceof JSONArray) {
             JSONArray array = (JSONArray) value;
             for (int index = 0; index < array.length() && tracks.size() < limit && visited[0] <= 20_000; index++)
-                collect(array.opt(index), tracks, depth + 1, visited, limit, preserveDuplicates);
+                collect(array.opt(index), tracks, depth + 1, visited, limit, preserveDuplicates, shelfArtist);
         }
     }
-    private static NativeTrack track(JSONObject row) {
+    private static NativeTrack track(JSONObject row, String shelfArtist) {
         String id = pathString(row, "playlistItemData", "videoId");
         JSONArray columns = row.optJSONArray("flexColumns");
         if (columns == null || columns.length() == 0) return null;
@@ -773,10 +788,15 @@ public final class NativeMusicProvider implements AutoCloseable {
             if (artists.length() > 0 && artist.isEmpty()) artist = artists.toString();
             if (artist.isEmpty() && index == 1) {
                 String[] segments = text(description).split("\\s*[•·]\\s*");
-                if (segments.length > 1 && (segments[0].equals("Song") || segments[0].equals("Video") || segments[0].equals("Episode"))) artist = segments[1];
-                else if (segments.length > 0 && !segments[0].matches(".*(?i:plays|views|songs|likes).*")) artist = segments[0];
+                if (segments.length == 0) continue;
+                int at = segments[0].equals("Song") || segments[0].equals("Video") || segments[0].equals("Episode") ? 1 : 0;
+                if (at >= segments.length) continue;
+                String label = segments[at].trim();
+                if (CLOCK.matcher(label).matches()) duration = duration(label);
+                else if (!label.matches("(?i)[\\d.,]+[KMB]?\\s+(plays|views|songs|likes)")) artist = label;
             }
         }
+        if (artist.isEmpty()) artist = shelfArtist;
         JSONArray fixed = row.optJSONArray("fixedColumns");
         if (fixed != null) for (int index = 0; index < fixed.length(); index++) {
             JSONObject c = fixed.optJSONObject(index);
@@ -848,7 +868,7 @@ public final class NativeMusicProvider implements AutoCloseable {
         return best;
     }
     private static int duration(String value) {
-        if (!value.matches("\\d{1,2}:\\d{2}(?::\\d{2})?")) return 0;
+        if (!CLOCK.matcher(value).matches()) return 0;
         int seconds = 0;
         for (String part : value.split(":")) seconds = seconds * 60 + Integer.parseInt(part);
         return seconds;

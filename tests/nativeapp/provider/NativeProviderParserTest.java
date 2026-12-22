@@ -135,6 +135,28 @@ public final class NativeProviderParserTest {
         equal("Artist A, Artist B", parse(artists).get(0).artist);
         equal("Album name", parse(artists).get(0).album);
 
+        // Compact top matches inherit the artist only from their own artist card.
+        JSONObject compact = copy(row);
+        JSONArray compactRuns = new JSONArray().put(new JSONObject().put("text", "Song"))
+                .put(new JSONObject().put("text", " • ")).put(new JSONObject().put("text", "4:46"));
+        compact.getJSONArray("flexColumns").getJSONObject(1).getJSONObject("musicResponsiveListItemFlexColumnRenderer")
+                .put("text", new JSONObject().put("runs", compactRuns));
+        JSONObject card = new JSONObject().put("title", new JSONObject().put("simpleText", "Adele"))
+                .put("subtitle", new JSONObject().put("simpleText", "Artist • 416M monthly audience"))
+                .put("contents", new JSONArray().put(wrap(compact)));
+        JSONObject outside = copy(compact).put("playlistItemData", new JSONObject().put("videoId", "outside1234"));
+        JSONObject matches = new JSONObject().put("results", new JSONArray()
+                .put(new JSONObject().put("musicCardShelfRenderer", card)).put(wrap(outside)));
+        List<NativeTrack> compactResults = NativeMusicProvider.parseTracks(matches);
+        equal("Adele", compactResults.get(0).artist);
+        equal(286, compactResults.get(0).durationSeconds);
+        equal("", compactResults.get(1).artist);
+        card.put("contents", new JSONArray().put(wrap(artists)));
+        equal("Artist A, Artist B", NativeMusicProvider.parseTracks(matches).get(0).artist);
+        card.put("contents", new JSONArray().put(wrap(compact)));
+        card.put("subtitle", new JSONObject().put("simpleText", "Album"));
+        equal("", NativeMusicProvider.parseTracks(matches).get(0).artist);
+
         JSONArray duplicate = new JSONArray().put(wrap(row)).put(wrap(copy(row)));
         equal(1, NativeMusicProvider.parseTracks(new JSONObject().put("rows", duplicate)).size());
         JSONObject invalid = copy(row).put("playlistItemData", new JSONObject().put("videoId", "not-an-id"));
