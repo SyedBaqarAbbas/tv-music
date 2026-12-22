@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Music for TV · Interactive player</title>
+<link rel="stylesheet" href="native.css">
+<link rel="stylesheet" href="now-playing-links.css">
+<style>
+.tv-stage { background:#080709 }
+.tv-frame { position:relative }
+.hints .chip { margin-left:18px }
+.tv-nav { padding:18px 12px }
+.stage { min-height:0; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:44px }
+#art { max-width:432px; justify-self:center }
+#song { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:38px }
+#words { background:#0a0a0bce; display:flex; flex-direction:column; justify-content:center; padding:20px 26px; overflow:hidden }
+#words small { color:#ddd; margin:0 0 14px; font-weight:550 }
+#words button { text-align:left; color:#aaa; margin:8px 0; border-radius:4px; line-height:1.28 }
+#words button.active { color:white; font-weight:650; font-size:1.16em }
+#art.video:has(#words:not([hidden])) { aspect-ratio:1 }
+#art.video:has(#words:not([hidden])) #cover { height:49% }
+#art.video #words { top:49%; background:#101012; font-size:17px }
+#art.video #words button { margin:5px 0 }
+#cover { position:relative }
+.seek-track::before,.seek-track::after { display:none }
+canvas { width:100%; height:100%; display:block }
+.timeline .seek-track { height:40px; margin:0 10px }
+#seek { touch-action:none }
+#panel { position:absolute; inset:0; background:#0009; z-index:20; display:grid; place-items:center }
+.sheet { background:#141416; border:1px solid #323238; border-radius:18px; width:500px; max-height:530px; padding:24px; display:flex; flex-direction:column; gap:18px }
+#list { overflow:auto }
+#list p { color:#b8b8bc; padding:8px 0 12px }
+.track span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.track.current { background:#182034 }
+#notice { position:absolute; left:50%; transform:translateX(-50%); bottom:15px; padding:9px 16px; font-size:14px; background:#24242a; border-radius:20px; z-index:30 }
+#heart[aria-pressed=true], #repeat[aria-pressed=true] { background:#1c1e24 }
+#heart[aria-pressed=true] { background:#271920 }
+</style>
+</head>
+<body>
+<div class="tv-stage">
+  <div class="tv-frame">
+    <header class="tv-window-header">
+      <div class="brand-lockup">
+        <svg class="app-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="6" fill="#eee"/><path d="M6 11v6m4-11v11m4-9v9m4-5v5" stroke="#080709" stroke-width="2"/></svg>
+        <span class="brand-title">Music for TV</span>
+      </div>
+      <div class="hints"><kbd>↑ ↓ ← →</kbd> Move <kbd>Enter</kbd> Select <kbd>Space</kbd> Play / Pause
+        <button class="chip" id="open">Open audio</button>
+        <input type="file" id="file" hidden accept="audio/*" multiple>
+      </div>
+    </header>
+    <div class="tv-body">
+      <nav class="tv-nav" aria-label="Music">
+        <div class="nav-group">
+          <button class="nav-item active" data-to="now-playing">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+              <span class="nav-label">Now Playing</span>
+            </button>
+          <button class="nav-item" data-to="queue">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="14" y2="18"/></svg>
+              <span class="nav-label">Queue</span>
+            </button>
+          <button class="nav-item" data-to="favourites">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 21C10 19 2 14 2 8.5C2 3 9 1 12 6C15 1 22 3 22 8.5C22 14 14 19 12 21Z"/></svg>
+            <span class="nav-label">Favourites</span>
+          </button>
+          <button class="nav-item" data-to="artist">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+              <span class="nav-label">Artist</span>
+            </button>
+          <button class="nav-item" data-to="album">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>
+              <span class="nav-label">Album</span>
+            </button>
+        </div>
+        <button class="nav-item" id="collapseNavBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              <span class="nav-label">Collapse</span>
+            </button>
+        </nav>
+      <main>
+        <section id="player">
+          <div class="toolbar">
+            <h1>Now Playing</h1>
+            <div class="action-row">
+              <button class="chip" id="lyrics">Lyrics</button>
+              <button class="chip" id="mode" title="Preview the video layout">Video</button>
+              <button class="chip" data-to="queue">Queue</button>
+              <button class="chip" id="restart" aria-label="Restart song">Restart</button>
+            </div>
+          </div>
+          <div class="stage">
+            <div id="art">
+              <img id="cover" src="covers/11.jpg" alt="">
+              <div id="words" hidden></div>
+            </div>
+            <div class="identity">
+              <div id="kind"><i class="meter" aria-hidden="true"></i><span>Song</span></div>
+              <h2 id="song">Open Skies</h2>
+              <button class="shortcut" id="to-artist" data-to="artist">
+                <img src="covers/10.jpg" alt="">
+                <span><small>Artist</small><strong>Northline</strong></span>
+              </button>
+              <button class="shortcut" id="to-album" data-to="album">
+                <img src="covers/11.jpg" alt="">
+                <span><small>Album</small><strong>Golden Hour</strong></span>
+              </button>
+              <div class="controls">
+                <button id="heart" aria-label="Add to favourites"></button>
+                <button data-skip="-10" aria-label="Back ten seconds">−10</button>
+                <button data-step="-1" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M5 4h2v16H5zm14 0v16L8 12z"/></svg></button>
+                <button class="play-circle" id="play" aria-label="Pause"></button>
+                <button data-step="1" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M17 4h2v16h-2zM5 4l11 8-11 8z"/></svg></button>
+                <button data-skip="10" aria-label="Forward ten seconds">+10</button>
+                <button id="repeat" aria-label="Repeat off"></button>
+              </div>
+              <div class="timeline"><time id="elapsed">0:13</time><div class="seek-track"><canvas aria-hidden="true"></canvas><input step="any" type="range" id="seek" aria-label="Position" min="0" max="32" value="13"></div><time id="end">0:32</time></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <div id="panel" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="heading">
+        <div class="toolbar"><h2 id="heading"></h2><button id="close" class="chip">Close</button></div>
+        <div id="list"></div>
+      </div>
+    </div>
+    <div id="notice" role="status" hidden></div>
+  </div>
+</div>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
+  const seek = $('seek'), audio = new Audio();
+  const memory = new Float32Array(160), demoMap = new Float32Array(160), hearts = new Set();
+  const heights = new Float32Array(memory.length);
+  const intensity = rms => Math.min(1, Math.pow(rms * 5.2, .86));
+  const pi2 = 2 * Math.PI;
+  let fileURL, track, ready = false;
+  let ac, analyser, samples, frame = 0, last = 0, startAt = 13;
+  let width = 0, height = 0;
+  const heart = $('heart'), repeat = $('repeat');
+  heart.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C10 19 2 14 2 8.5C2 3 9 1 12 6C15 1 22 3 22 8.5C22 14 14 19 12 21Z"/></svg>';
+  repeat.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l3 3-3 3M4 11V9a4 4 0 014-4h12M7 22l-3-3 3-3m13-3v2a4 4 0 01-4 4H4"/><path class="one" d="M10 10l2.5-1.5v7"/></svg>';
+  // Original 32-second instrumental. Generate a small mono WAV once, with a quiet bridge.
+  function compose(shift) {
+    demoMap.fill(0);
+    const rate = 24000, length = rate * 32;
+    const bytes = new ArrayBuffer(44 + length * 2), view = new DataView(bytes);
+    const write = (i,s) => { for (const ch of s) view.setUint8(i++, ch.charCodeAt(0)); };
+    const u32 = (i,v) => view.setUint32(i,v,true), u16 = (i,v) => view.setUint16(i,v,true);
+    write(0,'RIFF'); u32(4,bytes.byteLength-8); write(8,'WAVEfmt '); u32(16,16);
+    u16(20,1); u16(22,1); u32(24,rate); u32(28,rate*2); u16(32,2); u16(34,16);
+    write(36,'data'); u32(40,length*2);
+    const chords = [[38,45,53,57,60,64],[34,41,50,53,57,60],[41,48,52,57,60,65],[36,43,52,55,62,64]];
+    const tone = note => pi2*440*2**((note+shift-69)/12);
+    const notes = chords.map(c=>c.map(tone));
+    const pattern = [2,4,3,5,4,3,2,4];
+    let noise = 0;
+    for (let i=0;i<length;i++) {
+      const t=i/rate, bar=t%2, beat=t%.5, part=t%.25;
+      const c=notes[Math.floor(t/2)%4], key=c[pattern[Math.floor(bar*4)]]*2;
+      const bridge=t>=16 && t<20, drums=t>=4 && !bridge;
+      const env=Math.min(1,bar*14,(2-bar)*10);
+      const pad=(Math.sin(c[2]*bar)+Math.sin(c[3]*bar)+Math.sin(c[4]*bar))*.038*env;
+      const bass=Math.sin(c[0]*bar)*.115*env;
+      const bell=(Math.sin(key*part)+.2*Math.sin(2.003*key*part))*.135*Math.min(1,part*100)*Math.exp(-part*15);
+      const kick=.51*Math.sin(pi2*(49*beat+2.8*(1-Math.exp(-50*beat))))*Math.exp(-beat*17);
+      const n=Math.random()-.5;
+      const snare=(t%1>=.5 ? .23*Math.exp(-beat*21) : 0);
+      const hat=(n-noise)*(.081*Math.exp(-part*65)+snare);
+      noise=n;
+      const song=drums ? pad+bass+bell+kick+hat : (pad+bell*.66)*.7;
+      view.setInt16(44+i*2,Math.round(song*26500*Math.min(1,t*4,(32-t)*8)),true);
+    }
+    // Measure the demo once. Seeking reveals only the part before the playhead.
+    for(let i=0; i<demoMap.length; i++){
+      for(let j=0; j<5; j++){
+        const start=(i*5+j)*960;
+        let energy=0;
+        for(let k=start; k<start+960; k++){
+          const x=view.getInt16(44+k*2,true)/32768;
+          energy+=x*x;
+        }
+        demoMap[i]=Math.max(demoMap[i],intensity(Math.sqrt(energy/960)));
+      }
+    }
+    return URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+  }
+
+  function stamp(t) {return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');}
+  function draw(){
+    if(!width) return;
+    const span=width-12, mid=height/2;
+    const position=ready ? audio.currentTime : seek.valueAsNumber;
+    const fraction=ready ? position/audio.duration : position/Number(seek.max);
+    const head=6+span*Math.min(1,Math.max(0,fraction));
+    ctx.clearRect(0,0,width,height);
+    ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=2.3;
+
+    // The loudness profile stays anchored to song time. Only the ripples travel.
+    // Playback time drives the phase, so a pause or stall freezes it exactly.
+    const phase=position*.68;
+    const length=head-11;
+    if(length>0) {
+      const n=memory.length;
+      for(let i=0; i<n; i++) {
+        let sum=0,weight=0;
+        for(let j=Math.max(0,i-2);j<=Math.min(n-1,i+2);j++) {
+          if(memory[j]<0) continue;
+          const w=3-Math.abs(i-j);
+          sum+=w*memory[j]; weight+=w;
+        }
+        heights[i]=weight ? 1.4+(mid-6)*sum/weight : 2.8;
+      }
+      ctx.beginPath();
+      ctx.moveTo(6,mid);
+      const wavelength=width<290 ? 19 : 26;
+      for(let x=1; x<length; x++) {
+        const bin=Math.max(0, Math.min(n-1, x/span*n-.5));
+        const a=Math.floor(bin), b=Math.min(n-1,a+1);
+        const amplitude=heights[a]+(heights[b]-heights[a])*(bin-a);
+        const fade=Math.min(1, x/9, (length-x)/9);
+        const y=amplitude*fade*Math.sin(pi2*(x/wavelength+phase));
+        ctx.lineTo(x+6,mid+y);
+      }
+      ctx.lineTo(head-5,mid);
+      ctx.strokeStyle='#f6f8ff';ctx.stroke();
+    }
+    if(head+5<width-6) {
+      ctx.beginPath();
+      ctx.moveTo(head+5,mid);ctx.lineTo(width-6,mid);
+      ctx.strokeStyle='#636c7d';ctx.stroke();
+    }
+    ctx.beginPath();ctx.moveTo(head,7);ctx.lineTo(head,height-7);
+    ctx.lineWidth=4;ctx.strokeStyle='#91c1ff';ctx.stroke();
+  }
+  new ResizeObserver(()=>{
+    const dpr=Math.min(2,devicePixelRatio||1);
+    width=canvas.clientWidth;height=canvas.clientHeight;
+    canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);draw();
+  }).observe(canvas);
+  function jump(t){
+    if(!ready)return;
+    audio.currentTime=Math.max(0,Math.min(audio.duration,t));
+    update();
+  }
+  const all = s => Array.from(document.querySelectorAll(s));
+  const songs = [
+    {name:'Open Skies',artist:'Northline',album:'Golden Hour',art:11,shift:0},
+    {name:'Slow Light',artist:'Northline',album:'Golden Hour',art:11,shift:3},
+    {name:'After Dark',artist:'Ellis Vale',album:'Sparks',art:4,shift:-3}
+  ];
+  const lines=['Above the roofs, the morning turns','One window holds the sun','Open skies above the quiet town',
+    'We left before the buses ran','Nothing but the wind between us','And the road that takes us home',
+    'Every light along the river','Fades into the morning glow'];
+  const modes=['Repeat off','Repeat one','Repeat all'];
+  const art = n => 'covers/'+n+'.jpg';
+  let mode=0, video=false, cue=-1, restore, timer;
+  const resize = () => {
+    const tv=document.querySelector('.tv-frame');
+    tv.style.transform='scale('+Math.min(innerWidth/tv.offsetWidth,innerHeight/tv.offsetHeight)+')';
+  };
+  resize();
+  addEventListener('resize',resize);
+  function notice(text){
+    clearTimeout(timer);
+    $('notice').textContent=text;
+    $('notice').hidden=false;
+    timer=setTimeout(()=>$('notice').hidden=true,1800);
+  }
+  function label(button,text){
+    button.title=text;
+    button.setAttribute('aria-label',text);
+  }
+  function saved(){
+    heart.setAttribute('aria-pressed',hearts.has(track));
+    label(heart,hearts.has(track)?'Remove from favourites':'Add to favourites');
+  }
+  function layout(){
+    $('art').classList.toggle('video',video);
+    $('words').classList.toggle('audio',!video);
+    $('mode').textContent=video?'Audio':'Video';
+    $('cover').src=art(video?1:track.art);
+    $('lyrics').textContent=$('words').hidden?'Lyrics':'Hide lyrics';
+    cue=-1;
+    update();
+  }
+  function lyrics(at){
+    if($('words').hidden || !ready) return;
+    const index=Math.min(7,Math.floor(8*at/audio.duration));
+    if(index===cue)return;
+    cue=index;
+    const count=video?3:5, first=Math.max(0,Math.min(8-count,index-Math.floor(count/2)));
+    const title=document.createElement('small');
+    title.textContent='Sample lyrics · Select a line to seek';
+    $('words').replaceChildren(title);
+    for(let i=first;i<first+count;i++){
+      const b=document.createElement('button');
+      b.textContent=lines[i];
+      b.classList.toggle('active',i===index);
+      b.onclick=()=>jump(audio.duration*i/8+.01);
+      $('words').append(b);
+    }
+  }
+  function select(song,autoplay=true,offset=0){
+    audio.pause();
+    if(fileURL)URL.revokeObjectURL(fileURL);
+    track=song;
+    fileURL=song.file?URL.createObjectURL(song.file):compose(song.shift);
+    if(song.file)memory.fill(-1);else memory.set(demoMap);
+    ready=false; startAt=offset;
+    audio.src=fileURL;
+    seek.max=32; seek.value=offset; seek.disabled=true;
+    $('song').textContent=song.name;
+    $('song').title=song.name;
+    for(const key of ['artist','album']){
+      $('to-'+key).querySelector('strong').textContent=song[key];
+      $('to-'+key).querySelector('img').src=art(key==='album'?song.art:song.artist==='Northline'?10:1);
+    }
+    $('end').textContent=song.file?'–:––':'0:32';
+    $('elapsed').textContent=stamp(offset);
+    saved(); layout(); state();
+    if(autoplay)play();
+  }
+  audio.onloadedmetadata=()=>{
+    if(!(audio.duration>0 && Number.isFinite(audio.duration)))return fail();
+    ready=true; seek.disabled=false; seek.max=audio.duration;
+    audio.currentTime=Math.min(startAt,audio.duration);
+    $('end').textContent=stamp(audio.duration);
+    update();
+  };
+  function fail(){ notice('Could not play this file. Select another track in Queue.'); }
+  audio.onerror=fail;
+  async function play(){
+    if(!audio.paused){audio.pause();return;}
+    try{
+      if(track.file&&!ac){
+        ac=new AudioContext();
+        analyser=ac.createAnalyser();
+        analyser.fftSize=2048;
+        samples=new Float32Array(analyser.fftSize);
+        ac.createMediaElementSource(audio).connect(analyser).connect(ac.destination);
+      }
+      if(ac)await ac.resume();
+      await audio.play();
+    }catch(e){if(e.name!=='AbortError')fail();}
+  }
+  function update(){
+    if(ready){
+      const at=audio.currentTime, elapsed=stamp(at);
+      seek.value=at;
+      if($('elapsed').textContent!==elapsed)$('elapsed').textContent=elapsed;
+      lyrics(at);
+    }
+    draw();
+  }
+  function state(){
+    label($('play'),audio.paused?'Play':'Pause');
+    $('play').innerHTML='<svg viewBox="0 0 24 24"><path d="'+(audio.paused?'M6 3 21 12 6 21Z':'M5 4h5v16H5ZM14 4h5v16h-5Z')+'"/></svg>';
+    document.querySelector('#kind span').textContent=(video?'Video preview':track.file?'Local audio':'Song')+
+      (audio.paused?' · Paused':'')+(mode?' · '+modes[mode]:'');
+    cancelAnimationFrame(frame);
+    if(!audio.paused&&!document.hidden)frame=requestAnimationFrame(tick);
+    update();
+  }
+  function tick(now){
+    if(audio.paused||document.hidden)return;
+    if(now-last>=32&&ready&&!audio.seeking&&audio.readyState>=2){
+      last=now;
+      if(track.file&&analyser){
+        analyser.getFloatTimeDomainData(samples);
+        let energy=0;
+        for(const x of samples)energy+=x*x;
+        const i=Math.min(159,Math.floor(160*audio.currentTime/audio.duration));
+        memory[i]=Math.max(memory[i],intensity(Math.sqrt(energy/samples.length)));
+      }
+      update();
+    }
+    frame=requestAnimationFrame(tick);
+  }
+  audio.onplay=audio.onpause=state;
+  audio.onseeked=update;
+  audio.onended=()=>{
+    if(mode===2||songs.indexOf(track)<songs.length-1)step(1);
+    else state();
+  };
+  document.addEventListener('visibilitychange',state);
+  function step(n){select(songs[(songs.indexOf(track)+n+songs.length)%songs.length]);}
+  $('play').onclick=play;
+  $('restart').onclick=()=>jump(0);
+  seek.oninput=()=>jump(seek.valueAsNumber);
+  all('[data-step]').forEach(b=>b.onclick=()=>step(+b.dataset.step));
+  all('[data-skip]').forEach(b=>b.onclick=()=>jump(audio.currentTime+Number(b.dataset.skip)));
+  heart.onclick=()=>{
+    if(hearts.has(track))hearts.delete(track);else hearts.add(track);
+    saved();notice(hearts.has(track)?'Saved to preview favourites':'Removed from favourites');
+  };
+  function setRepeat(n){
+    mode=n;audio.loop=mode===1;
+    label(repeat,modes[n]);repeat.setAttribute('aria-pressed',n!==0);state();
+  }
+  repeat.onclick=()=>{setRepeat((mode+1)%3);notice(modes[mode]);};
+  $('lyrics').onclick=()=>{$('words').hidden=!$('words').hidden;layout();};
+  $('mode').onclick=()=>{video=!video;layout();state();};
+  $('open').onclick=()=>$('file').click();
+  $('file').onchange=e=>{
+    const files=Array.from(e.target.files);
+    if(!files.length)return;
+    const first=songs.length;
+    for(const file of files)songs.push({file,name:file.name.replace(/\.[^.]+$/,''),artist:'Local audio',album:'From this device',art:1});
+    select(songs[first]);e.target.value='';$('play').focus();
+  };
+  function close(){
+    $('panel').hidden=true;
+    (restore||$('play')).focus();
+  }
+  $('close').onclick=close;
+  $('panel').onclick=e=>{if(e.target===$('panel'))close();};
+  all('[data-to]').forEach(b=>b.onclick=()=>{
+    const key=b.dataset.to;
+    if(key==='now-playing')return $('play').focus();
+    restore=b;
+    $('heading').textContent=key==='queue'?'Queue':key==='favourites'?'Favourites':track[key];
+    const list=$('list');list.replaceChildren();
+    for(const s of songs.filter(s=>key==='queue'||(key==='favourites'?hearts.has(s):s[key]===track[key]))){
+      const row=document.createElement('button');
+      row.className='track'+(s===track?' current':'');
+      row.innerHTML='<img alt=""><span></span><time></time>';
+      row.firstChild.src=art(s.art);
+      row.children[1].textContent=s.name;
+      row.lastChild.textContent=s===track?'Playing':s.artist;
+      row.onclick=()=>{close();select(s);$('play').focus();};
+      list.append(row);
+    }
+    if(!list.children.length)list.innerHTML='<p>Press the heart to save a song here.</p>';
+    $('panel').hidden=false;
+    (list.firstChild.matches('button')?list.firstChild:$('close')).focus();
+  });
+  $('collapseNavBtn').onclick=()=>document.querySelector('nav').classList.toggle('collapsed');
+  all('.nav-item').forEach(b=>label(b,b.textContent.trim()));
+  document.addEventListener('keydown',e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey)return;
+    const key=e.key,a=document.activeElement;
+    if(key==='Escape'){if(!$('panel').hidden)close();else if(!$('words').hidden)$('lyrics').click();else $('play').focus();return;}
+    if(key===' '){e.preventDefault();if(!e.repeat)play();return;}
+    if(!$('panel').hidden){
+      if(key.startsWith('Arrow')||key==='Tab'){
+        e.preventDefault();const items=all('#panel button');
+        const d=key==='ArrowUp'||key==='ArrowLeft'||e.shiftKey?-1:1;
+        items[(items.indexOf(a)+d+items.length)%items.length].focus();
+      }
+      return;
+    }
+    if(key==='l')$('lyrics').click();
+    if(key==='v')$('mode').click();
+    if(!key.startsWith('Arrow'))return;
+    e.preventDefault();
+    const horizontal=key==='ArrowLeft'||key==='ArrowRight',d=key==='ArrowUp'||key==='ArrowLeft'?-1:1;
+    if(horizontal&&a===seek)return jump(audio.currentTime+d*10);
+    const nav=all('nav button');
+    const rows=[[$('open')],all('.toolbar .chip').filter(b=>b.closest('#player')),[$('to-artist')],[$('to-album')],all('.controls button'),[seek]];
+    const i=rows.findIndex(row=>row.includes(a));
+    let target;
+    if(nav.includes(a))target=horizontal?(d>0?$('play'):null):nav[nav.indexOf(a)+d];
+    else if(i<0)target=$('play');
+    else if(horizontal)target=rows[i][rows[i].indexOf(a)+d]||(d<0?nav[0]:null);
+    else target=i+d===4?$('play'):rows[i+d]?.[0];
+    target?.focus({preventScroll:true});
+  });
+  select(songs[0],false,13);
+  setRepeat(0);
+  $('play').focus({preventScroll:true});
+})();
+</script>
+</body>
+</html>
