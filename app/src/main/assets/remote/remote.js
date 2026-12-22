@@ -65,7 +65,10 @@ async function api(data,timeout=22000){
     if(!r.ok)throw Error();
     const result=await r.json();
     if(session!==key)throw Error();
-    if(result.disconnected){reset('Disconnected. '+landing);throw Error('This TV session ended.');}
+    if(result.disconnected){
+      const ended=state||data.op==='bye'?'Disconnected. ':'Approval declined or expired. ';
+      reset(ended+landing);throw Error('This TV session ended.');
+    }
     if(result.error)throw new Error(result.error);
     return result;
   }catch(e){
@@ -79,7 +82,7 @@ $('join').onsubmit=async e=>{
     const res=await api({op:'pair',name:$('device').value.trim()},8000);
     session=res.token;sessionStorage.setItem('remote',session);
     $('join').hidden=true;$('leave').hidden=false;poll();
-  }catch(e){$('instructions').textContent=e.message+' '+landing;}
+  }catch(e){$('instructions').textContent=e.message;}
   finally{b.disabled=false;}
 };
 $('leave').onclick=async()=>{try{await api({op:'bye'},2500);}catch(e){}reset('Disconnected. '+landing);};
@@ -224,6 +227,7 @@ $('seek').oninput=()=>{if(!seekActive)seekSong=state.current;seekActive=true;upd
 $('seek').onchange=()=>{seekActive=false;perform(()=>control('seek',{ms:+$('seek').value,current:seekSong}));};
 $('seek').onpointercancel=()=>{seekActive=false;};
 function playButton(){
+  if(state.problem)return btn('Retry playback',()=>control('retry'),'round','play');
   const a=state.playing?'pause':'play';
   return disabled(btn(state.playing?'Pause':'Play',()=>control(a),'round',a),!queue.length);
 }
