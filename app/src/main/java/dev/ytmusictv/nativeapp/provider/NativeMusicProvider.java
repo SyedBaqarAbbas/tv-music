@@ -256,6 +256,41 @@ public final class NativeMusicProvider implements AutoCloseable {
         });
     }
 
+    /** One user-initiated lookup for older queues and imports that lack catalogue IDs. */
+    public void recordingLinks(NativeTrack track, Callback<NativeTrack> callback) {
+        submit(callback, () -> {
+            if (!track.videoId.matches("[A-Za-z0-9_-]{11}")) throw new IOException("Recording unavailable.");
+            JSONObject response = api("next", new JSONObject().put("videoId", track.videoId), false);
+            Object rows = path(response, "contents", "singleColumnMusicWatchNextResultsRenderer",
+                    "tabbedRenderer", "watchNextTabbedResultsRenderer", "tabs", "0", "tabRenderer",
+                    "content", "musicQueueRenderer", "content", "playlistPanelRenderer", "contents");
+            return recordingLinks(track, rows instanceof JSONArray ? (JSONArray) rows : new JSONArray());
+        });
+    }
+
+    static NativeTrack recordingLinks(NativeTrack track, JSONArray rows) {
+        // The panel also contains recommended tracks, sometimes ahead of the selection.
+        for (int i = 0; i < Math.min(rows.length(), 100); i++) {
+            JSONObject item = rows.optJSONObject(i);
+            JSONObject row = item == null ? null : item.optJSONObject("playlistPanelVideoRenderer");
+            if (row == null || !track.videoId.equals(row.optString("videoId"))) continue;
+            JSONObject byline = row.optJSONObject("longBylineText");
+            JSONArray runs = byline == null ? null : byline.optJSONArray("runs");
+            if (runs == null) break;
+            String artistId = track.artistId, albumId = track.albumId;
+            for (int j = 0; j < Math.min(runs.length(), 40); j++) {
+                JSONObject run = runs.optJSONObject(j);
+                String id = pathString(run, "navigationEndpoint", "browseEndpoint", "browseId");
+                if (artistId.isEmpty() && id.startsWith("UC")) artistId = id;
+                if (albumId.isEmpty() && id.startsWith("MPRE")
+                        && track.album.equalsIgnoreCase(run.optString("text").trim())) albumId = id;
+            }
+            return new NativeTrack(track.videoId, track.title, track.artist, track.album, track.durationSeconds,
+                    track.thumbnailUrl, track.type, artistId, albumId);
+        }
+        return track;
+    }
+
     public void artist(NativeCollection artist, Callback<NativeArtistPage> callback) {
         submit(callback, () -> loadArtist(artist));
     }
@@ -279,6 +314,16 @@ public final class NativeMusicProvider implements AutoCloseable {
                 if (!continuation(all).isEmpty()) complete = false;
             }
             if (albums.size() >= MAX_RESULTS) complete = false;
+            // A direct shortcut may only know the credit and channel ID. Use this page's
+            // own portrait and name (including on collaborations), with no extra request.
+            Object header = path(response, "header", "musicImmersiveHeaderRenderer");
+            if (header instanceof JSONObject) {
+                JSONObject detail = (JSONObject) header;
+                String name = text(detail.optJSONObject("title"));
+                String portrait = headerArtwork(detail);
+                artist = new NativeCollection(artist.id, name.isEmpty() ? artist.title : name, artist.subtitle,
+                        portrait.isEmpty() ? artist.thumbnailUrl : portrait, artist.kind, artist.browseParams);
+            }
             return new NativeArtistPage(artist, new ArrayList<>(albums.values()), complete, artistSongs(response, artist.title));
     }
 
@@ -391,7 +436,7 @@ public final class NativeMusicProvider implements AutoCloseable {
             if (albumShelf(response) == null) throw new IOException("Album tracks are unavailable. Refresh and try again.");
             JSONObject header = albumHeader(response);
             String albumArtist = albumArtist(header);
-            String albumImage = albumArtwork(header);
+            String albumImage = headerArtwork(header);
             if (albumImage.isEmpty()) albumImage = secureArtwork(album.thumbnailUrl);
             List<NativeTrack> tracks = new ArrayList<>(albumMetadata(parseAlbumTracks(response, 200), albumArtist, album.title, albumImage, album.id));
             boolean allRowsReadable = tracks.size() == albumRowCount(albumShelf(response));
@@ -419,13 +464,13 @@ public final class NativeMusicProvider implements AutoCloseable {
         JSONArray contents = shelf.optJSONArray("contents");
         if (contents == null) return Collections.emptyList();
         JSONObject header = albumHeader(response);
-        String image = albumArtwork(header);
+        String image = headerArtwork(header);
         if (image.isEmpty()) image = secureArtwork(fallbackImage);
         return albumMetadata(parseTrackRows(new JSONObject().put("rows", contents), limit, true),
                 albumArtist(header), header == null ? "" : text(header.optJSONObject("title")), image, "");
     }
     private static String secureArtwork(String url) { return url != null && url.startsWith("https://") ? url : ""; }
-    private static String albumArtwork(JSONObject header) {
+    private static String headerArtwork(JSONObject header) {
         JSONObject image = header == null ? null : header.optJSONObject("thumbnail");
         JSONObject renderer = image == null ? null : image.optJSONObject("musicThumbnailRenderer");
         JSONObject thumbnails = renderer == null ? null : renderer.optJSONObject("thumbnail");

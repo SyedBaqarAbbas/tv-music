@@ -141,6 +141,20 @@ public final class NativeSongPagingTest {
         check(clips.get(0).artistId.isEmpty() && clips.get(0).albumId.isEmpty());
         check(clips.size() == 1 && clips.get(0).album.isEmpty() && clips.get(0).type == NativeTrack.Type.MUSIC_VIDEO);
 
+        NativeTrack old = releases.get(1);
+        JSONArray credits = new JSONArray().put(target("UC_artist").put("text", "Artist"))
+                .put(target("MPRE_original").put("text", "Release"));
+        JSONObject panel = new JSONObject().put("videoId", releases.get(0).videoId)
+                .put("longBylineText", new JSONObject().put("runs", credits));
+        JSONArray queue = new JSONArray().put(new JSONObject().put("playlistPanelVideoRenderer", panel));
+        check(NativeMusicProvider.recordingLinks(old, queue) == old);
+        panel.put("videoId", old.videoId);
+        NativeTrack linked = NativeMusicProvider.recordingLinks(old, queue);
+        check(linked.artistId.equals("UC_artist") && linked.albumId.equals("MPRE_original"));
+        check(linked.videoId.equals(old.videoId) && linked.title.equals(old.title) && old.artistId.isEmpty());
+        credits.getJSONObject(1).put("text", "Other edition");
+        check(NativeMusicProvider.recordingLinks(old, queue).albumId.isEmpty());
+
         NativeSongPage search = NativeSongPage.search(preview.tracks, "graham", Filter.SONG, "first");
         JSONObject shelf = new JSONObject().put("title", text("Songs")).put("contents", songs(2, 10))
                 .put("continuations", new JSONArray().put(new JSONObject().put("nextContinuationData",
