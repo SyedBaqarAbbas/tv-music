@@ -34,7 +34,7 @@ function navigateTo(id, restore) {
   $('#miniPlayer').classList.toggle('hidden', id === 'now-playing');
   screens.scrollTop = restore ? restore.scroll : 0;
   const preferred = restore?.focus?.offsetWidth ? restore.focus : null;
-  const focus = preferred || target.querySelector('#searchInput, #npPlayBtn') ||
+  const focus = preferred || target.querySelector('#searchInput, #npPlayBtn, #accountSignIn') ||
     target.querySelector('[data-focusable]') || $('.nav-item.active');
   markFocus(focus);
   focus.focus({preventScroll:true});
@@ -191,11 +191,33 @@ function toggleFollowLyrics() {
   $('#followLyricsBtn').textContent = follow ? 'Follow on' : 'Follow off';
   updateClock();
 }
+// The preview is self-contained. Reuse the Home fixtures without storing a session.
+const likes = $$('#screen-home .media-card');
+for (const card of likes.slice(0, 3)) {
+  const row = document.createElement('button');
+  row.className = 'account-song';
+  row.setAttribute('data-focusable', '');
+  const cover = card.querySelector('img'), name = card.querySelector('.media-title'), artist = card.querySelector('.media-meta');
+  const label = document.createElement('span');
+  label.append(name.cloneNode(true), artist.cloneNode(true));
+  row.append(cover.cloneNode(), label);
+  row.onclick = () => {
+    selection = {title:name.textContent, artist:artist.textContent, cover:cover.src};
+    playSelected();
+  };
+  $('#accountSongs').append(row);
+}
 function toggleSignIn() {
-  const signedIn = $('#headerAccountLabel').textContent === 'Sign in';
-  $('#headerAccountLabel').textContent = signedIn ? 'Demo User' : 'Sign in';
-  $('#accountStatusTitle').textContent = signedIn ? 'Signed in as Demo User' : 'Not signed in';
-  $('#screen-account button').textContent = signedIn ? 'Sign out of demo' : 'Simulate sign-in';
+  const signedIn = $('#screen-account').classList.toggle('connected');
+  $('#headerAccountLabel').textContent = signedIn ? 'Northline' : 'Sign in';
+  $('#accountState').textContent = signedIn ? 'Signed in' : 'Signed out';
+  $('#accountStatusTitle').textContent = signedIn ? 'Northline' : 'Your music on TV';
+  $('#accountStatusSub').textContent = signedIn ? '@northlinemusic · YouTube Music' : 'Sign in to see your YouTube Music library.';
+  $('#accountSignIn').textContent = signedIn ? 'Sign out of demo' : 'Simulate sign-in';
+  $('#accountRefresh').textContent = signedIn ? 'Refresh library' : 'Check sign-in';
+  $('#accountLibraryTitle').textContent = signedIn ? 'Liked songs · ' + likes.length + ' loaded' : 'Liked songs';
+  $('#accountGuest').hidden = signedIn;
+  for (const el of $$('.profile-avatar img, #accountViewAll, #accountSongs')) el.hidden = !signedIn;
 }
 function togglePref(el) {
   const badge = el.querySelector('.chip');

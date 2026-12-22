@@ -37,6 +37,8 @@ import android.widget.TextView;
 /** Google-owned sign-in pages in the app's normal WebView profile. */
 public final class SignInActivity extends Activity {
     private static final String MUSIC = "https://music.youtube.com/";
+    public static final String CHOOSE_ACCOUNT = "dev.ytmusictv.CHOOSE_ACCOUNT";
+    static final String CHOOSER = "https://accounts.google.com/AccountChooser?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F";
     static final String EXTRA_START_URL = "start_url";
     static final String SIGN_IN = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F";
     private static final int BG = Color.rgb(8, 7, 9), INK = Color.rgb(238, 238, 238);
@@ -88,7 +90,8 @@ public final class SignInActivity extends Activity {
                 pointer.getCursorViewSize(), Gravity.TOP | Gravity.LEFT));
         status = text("", 11);
         root.addView(status, new LinearLayout.LayoutParams(-1, dp(24)));
-        String requested = getIntent().getStringExtra(EXTRA_START_URL);
+        String requested = getIntent().getBooleanExtra(CHOOSE_ACCOUNT, false)
+                ? CHOOSER : getIntent().getStringExtra(EXTRA_START_URL);
         load(NavigationPolicy.allowed(requested) ? requested : SIGN_IN);
     }
 

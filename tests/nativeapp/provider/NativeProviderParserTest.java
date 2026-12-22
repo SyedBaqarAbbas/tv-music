@@ -11,6 +11,36 @@ import org.json.JSONObject;
 /** Real, sanitized public catalogue rows plus adversarial bounded-parser cases. */
 public final class NativeProviderParserTest {
     private static int checks;
+    private static void accountProfiles() throws Exception {
+        JSONObject header = new JSONObject()
+                .put("accountName", new JSONObject().put("runs", new JSONArray()
+                        .put(new JSONObject().put("text", "River")).put(new JSONObject().put("text", " Song"))))
+                .put("channelHandle", new JSONObject().put("simpleText", "@river"))
+                .put("email", "private@example.org")
+                .put("accountPhoto", new JSONObject().put("thumbnails", new JSONArray().put(
+                        new JSONObject().put("url", "https://yt3.ggpht.com/avatar").put("width", 88))));
+        JSONObject menu = new JSONObject().put("header", new JSONObject().put("activeAccountHeaderRenderer", header));
+        JSONObject response = new JSONObject().put("actions", new JSONArray()
+                .put(new JSONObject().put("accountName", "Other channel"))
+                .put(new JSONObject().put("openPopupAction", new JSONObject().put("popup",
+                        new JSONObject().put("multiPageMenuRenderer", menu)))));
+        var profile = NativeMusicProvider.parseAccountProfile(response);
+        equal("River Song", profile.name);
+        equal("@river", profile.handle);
+        equal("https://yt3.ggpht.com/avatar", profile.photo);
+        header.put("accountName", new JSONObject().put("simpleText", "private@example.org"));
+        header.put("channelHandle", new JSONObject().put("simpleText", "@private@example.org"));
+        for (String url : new String[]{"https://yt3.ggpht.com.evil.invalid/icon",
+                "https://lh3.googleusercontent.com/profile?secret=private", "http://yt3.ggpht.com/a"}) {
+            header.getJSONObject("accountPhoto").getJSONArray("thumbnails").getJSONObject(0).put("url", url);
+            var hidden = NativeMusicProvider.parseAccountProfile(response);
+            equal("", hidden.name);
+            equal("", hidden.handle);
+            equal("", hidden.photo);
+        }
+        equal("", NativeMusicProvider.parseAccountProfile(new JSONObject().put("activeAccountHeaderRenderer", header)).name);
+        equal("", NativeMusicProvider.parseAccountProfile(new JSONObject()).photo);
+    }
     public static void main(String[] args) throws Exception {
         for (boolean liked : new boolean[]{true, false}) {
             check(NativeMusicProvider.writeLike("LBhcqYqeu0U", liked, (method, body) -> {
@@ -30,6 +60,7 @@ public final class NativeProviderParserTest {
             NativeMusicProvider.writeLike("", true, (method, body) -> { throw new AssertionError("Invalid target"); });
             throw new AssertionError("Expected bad recording to fail");
         } catch (java.io.IOException expected) { checks++; }
+        accountProfiles();
         String listId = "PLexample_1234";
         for (String link : new String[]{listId, "https://music.youtube.com/playlist?list=" + listId,
                 "https://www.youtube.com/watch?v=z&list=" + listId + "&index=2"})

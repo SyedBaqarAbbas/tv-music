@@ -411,16 +411,47 @@
           <!-- 7. ACCOUNT SCREEN -->
           <section class="screen" id="screen-account">
             <div class="screen-header">
-              <div>
-                <h1 class="screen-title">Account</h1>
-                <p class="screen-subtitle">Manage sign-in and streaming connections</p>
-              </div>
+              <h1 class="screen-title">Account</h1>
+              <button class="chip" data-focusable onclick="navigateTo('home')">Home</button>
             </div>
-            <div class="home-banner">
+            <div class="profile-banner">
+              <div class="profile-avatar">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
+                <img src="covers/10.jpg" alt="" hidden/>
+              </div>
               <div class="row-main">
-                <h2 id="accountStatusTitle">Not signed in</h2>
-                <p id="accountStatusSub">Sign in on your TV to see liked songs. This demo uses no credentials.</p>
-                <button class="btn btn-primary" data-focusable onclick="toggleSignIn()">Simulate sign-in</button>
+                <span id="accountState">Signed out</span>
+                <h2 id="accountStatusTitle">Your music on TV</h2>
+                <p id="accountStatusSub">Sign in to see your YouTube Music library.</p>
+                <div class="action-row">
+                  <button class="btn" id="accountSignIn" data-focusable onclick="toggleSignIn()">Simulate sign-in</button>
+                  <button class="btn" id="accountRefresh" data-focusable onclick="showToast('Offline preview · Demo library only')">Check sign-in</button>
+                </div>
+              </div>
+              <div class="profile-record" aria-hidden="true"></div>
+            </div>
+            <div class="account-sections">
+              <div>
+                <div class="screen-header">
+                  <h3 id="accountLibraryTitle">Liked songs</h3>
+                  <button id="accountViewAll" class="chip" hidden data-focusable onclick="showFavourites(false);navigateTo('home');document.querySelector('#likedSongs .media-card').focus()">View all</button>
+                </div>
+                <div id="accountGuest">
+                  <p>You can search and play as a guest. Sign in to bring your liked songs to this TV.</p>
+                  <button class="btn" data-focusable onclick="navigateTo('search')">Find music</button>
+                </div>
+                <div id="accountSongs" hidden></div>
+              </div>
+              <div>
+                <h3>On this TV</h3>
+                <button class="account-shortcut" data-focusable onclick="showToast('Pair a phone from the TV app')">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>
+                  <span>Phone remote<small>Pair a phone or manage access</small></span>
+                </button>
+                <button class="account-shortcut" data-focusable onclick="navigateTo('preferences')">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>
+                  <span>Playback settings<small>Audio and saved queue</small></span>
+                </button>
               </div>
             </div>
           </section>

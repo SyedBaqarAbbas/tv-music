@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.BitmapRegionDecoder;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.drawable.BitmapDrawable;
 import android.os.Handler;
@@ -60,7 +61,8 @@ final class NativeArtworkView extends ImageView {
     }
 
     private final Loader loader;
-    private final int pixels;
+    private final int pixels, cornerRadius;
+    private Path softwareClip;
     private String source="";
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final boolean debug;
@@ -75,6 +77,7 @@ final class NativeArtworkView extends ImageView {
     }
     NativeArtworkView(Context context,Loader loader,int pixels,int radius){
         super(context);this.loader=loader;this.pixels=pixels;setScaleType(ScaleType.CENTER_CROP);paint.setColor(NativeUi.BLUE);
+        cornerRadius=NativeUi.dp(context,radius);
         setBackground(NativeUi.shape(context,NativeUi.CARD,radius,0));setClipToOutline(true);
         debug=(context.getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)!=0;
     }
@@ -217,8 +220,22 @@ final class NativeArtworkView extends ImageView {
         if(pending!=null){pending.cancel(true);pending=null;loader.worker.purge();}
         HttpURLConnection request=active;if(request!=null)request.disconnect();
     }
+    @Override protected void onSizeChanged(int width,int height,int oldWidth,int oldHeight){
+        super.onSizeChanged(width,height,oldWidth,oldHeight);
+        softwareClip=null;
+    }
     @Override protected void onDraw(Canvas canvas){
-        super.onDraw(canvas);
+        // Android's outline clip only applies to hardware-accelerated canvases.
+        if(!canvas.isHardwareAccelerated()&&cornerRadius>0){
+            if(softwareClip==null){
+                softwareClip=new Path();
+                softwareClip.addRoundRect(0,0,getWidth(),getHeight(),cornerRadius,cornerRadius,Path.Direction.CW);
+            }
+            canvas.save();
+            canvas.clipPath(softwareClip);
+            super.onDraw(canvas);
+            canvas.restore();
+        }else super.onDraw(canvas);
         if(getDrawable()==null){paint.setTextSize(Math.min(getWidth(),getHeight())*.45f);paint.setTextAlign(Paint.Align.CENTER);
             canvas.drawText("♪",getWidth()/2f,getHeight()/2f-(paint.ascent()+paint.descent())/2,paint);}
     }
