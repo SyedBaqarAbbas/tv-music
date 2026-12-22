@@ -29,11 +29,14 @@ javac -J-Xmx256m --release 17 -classpath "$framework" -d "$classes" \
     app/src/main/java/dev/ytmusictv/nativeapp/model/NativeArtworkUrl.java \
     app/src/main/java/dev/ytmusictv/nativeapp/model/NativeCollection.java \
     app/src/main/java/dev/ytmusictv/nativeapp/model/NativeArtistPage.java \
+    app/src/main/java/dev/ytmusictv/nativeapp/model/NativeSongPage.java \
     app/src/main/java/dev/ytmusictv/nativeapp/model/NativeAlbumPage.java \
     app/src/main/java/dev/ytmusictv/nativeapp/provider/ProviderHttp.java \
     app/src/main/java/dev/ytmusictv/nativeapp/provider/NativeMusicProvider.java \
     tests/nativeapp/provider/NativeProviderParserTest.java \
+    tests/nativeapp/provider/NativeSongPagingTest.java \
     tests/nativeapp/model/NativeArtworkUrlTest.java
 java -Xmx128m -classpath "$classes:$framework" dev.ytmusictv.nativeapp.provider.NativeProviderParserTest \
     "$project_dir/tests/nativeapp/provider/fixtures"
+java -Xmx64m -classpath "$classes:$framework" dev.ytmusictv.nativeapp.provider.NativeSongPagingTest
 java -Xmx64m -classpath "$classes" dev.ytmusictv.nativeapp.model.NativeArtworkUrlTest

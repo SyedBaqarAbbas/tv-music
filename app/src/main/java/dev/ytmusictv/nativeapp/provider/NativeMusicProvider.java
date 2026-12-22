@@ -3,6 +3,7 @@ package dev.ytmusictv.nativeapp.provider;
 import android.os.Handler;
 import android.util.Log;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
+import dev.ytmusictv.nativeapp.model.NativeSongPage;
 import dev.ytmusictv.nativeapp.model.NativeCollection;
 import dev.ytmusictv.nativeapp.model.NativeArtistPage;
 import dev.ytmusictv.nativeapp.model.NativeAlbumPage;
@@ -118,7 +119,76 @@ public final class NativeMusicProvider implements AutoCloseable {
                 if (!continuation(all).isEmpty()) complete = false;
             }
             if (albums.size() >= MAX_RESULTS) complete = false;
-            return new NativeArtistPage(artist, new ArrayList<>(albums.values()), complete);
+            return new NativeArtistPage(artist, new ArrayList<>(albums.values()), complete, artistSongs(response, artist.title));
+    }
+
+    public void moreSongs(NativeSongPage page, Callback<NativeSongPage> callback) {
+        if (page.buffered()) callback.onSuccess(page.reveal());
+        else submit(callback, () -> loadMoreSongs(page));
+    }
+
+    NativeSongPage loadMoreSongs(NativeSongPage page) throws Exception {
+        if (!page.hasMore()) return page;
+        if (page.buffered()) return page.reveal();
+        boolean search = !page.query.isEmpty();
+        JSONObject request = new JSONObject();
+        if (!page.continuation.isEmpty()) request.put("continuation", page.continuation);
+        else if (search) {
+            // Keep mixed results on the first screen. Only filtered Songs has a search cursor.
+            request.put("query", page.query).put("params", "EgWKAQIIAWoMEA4QChADEAQQCRAF");
+        } else {
+            request.put("browseId", page.browseId);
+            if (!page.params.isEmpty()) request.put("params", page.params);
+        }
+        JSONObject response = api(search ? "search" : "browse", request, false);
+        return appendSongs(page, response);
+    }
+
+    static NativeSongPage artistSongs(JSONObject response, String artist) throws Exception {
+        JSONObject shelf = primaryShelf(response, true);
+        if (shelf == null) return NativeSongPage.artist(Collections.emptyList(), "", "", "");
+        JSONObject endpoint = firstBrowse(shelf.optJSONObject("bottomEndpoint"), 0);
+        if (endpoint == null) endpoint = firstBrowse(shelf.optJSONObject("title"), 0);
+        String id = endpoint == null ? "" : endpoint.optString("browseId", "");
+        String params = endpoint == null ? "" : endpoint.optString("params", "");
+        if (!id.matches("[A-Za-z0-9_-]{2,256}") || params.length() > 4096) id = "";
+        return NativeSongPage.artist(songRows(shelf, artist), id, params, id.isEmpty() ? nextSongToken(shelf) : "");
+    }
+
+    static NativeSongPage appendSongs(NativeSongPage page, JSONObject response) throws Exception {
+        JSONObject shelf = primaryShelf(response, !page.query.isEmpty());
+        if (shelf == null || shelf.optJSONArray("contents") == null)
+            throw new IOException("More songs are unavailable. Try again.");
+        return page.append(songRows(shelf, ""), nextSongToken(shelf));
+    }
+
+    // Read only direct song rows. Continuations can contain 100 tracks, independent
+    // of the 60-result preview limit and the separate queue capacity.
+    private static List<NativeTrack> songRows(JSONObject shelf, String artist) {
+        LinkedHashMap<String, NativeTrack> songs = new LinkedHashMap<>();
+        JSONArray rows = shelf.optJSONArray("contents");
+        if (rows != null) for (int i = 0; i < rows.length(); i++) {
+            JSONObject item = rows.optJSONObject(i);
+            JSONObject row = item == null ? null : item.optJSONObject("musicResponsiveListItemRenderer");
+            NativeTrack song = row == null ? null : track(row, artist);
+            if (song != null) songs.putIfAbsent(song.videoId, song);
+        }
+        return new ArrayList<>(songs.values());
+    }
+
+    private static String nextSongToken(JSONObject shelf) {
+        JSONArray cursors = shelf.optJSONArray("continuations");
+        if (cursors != null) for (int i = 0; i < cursors.length(); i++) {
+            String token = pathString(cursors.optJSONObject(i), "nextContinuationData", "continuation");
+            if (!token.isEmpty() && token.length() <= 16_384) return token;
+        }
+        JSONArray rows = shelf.optJSONArray("contents");
+        if (rows != null) for (int i = rows.length() - 1; i >= 0; i--) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row != null && row.has("continuationItemRenderer"))
+                return continuation(row.optJSONObject("continuationItemRenderer"));
+        }
+        return "";
     }
 
     public void album(NativeCollection album, Callback<NativeAlbumPage> callback) {
@@ -229,6 +299,9 @@ public final class NativeMusicProvider implements AutoCloseable {
     // Album browse responses already contain the selected edition's ordered track list.
     // Read only known primary sections: recursive traversal can pick recommendation shelves.
     private static JSONObject albumShelf(JSONObject response) throws Exception {
+        return primaryShelf(response, false);
+    }
+    private static JSONObject primaryShelf(JSONObject response, boolean songs) throws Exception {
         JSONObject continuation = response.optJSONObject("continuationContents");
         if (continuation != null) for (String key : new String[]{"musicPlaylistShelfContinuation", "musicShelfContinuation"}) {
             JSONObject shelf = continuation.optJSONObject(key);
@@ -248,9 +321,10 @@ public final class NativeMusicProvider implements AutoCloseable {
         if (contents == null) return null;
         JSONObject columns = contents.optJSONObject("twoColumnBrowseResultsRenderer");
         if (columns != null) {
-            JSONObject shelf = sectionShelf(columns.optJSONObject("secondaryContents"));
+            JSONObject shelf = sectionShelf(columns.optJSONObject("secondaryContents"), songs);
             if (shelf != null) return shelf;
         } else columns = contents.optJSONObject("singleColumnBrowseResultsRenderer");
+        if (columns == null && songs) columns = contents.optJSONObject("tabbedSearchResultsRenderer");
         if (columns != null) {
             JSONArray tabs = columns.optJSONArray("tabs");
             if (tabs != null) for (int i = 0; i < Math.min(tabs.length(), 10); i++) {
@@ -258,19 +332,26 @@ public final class NativeMusicProvider implements AutoCloseable {
                 JSONObject tab = item == null ? null : item.optJSONObject("tabRenderer");
                 // Unselected tabs can contain other catalogue views.
                 if (tab == null || (tabs.length() > 1 && !tab.optBoolean("selected"))) continue;
-                JSONObject shelf = sectionShelf(tab.optJSONObject("content"));
+                JSONObject shelf = sectionShelf(tab.optJSONObject("content"), songs);
                 if (shelf != null) return shelf;
             }
         }
-        return sectionShelf(contents);
+        return sectionShelf(contents, songs);
     }
-    private static JSONObject sectionShelf(JSONObject sectionRoot) {
+    private static JSONObject sectionShelf(JSONObject sectionRoot, boolean songs) {
         JSONObject section = sectionRoot == null ? null : sectionRoot.optJSONObject("sectionListRenderer");
         JSONArray sections = section == null ? null : section.optJSONArray("contents");
         if (sections == null) return null;
         for (int i = 0; i < Math.min(sections.length(), 100); i++) {
             JSONObject item = sections.optJSONObject(i);
             if (item == null) continue;
+            if (songs) {
+                JSONObject matches = item.optJSONObject("musicShelfRenderer");
+                if (matches == null) continue;
+                String title = text(matches.optJSONObject("title")).trim();
+                if ("Songs".equalsIgnoreCase(title) || "Top songs".equalsIgnoreCase(title)) return matches;
+                continue;
+            }
             JSONObject shelf = item.optJSONObject("musicPlaylistShelfRenderer");
             if (shelf != null) return shelf;
             // Current album pages use an untitled musicShelfRenderer in secondaryContents.
