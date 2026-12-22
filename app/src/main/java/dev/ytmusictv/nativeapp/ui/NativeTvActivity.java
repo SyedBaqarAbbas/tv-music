@@ -107,6 +107,7 @@ public final class NativeTvActivity extends Activity {
     private LinearLayout root,nav,mini,header,nowHeader,nowIdentity,nowControls;
     private NowPlayingLink artistLink,albumLink;
     private NativeTrack resolvedLinks;
+    private PlayingArtist playingArtist;
     private String pendingLinkEntry="";
     private FrameLayout content,artFrame,mediaStage;
     private Button controlsHandle;
@@ -182,6 +183,8 @@ public final class NativeTvActivity extends Activity {
         super.onCreate(state);debugRemote=(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,WindowManager.LayoutParams.FLAG_FULLSCREEN);
         favourites=new TvFavourites(this);
         provider=new NativeMusicProvider(main,null,debugRemote);
+        // Preloading must not cancel an explicit search, album lookup or artwork repair.
+        playingArtist=new PlayingArtist(new NativeMusicProvider(main,null),this::updatePlayingLinks);
         libraryProvider=newLibraryProvider();
         buildUi();chromeExpanded=getPreferences(MODE_PRIVATE).getBoolean("nativeChromeExpanded",true);setChrome(chromeExpanded,false);
         if(state!=null){
@@ -422,7 +425,7 @@ public final class NativeTvActivity extends Activity {
         LinearLayout page=vertical(),heading=row();
         artistArt=cover(heading,64,160);
         artistTitle=title("Artist");artistSubtitle=subtitle("");labels(heading,artistTitle,artistSubtitle);
-        add(heading,"Back",this::onBackPressed);add(heading,"Refresh",this::loadArtist);
+        add(heading,"Back",this::onBackPressed);add(heading,"Refresh",()->loadArtist(true));
         page.addView(heading,box(-1,66));
         LinearLayout tabs=row();
         artistSongsTab=chip(tabs,"Songs",()->selectArtistTab(true,true));
@@ -751,7 +754,7 @@ public final class NativeTvActivity extends Activity {
         hideKeyboard();
         if(record&&destination!=screen)rememberNavigation();
         if(screen!=destination){
-            if(screen==Screen.ARTIST){cancelArtistPlay();artistSongRows.stopPaging();}
+            if(screen==Screen.ARTIST){playingArtist.leavePage();cancelArtistPlay();artistSongRows.stopPaging();}
             if(screen==Screen.SEARCH)searchRows.stopPaging();
         }
         if(screen==Screen.NOW&&destination!=Screen.NOW){cancelPlayingLink();cancelArtworkRepair();lyrics.stop();artwork.stopLoading();detachVideo();}
@@ -767,6 +770,7 @@ public final class NativeTvActivity extends Activity {
         content.addView(page,new FrameLayout.LayoutParams(-1,-1));
         refreshPreloads();
         if(destination==Screen.NOW)updateNow();
+        else if(destination!=Screen.ARTIST&&(controller==null||!controller.isPlaying()))playingArtist.stop();
         if(destination==Screen.QUEUE)requestSnapshot();
         if(libraryNeedsRefresh&&(destination==Screen.HOME||destination==Screen.ACCOUNT))loadLibrary();
         else if(destination==Screen.ACCOUNT)updateAccount();
@@ -853,12 +857,18 @@ public final class NativeTvActivity extends Activity {
     private NativeCollection playingTarget(NativeCollection.Kind kind){
         NativeCollection previous=kind==NativeCollection.Kind.ARTIST?selectedArtist:selectedAlbum;
         NativeCollection target=NowPlayingLink.target(playing,kind,previous);
-        if(target!=null||playing==null||resolvedLinks==null||!playing.videoId.equals(resolvedLinks.videoId))return target;
-        return NowPlayingLink.target(resolvedLinks,kind,previous);
+        if(target==null&&playing!=null){
+            if(resolvedLinks!=null&&playing.videoId.equals(resolvedLinks.videoId))
+                target=NowPlayingLink.target(resolvedLinks,kind,previous);
+            if(target==null&&kind==NativeCollection.Kind.ARTIST)
+                target=NowPlayingLink.target(playingArtist.linksFor(playing),kind,previous);
+        }
+        return kind==NativeCollection.Kind.ARTIST?playingArtist.portraitFor(target):target;
     }
     private void cancelPlayingLink(){
         if(pendingLinkEntry.isEmpty())return;
         pendingLinkEntry="";
+        playingArtist.leaveLink();
         provider.cancelPending();
         status.setText(lastError);
     }
@@ -873,7 +883,7 @@ public final class NativeTvActivity extends Activity {
         boolean artist=kind==NativeCollection.Kind.ARTIST;
         String name=artist||playing.album.isEmpty()?playing.artist:playing.album;
         status.setText(artist?"Finding artist…":"Finding album…");
-        provider.recordingLinks(playing,new NativeMusicProvider.Callback<NativeTrack>(){
+        NativeMusicProvider.Callback<NativeTrack> callback=new NativeMusicProvider.Callback<NativeTrack>(){
             private boolean finish(){
                 if(!entry.equals(pendingLinkEntry))return false;
                 pendingLinkEntry="";
@@ -894,7 +904,8 @@ public final class NativeTvActivity extends Activity {
             public void onError(String message){
                 if(finish())status.setText(message);
             }
-        });
+        };
+        if(!playingArtist.joinLinks(playing,callback))provider.recordingLinks(playing,callback);
     }
     private void openCollection(NativeCollection collection){
         if(collection==null)return;rememberNavigation();
@@ -908,22 +919,33 @@ public final class NativeTvActivity extends Activity {
             updateAlbumPage();show(Screen.ALBUM,false);loadAlbum();
         }
     }
-    private void loadArtist(){
+    private void loadArtist(){loadArtist(false);}
+    private void loadArtist(boolean refresh){
         if(selectedArtist==null)return;
         cancelArtistPlay();playArtist.setEnabled(false);
         final boolean preferSongs=!artistLoaded||showingArtistSongs;
         artistSongRows.stopPaging();
         final String id=selectedArtist.id;long generation=++browseGeneration;artistLoaded=false;status.setText("Loading songs and releases…");
-        provider.artist(selectedArtist,new NativeMusicProvider.Callback<NativeArtistPage>(){
+        NativeMusicProvider.Callback<NativeArtistPage> callback=new NativeMusicProvider.Callback<NativeArtistPage>(){
             public void onSuccess(NativeArtistPage page){
                 if(destroyed||generation!=browseGeneration||screen!=Screen.ARTIST||selectedArtist==null||!id.equals(selectedArtist.id))return;
                 if(page.artist!=null)selectedArtist=page.artist;
+                playingArtist.remember(page);
                 artistAlbums.clear();artistAlbums.addAll(page.albums);artistLoaded=true;artistComplete=page.complete;
                 updateArtistPage();artistAlbumRows.notifyDataSetChanged();artistSongRows.setPage(page.songs);
                 selectArtistTab(preferSongs||artistAlbums.isEmpty(),true);
+                // Playback may have advanced while this page had priority.
+                preparePlayingArtist();
             }
-            public void onError(String message){if(generation==browseGeneration&&screen==Screen.ARTIST){artistLoaded=true;playArtist.setEnabled(artistSongRows.getItemCount()>0);status.setText(message);}}
-        });
+            public void onError(String message){
+                if(generation!=browseGeneration||screen!=Screen.ARTIST)return;
+                artistLoaded=true;playArtist.setEnabled(artistSongRows.getItemCount()>0);status.setText(message);
+                preparePlayingArtist();
+            }
+        };
+        if(refresh)playingArtist.leavePage();
+        else if(playingArtist.open(id,callback))return;
+        provider.artist(selectedArtist,callback);
     }
     private void loadAlbum(){
         if(selectedAlbum==null)return;
@@ -1239,11 +1261,23 @@ public final class NativeTvActivity extends Activity {
             requestSnapshot();
         },uiExecutor);
     }
+    private void preparePlayingArtist(){
+        if(!resumed||!foreground||destroyed)return;
+        boolean running=controller!=null&&controller.isPlaying();
+        if(!running&&(screen!=Screen.NOW||fullscreen)){
+            playingArtist.stop();
+            return;
+        }
+        NativeTrack song=playing;
+        if(song!=null&&song.artistId.isEmpty()&&resolvedLinks!=null&&song.videoId.equals(resolvedLinks.videoId))
+            song=resolvedLinks;
+        playingArtist.prepare(song,running);
+    }
     private void updatePlayingLinks(){
         String release=NowPlayingLink.albumLabel(playing,resolvedLinks);
         boolean artist=playing!=null&&!playing.artist.isEmpty(),album=!release.isEmpty();
         boolean lostFocus=(!artist&&artistLink.hasFocus())||(!album&&albumLink.hasFocus());
-        NativeCollection credit=artist&&selectedArtist!=null?playingTarget(NativeCollection.Kind.ARTIST):null;
+        NativeCollection credit=artist?playingTarget(NativeCollection.Kind.ARTIST):null;
         artistLink.bind(artist?playing.artist:"",credit==null?"":credit.thumbnailUrl);
         albumLink.bind(release,album?playing.thumbnailUrl:"");
         View first=artist?artistLink:album?albumLink:play;
@@ -1273,7 +1307,7 @@ public final class NativeTvActivity extends Activity {
         textChanged(qualityButton,videoQuality==0?"Quality · Auto":"Quality · "+videoQuality+"p");
         lyrics.setVideoMode(videoMode);
         lyrics.setVisibility(lyricsShown&&!fullscreen?View.VISIBLE:View.GONE);
-        updatePlayingLinks();
+        preparePlayingArtist();updatePlayingLinks();
         sizeMediaFrame();
         updateLyrics();
         artwork.setVisibility(videoMode?View.GONE:View.VISIBLE);video.setVisibility(videoMode?View.VISIBLE:View.GONE);
@@ -1788,12 +1822,13 @@ public final class NativeTvActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();resumed=true;covers.setRunning(true);refreshPreloads();
         if(screen==Screen.NOW){updateNow();updateTransport();}
+        else preparePlayingArtist();
         scheduleClock();resumeVoicePlayback();
     }
     @Override protected void onPause(){
         if(phones!=null)phones.close();
         cancelArtistPlay();
-        cancelPlayingLink();resumed=false;refreshPreloads();scheduleClock();lyrics.stop();covers.setRunning(false);
+        cancelPlayingLink();playingArtist.stop();resumed=false;refreshPreloads();scheduleClock();lyrics.stop();covers.setRunning(false);
         super.onPause();
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
@@ -2009,7 +2044,7 @@ public final class NativeTvActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("query",search.getText().toString());state.putBoolean("lyrics",lyricsShown);state.putString("searchKind",searchKind.name());}
     @Override protected void onDestroy(){
         closeLikeWriter();
-        destroyed=true;dismissQualityDialog();video.setKeepScreenOn(false);main.removeCallbacks(hideFullscreenControlsTask);cancelArtworkRepair();cancelNativeVoice(false,false);videoCaptureGeneration++;main.removeCallbacksAndMessages(null);provider.close();libraryProvider.close();lyrics.stop();covers.close();
+        destroyed=true;dismissQualityDialog();video.setKeepScreenOn(false);main.removeCallbacks(hideFullscreenControlsTask);cancelArtworkRepair();cancelNativeVoice(false,false);videoCaptureGeneration++;main.removeCallbacksAndMessages(null);playingArtist.close();provider.close();libraryProvider.close();lyrics.stop();covers.close();
         if(controller!=null)controller.removeListener(playerListener);
         if(connection!=null)MediaController.releaseFuture(connection);
         controller=null;super.onDestroy();
