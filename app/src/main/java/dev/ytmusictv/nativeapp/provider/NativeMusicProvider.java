@@ -78,6 +78,72 @@ public final class NativeMusicProvider implements AutoCloseable {
         });
     }
 
+    // Called on a bounded server worker with a separate, guest-only provider.
+    // Phone searches never share the TV's generation or cancellation state.
+    public List<NativeTrack> phoneSongs(String query) throws Exception {
+        return parseTracks(api("search", new JSONObject().put("query", query), false));
+    }
+
+    public List<NativeCollection> phoneSearch(String query, NativeCollection.Kind kind) throws Exception {
+        String filter = kind == NativeCollection.Kind.PLAYLIST ? "EgWKAQIoAWoMEA4QChADEAQQCRAF"
+                : kind == NativeCollection.Kind.ARTIST ? "EgWKAQIgAWoMEA4QChADEAQQCRAF" : "EgWKAQIYAWoMEA4QChADEAQQCRAF";
+        return parseCollections(api("search", new JSONObject().put("query", query).put("params", filter), false), kind);
+    }
+
+    public static String playlistId(String input) {
+        String value = input.trim();
+        if (value.startsWith("https://")) {
+            java.net.URI uri = java.net.URI.create(value);
+            String host = uri.getHost();
+            if (host == null || !host.matches("(?i)(?:(?:www|music|m)[.])?youtube[.]com|youtu[.]be")
+                    || uri.getUserInfo() != null || uri.getPort() != -1 || uri.getRawQuery() == null
+                    || !uri.getPath().matches("/(?:playlist|watch|[A-Za-z0-9_-]{11})"))
+                throw new IllegalArgumentException("Use a YouTube playlist link.");
+            value = "";
+            for (String field : uri.getRawQuery().split("&")) {
+                if (field.startsWith("list=")) value = field.substring(5);
+            }
+        }
+        if (!value.matches("[A-Za-z0-9_-]{10,128}")) throw new IllegalArgumentException("Invalid playlist ID.");
+        return value;
+    }
+
+    public static final class PlaylistPart {
+        public final List<NativeTrack> songs;
+        public final String next, title;
+        public final int unavailable;
+        PlaylistPart(List<NativeTrack> songs, String next, String title, int unavailable) {
+            this.songs = songs; this.next = next; this.title = title; this.unavailable = unavailable;
+        }
+    }
+
+    public PlaylistPart phonePlaylist(String id, String cursor) throws Exception {
+        JSONObject body = cursor.isEmpty() ? new JSONObject().put("browseId", "VL" + playlistId(id))
+                : new JSONObject().put("continuation", cursor);
+        JSONObject response = api("browse", body, false);
+        JSONObject shelf = albumShelf(response);
+        if (shelf == null && !cursor.isEmpty()) {
+            JSONObject extra = response.optJSONObject("continuationContents");
+            if (extra != null && extra.has("sectionListContinuation"))
+                return new PlaylistPart(Collections.emptyList(), "", "", 0);
+        }
+        if (shelf == null) throw new IOException("Playlist unavailable.");
+        JSONObject header = albumHeader(response);
+        String title = header == null ? "" : text(header.optJSONObject("title"));
+        List<NativeTrack> songs = new ArrayList<>();
+        JSONArray rows = shelf.optJSONArray("contents");
+        int missing = 0;
+        for (int i = 0; rows != null && i < rows.length(); i++) {
+            JSONObject item = rows.optJSONObject(i);
+            JSONObject row = item == null ? null : item.optJSONObject("musicResponsiveListItemRenderer");
+            if (row == null) continue;
+            NativeTrack song = track(row, "");
+            if (song == null || songs.size() >= 200) missing++;
+            else songs.add(song);
+        }
+        return new PlaylistPart(songs, nextSongToken(shelf), title, missing);
+    }
+
     public void searchArtists(String query, Callback<List<NativeCollection>> callback) {
         searchCollections(query, NativeCollection.Kind.ARTIST, callback);
     }
@@ -99,7 +165,7 @@ public final class NativeMusicProvider implements AutoCloseable {
     public void artist(NativeCollection artist, Callback<NativeArtistPage> callback) {
         submit(callback, () -> loadArtist(artist));
     }
-    NativeArtistPage loadArtist(NativeCollection artist) throws Exception {
+    public NativeArtistPage loadArtist(NativeCollection artist) throws Exception {
             validateCollection(artist, NativeCollection.Kind.ARTIST);
             JSONObject response = api("browse", new JSONObject().put("browseId", artist.id), false);
             LinkedHashMap<String, NativeCollection> albums = new LinkedHashMap<>();
@@ -127,7 +193,7 @@ public final class NativeMusicProvider implements AutoCloseable {
         else submit(callback, () -> loadMoreSongs(page));
     }
 
-    NativeSongPage loadMoreSongs(NativeSongPage page) throws Exception {
+    public NativeSongPage loadMoreSongs(NativeSongPage page) throws Exception {
         if (!page.hasMore()) return page;
         if (page.buffered()) return page.reveal();
         boolean search = !page.query.isEmpty();
@@ -194,7 +260,7 @@ public final class NativeMusicProvider implements AutoCloseable {
     public void album(NativeCollection album, Callback<NativeAlbumPage> callback) {
         submit(callback, () -> loadAlbum(album));
     }
-    NativeAlbumPage loadAlbum(NativeCollection album) throws Exception {
+    public NativeAlbumPage loadAlbum(NativeCollection album) throws Exception {
             validateCollection(album, NativeCollection.Kind.ALBUM);
             JSONObject request = new JSONObject().put("browseId", album.id);
             if (!album.browseParams.isEmpty()) request.put("params", album.browseParams);
@@ -417,7 +483,8 @@ public final class NativeMusicProvider implements AutoCloseable {
         }
         if (browse == null) return null;
         String id = browse.optString("browseId", "");
-        boolean valid = kind == NativeCollection.Kind.ARTIST ? id.startsWith("UC") : id.startsWith("MPRE");
+        boolean valid = kind == NativeCollection.Kind.ARTIST ? id.startsWith("UC")
+                : kind == NativeCollection.Kind.PLAYLIST ? id.startsWith("VL") : id.startsWith("MPRE");
         String title = text(titleObject);
         if (!valid || !id.matches("[A-Za-z0-9_-]{2,256}") || title.isEmpty()) return null;
         String subtitle = columns == null ? text(row.optJSONObject("subtitle")) : text(columnText(columns.optJSONObject(1)));
