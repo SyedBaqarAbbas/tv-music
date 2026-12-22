@@ -25,12 +25,14 @@ final class NowPlayingLink extends LinearLayout {
         NativeUi.focusable(this, 0xff161618, 0xff172338, 11, 0xff29292c);
         setOnClickListener(v -> open.run());
         label = artist ? "Artist" : "Album";
-        profile = new ImageView(context);
-        profile.setImageResource(R.drawable.ic_account);
-        profile.setBackground(NativeUi.shape(context, 0xff263249, 24, 0));
-        int inset = dp(9);
-        profile.setPadding(inset, inset, inset, inset);
-        addView(profile, new LayoutParams(dp(40), dp(40)));
+        profile = artist ? new ImageView(context) : null;
+        if (profile != null) {
+            profile.setImageResource(R.drawable.ic_account);
+            profile.setBackground(NativeUi.shape(context, 0xff263249, 24, 0));
+            int inset = dp(9);
+            profile.setPadding(inset, inset, inset, inset);
+            addView(profile, new LayoutParams(dp(40), dp(40)));
+        }
         image = new NativeArtworkView(context, covers, 96, artist ? 24 : 5);
         addView(image, new LayoutParams(dp(40), dp(40)));
 
@@ -62,15 +64,24 @@ final class NowPlayingLink extends LinearLayout {
             name.setText(value);
             setContentDescription(label + ", " + value);
         }
-        boolean placeholder = artwork.isEmpty() && label.equals("Artist");
-        profile.setVisibility(placeholder ? VISIBLE : GONE);
+        boolean placeholder = artwork.isEmpty() && profile != null;
+        if (profile != null) profile.setVisibility(placeholder ? VISIBLE : GONE);
         image.setVisibility(placeholder ? GONE : VISIBLE);
         image.load(artwork);
         setVisibility(VISIBLE);
     }
 
+    static String albumLabel(NativeTrack track, NativeTrack resolved) {
+        if (track == null) return "";
+        if (!track.album.isEmpty()) return track.album;
+        if (track.isVideoSource) return "";
+        if (resolved != null && track.videoId.equals(resolved.videoId) && !resolved.albumId.isEmpty())
+            return resolved.album;
+        return track.artist.isEmpty() ? "" : "Find album";
+    }
+
     static NativeCollection target(NativeTrack track, NativeCollection.Kind kind, NativeCollection previous) {
-        if (track == null) return null;
+        if (track == null || kind == NativeCollection.Kind.PLAYLIST) return null;
         boolean artist = kind == NativeCollection.Kind.ARTIST;
         String id = artist ? track.artistId : track.albumId;
         String title = artist ? track.artist : track.album;

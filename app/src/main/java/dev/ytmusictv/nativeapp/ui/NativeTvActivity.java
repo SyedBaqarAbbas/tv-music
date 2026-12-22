@@ -509,6 +509,8 @@ public final class NativeTvActivity extends Activity {
         nowIdentity.addView(nowTitle,box(-1,-2));
         artistLink=new NowPlayingLink(this,covers,true,()->openPlayingLink(NativeCollection.Kind.ARTIST));
         albumLink=new NowPlayingLink(this,covers,false,()->openPlayingLink(NativeCollection.Kind.ALBUM));
+        View.OnFocusChangeListener cancelOnMove=(view,focused)->{if(!focused)cancelPlayingLink();};
+        artistLink.setOnFocusChangeListener(cancelOnMove);albumLink.setOnFocusChangeListener(cancelOnMove);
         LinearLayout.LayoutParams artistBounds=box(-1,64);artistBounds.topMargin=dp(16);
         LinearLayout.LayoutParams albumBounds=box(-1,64);albumBounds.topMargin=dp(8);
         nowIdentity.addView(artistLink,artistBounds);nowIdentity.addView(albumLink,albumBounds);
@@ -796,7 +798,8 @@ public final class NativeTvActivity extends Activity {
     private NativeCollection playingTarget(NativeCollection.Kind kind){
         NativeCollection previous=kind==NativeCollection.Kind.ARTIST?selectedArtist:selectedAlbum;
         NativeCollection target=NowPlayingLink.target(playing,kind,previous);
-        return target!=null?target:NowPlayingLink.target(resolvedLinks,kind,previous);
+        if(target!=null||playing==null||resolvedLinks==null||!playing.videoId.equals(resolvedLinks.videoId))return target;
+        return NowPlayingLink.target(resolvedLinks,kind,previous);
     }
     private void cancelPlayingLink(){
         if(pendingLinkEntry.isEmpty())return;
@@ -813,26 +816,28 @@ public final class NativeTvActivity extends Activity {
         String entry=currentEntryId();
         pendingLinkEntry=entry;
         boolean artist=kind==NativeCollection.Kind.ARTIST;
-        String name=artist?playing.artist:playing.album;
+        String name=artist||playing.album.isEmpty()?playing.artist:playing.album;
         status.setText(artist?"Finding artist…":"Finding album…");
         provider.recordingLinks(playing,new NativeMusicProvider.Callback<NativeTrack>(){
-            private boolean current(){
-                return !destroyed&&resumed&&screen==Screen.NOW&&!fullscreen&&entry.equals(pendingLinkEntry)
-                        &&entry.equals(currentEntryId())&&controller!=null&&controller.getCurrentMediaItem()!=null
-                        &&entry.equals(controller.getCurrentMediaItem().mediaId);
+            private boolean finish(){
+                if(!entry.equals(pendingLinkEntry))return false;
+                pendingLinkEntry="";
+                status.setText(lastError);
+                MediaItem item=controller==null?null:controller.getCurrentMediaItem();
+                return !destroyed&&resumed&&screen==Screen.NOW&&!fullscreen&&item!=null
+                        &&entry.equals(currentEntryId())&&entry.equals(item.mediaId);
             }
             public void onSuccess(NativeTrack linked){
-                if(!current())return;
-                pendingLinkEntry="";resolvedLinks=linked;
+                if(!finish())return;
+                resolvedLinks=linked;
                 NativeCollection collection=playingTarget(kind);
                 if(collection!=null){openCollection(collection);return;}
-                status.setText(lastError);
                 dialog(artist?"No artist page linked":"No album page linked",
                         new String[]{artist?"Search artists":"Search albums"},
                         which->navigateSearch(name,artist?SearchKind.ARTISTS:SearchKind.ALBUMS));
             }
             public void onError(String message){
-                if(current()){pendingLinkEntry="";status.setText(message);}
+                if(finish())status.setText(message);
             }
         });
     }
@@ -1054,11 +1059,12 @@ public final class NativeTvActivity extends Activity {
         },uiExecutor);
     }
     private void updatePlayingLinks(){
-        boolean artist=playing!=null&&!playing.artist.isEmpty(),album=playing!=null&&!playing.album.isEmpty();
+        String release=NowPlayingLink.albumLabel(playing,resolvedLinks);
+        boolean artist=playing!=null&&!playing.artist.isEmpty(),album=!release.isEmpty();
         boolean lostFocus=(!artist&&artistLink.hasFocus())||(!album&&albumLink.hasFocus());
-        NativeCollection credit=artist?playingTarget(NativeCollection.Kind.ARTIST):null;
+        NativeCollection credit=artist&&selectedArtist!=null?playingTarget(NativeCollection.Kind.ARTIST):null;
         artistLink.bind(artist?playing.artist:"",credit==null?"":credit.thumbnailUrl);
-        albumLink.bind(album?playing.album:"",album?playing.thumbnailUrl:"");
+        albumLink.bind(release,album?playing.thumbnailUrl:"");
         View first=artist?artistLink:album?albumLink:play;
         View last=album?albumLink:artist?artistLink:lyricsButton;
         artistLink.setNextFocusUpId(lyricsButton.getId());
@@ -1126,6 +1132,9 @@ public final class NativeTvActivity extends Activity {
         boolean running=controller.isPlaying();
         NativeUi.playing(miniPlay,running);NativeUi.playing(play,running);
         long at=controller.getCurrentPosition(),duration=durationMs();
+        // A restored queue is paused and may have no Media3 timeline until Play.
+        if(duration<=0&&playing!=null&&controller.getPlaybackState()==Player.STATE_IDLE)
+            duration=playing.durationSeconds*1000L;
         String elapsed=NativeUi.time(at),total=duration>0?NativeUi.time(duration):"—";
         textChanged(time,elapsed);textChanged(endTime,total);
         if(!seeking)seek.setProgress(duration>0?(int)Math.min(1000,at*1000/duration):0);
