@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0c10">
+<title>Music for TV · Remote</title>
+<link rel="stylesheet" href="/remote.css">
+<script defer src="/remote.js"></script>
+</head>
+<body>
+<header><div class="brand" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="grow"><strong id="tv">Music for TV</strong><small id="connection" role="status">Phone remote</small></div>
+<button id="leave" class="quiet" hidden>Disconnect</button></header>
+<main>
+<section id="pair">
+<div class="illustration" aria-hidden="true"><div class="screen"><div class="wave"></div></div><div class="phone">▶</div></div>
+<h1>Connect to your TV</h1>
+<p id="instructions">Open <b>Connect phone</b> on the TV and stay on the same home network.</p>
+<form id="join">
+<label for="device">Phone name</label>
+<input id="device" autocomplete="off" maxlength="32" required placeholder="My phone">
+<button class="primary wide">Request access</button>
+</form>
+<p id="code" hidden></p>
+<p id="warning" class="fine">Use a trusted home network. Anyone with queue access can see the songs you add.</p>
+</section>
+<div id="app" hidden>
+<section id="now">
+<div class="art" id="cover"></div>
+<h1 id="title"></h1><p id="artist"></p>
+<div id="timeline"><input type="range" aria-label="Seek" id="seek" value="0"><div class="times"><span id="elapsed">0:00</span><span id="duration">–</span></div></div>
+<div id="transport"></div><div class="aux" id="aux"></div>
+<p id="playState" role="status"></p></section>
+<section id="search" hidden><h1>Search</h1>
+<form id="find"><input aria-label="Song, artist, album or playlist link" id="query" required maxlength="256" type="search" placeholder="Search music or paste a playlist link"><button class="primary">Go</button></form>
+<div id="filters" class="chips"></div><div id="results"></div></section>
+<section id="queue" hidden><h1>Queue</h1><div id="pinned"></div>
+<div id="tools" class="aux"></div><div id="upcoming"></div></section>
+<section id="lists" hidden><h1>Playlists</h1>
+<div id="sources" class="chips"></div><div id="library"></div></section>
+</div>
+</main>
+<aside id="toast" role="status" hidden></aside>
+<footer hidden><div id="selection" hidden></div><div id="mini"></div><nav aria-label="Remote screens"></nav></footer>
+<dialog id="sheet"><div id="choices"></div><form method="dialog"><button class="wide quiet">Close</button></form></dialog>
+</body>
+</html>

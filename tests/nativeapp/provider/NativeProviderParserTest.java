@@ -12,6 +12,16 @@ import org.json.JSONObject;
 public final class NativeProviderParserTest {
     private static int checks;
     public static void main(String[] args) throws Exception {
+        String listId = "PLexample_1234";
+        for (String link : new String[]{listId, "https://music.youtube.com/playlist?list=" + listId,
+                "https://www.youtube.com/watch?v=z&list=" + listId + "&index=2"})
+            equal(listId, NativeMusicProvider.playlistId(link));
+        for (String bad : new String[]{"http://localhost/playlist?list=" + listId,
+                "https://youtube.com.example.org/playlist?list=" + listId, "https://a@youtube.com/playlist?list=" + listId,
+                "https://music.youtube.com/playlist", "../" + listId}) {
+            try { NativeMusicProvider.playlistId(bad); throw new AssertionError("Unexpected playlist link"); }
+            catch (IllegalArgumentException expected) { checks++; }
+        }
         Path fixtureDir = Path.of(args[0]);
         JSONObject search = new JSONObject(Files.readString(fixtureDir.resolve("public-search.json")));
         JSONObject library = new JSONObject(Files.readString(fixtureDir.resolve("library-shelf.json")));

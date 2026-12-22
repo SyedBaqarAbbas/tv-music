@@ -2,7 +2,7 @@ package dev.ytmusictv.nativeapp.model;
 
 /** Stable native artist/album catalogue identity; id is an InnerTube browse ID. */
 public final class NativeCollection {
-    public enum Kind { ARTIST, ALBUM }
+    public enum Kind { ARTIST, ALBUM, PLAYLIST }
     public final String id, title, subtitle, thumbnailUrl, browseParams;
     public final Kind kind;
     public NativeCollection(String id,String title,String subtitle,String thumbnailUrl,Kind kind) {

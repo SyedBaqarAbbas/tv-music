@@ -64,6 +64,9 @@ public final class NativePlaybackEngine implements AutoCloseable {
     private Runnable changed = () -> { };
     private ArrayList<Bundle> undoEntries;
     private long undoExpires;
+    private long undoNumber;
+    private long remoteGeneration;
+    public long remoteGeneration() { checkThread(); return remoteGeneration; }
     private boolean notificationPending;
     private boolean checkpointPending;
     private final Runnable checkpointFlush = () -> { checkpointPending = false; checkpoint(); };
@@ -313,6 +316,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
         undoEntries = new ArrayList<>();
         int place = before.indexOf(id);
         undoEntries.add(undoEntry(id, track, place + 1 < before.size() ? before.get(place + 1) : ""));
+        undoNumber++;
         undoExpires = SystemClock.elapsedRealtime() + 15_000;
         player.removeMediaItem(index); tracks.remove(id); before.remove(id); applyTraversal(before);
     }
@@ -329,6 +333,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
             String id = before.get(i); NativeTrack track = tracks.get(id);
             if (track != null) undoEntries.add(undoEntry(id, track, i + 1 < before.size() ? before.get(i + 1) : ""));
         }
+        undoNumber++;
         undoExpires = SystemClock.elapsedRealtime() + 15_000;
         // Remove contiguous base-order ranges backwards; current/history never move.
         for (int end = player.getMediaItemCount(); end > 0;) {
@@ -414,6 +419,11 @@ public final class NativePlaybackEngine implements AutoCloseable {
         result.putBoolean("video", video); result.putBoolean("shuffle", shuffle); result.putBoolean("background", background);
         result.putInt("videoQuality", videoQuality);
         result.putInt("repeat", player.getRepeatMode()); result.putString("error", error);
+        if (undoEntries != null && !undoEntries.isEmpty()) {
+            result.putLong("undoNumber", undoNumber);
+            result.putLong("undoExpires", undoExpires);
+            result.putInt("undoCount", undoEntries.size());
+        }
         result.putBoolean("canUndo", undoEntries != null && !undoEntries.isEmpty() && SystemClock.elapsedRealtime() <= undoExpires);
         return result;
     }
@@ -449,6 +459,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
         player.setPlayWhenReady(false); // Restore intent without a network request or unexpected autoplay.
     }
     private void signal() {
+        remoteGeneration++;
         if (notificationPending || closed) return;
         notificationPending = true;
         main.post(() -> {

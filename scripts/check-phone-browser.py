@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Run against the packaged phone files with no TV, accounts or outbound requests."""
+import argparse
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+root = Path(__file__).resolve().parents[1]
+assets = root / 'app/src/main/assets/remote'
+out = root / '.tools/phone-remote'
+origin = 'http://127.0.0.1:8787'
+songs = [dict(id=f'video{i:06d}', title=f'Song {i} · A very long song title', artist='The Band',
+              art=f'cover{i}', entry=f'entry{i}') for i in range(1, 5)]
+
+
+def exercise(browser, engine, width):
+    page = browser.new_page(viewport={'width': width, 'height': 650}, is_mobile=True, has_touch=True)
+    page.set_default_timeout(5000)
+    errors, writes, offline = [], [], False
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    live = dict(tv='Living room television', version='1', current='entry1', queue=songs, rights=7,
+                rightsVersion=1, playing=False, running=False, next=True, previous=False, position=27000,
+                duration=182000, repeat=0, shuffle=False, slots=196, undo=0, account='Demo channel')
+    playlist = dict(title='Friday', tracks=songs[:2], id='demo', count=2, version='1', owner=True)
+
+    def respond(route):
+        req = route.request
+        assert req.url.startswith(origin + '/')
+        if req.method == 'GET':
+            path = assets / (req.url[len(origin) + 1:] or 'index.html')
+            route.fulfill(path=path)
+            return
+        data = req.post_data_json
+        op = data['op']
+        assert req.headers['x-tv-remote'] == '1'
+        if offline:
+            route.abort()
+            return
+        if op != 'pair':
+            assert req.headers['x-session'] == 'test'
+        if 'seq' in data:
+            assert not writes or writes[-1]['seq'] < data['seq']
+            writes.append(data)
+        if op == 'art':
+            assert data['key'] in {song['art'] for song in songs}
+            route.fulfill(json={'image': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='})
+            return
+        responses = {
+            'pair': {'token': 'test'}, 'state': live, 'search': {'tracks': songs},
+            'control': {}, 'lists': {'lists': [playlist]}, 'openList': playlist,
+            'saveList': playlist, 'accountLists': {'lists': [playlist]}, 'accountOpen': playlist,
+            'accountWrite': {**playlist, 'notice': 'One missing', 'missing': [songs[1]['id']]},
+            'link': {'tracks': songs, 'title': 'Shared', 'unavailable': 2}, 'bye': {'disconnected': True}
+        }
+        route.fulfill(json=responses[op])
+
+    def click(name, container='body'):
+        page.locator(container).get_by_role('button', name=name, exact=True).click()
+
+    def inspect(name):
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), name
+        small = page.locator('button:visible,input:visible').evaluate_all(
+            '(els)=>els.filter(e=>e.offsetWidth<44||e.offsetHeight<44).map(e=>e.outerHTML.slice(0,80))')
+        assert not small, small
+        page.screenshot(path=out / f'{engine}-{width}-{name}.png')
+
+    page.route('**/*', respond)
+    page.goto(origin)
+    inspect('join')
+    click('Request access')
+    expect(page.locator('#app')).to_be_visible()
+    page.wait_for_function("document.querySelector('#cover img')?.naturalWidth===1")
+    inspect('now')
+    click('Queue', 'nav')
+    inspect('queue')
+    click('Clear upcoming')
+    click('Close')
+    assert not writes
+    page.locator('#upcoming .info').first.click()
+    click('Move down')
+    page.wait_for_function('!writing')
+    assert writes[-1]['entry'] == 'entry2' and writes[-1]['before'] == 'entry4'
+    click('Search', 'nav')
+    page.fill('#query', 'a song')
+    click('Go')
+    page.locator('#results .pick').nth(2).click()
+    page.locator('#results .pick').first.click()
+    inspect('search')
+    click('Review 2 songs')
+    click('Replace queue and play')
+    click('Close')
+    assert len(writes) == 1
+    click('Review 2 songs')
+    click('Play next')
+    expect(page.locator('#selection')).to_be_hidden()
+    assert writes[-1]['ids'] == [songs[i]['id'] for i in (2, 0)]
+    page.fill('#query', 'https://music.youtube.com/playlist?list=PL1234567890')
+    click('Go')
+    expect(page.get_by_text('2 unavailable.', exact=False)).to_be_visible()
+    assert not page.get_by_text('Use all', exact=False).count()
+    click('Playlists', 'nav')
+    page.locator('#library .info').first.click()
+    click('Rename')
+    page.fill('#choices input', 'New')
+    click('Rename', '#sheet')
+    page.wait_for_function('!writing')
+    assert writes[-1]['title'] == 'New' and writes[-1]['ids'] == [t['id'] for t in songs[:2]]
+    click('Save a copy to YouTube Music')
+    click('Create', '#sheet')
+    expect(page.get_by_text('Retry 1 song', exact=True)).to_be_visible()
+    click('Retry 1 song')
+    page.wait_for_function('!writing')
+    assert writes[-1]['action'] == 'add' and writes[-1]['ids'] == [songs[1]['id']]
+    inspect('lists')
+    offline = True
+    expect(page.locator('#connection')).to_contain_text('Reconnecting')
+    assert 'Demo channel' not in page.locator('body').text_content()
+    assert page.locator('#app').evaluate('(node)=>node.inert')
+    offline = False
+    expect(page.locator('#connection')).to_contain_text('Connected')
+    expect(page.locator('#library')).to_contain_text('Demo channel')
+    live.update(rights=0, rightsVersion=2, account='')
+    expect(page.locator('#library')).to_contain_text('Choose Access')
+    assert 'Demo channel' not in page.locator('body').text_content()
+    click('Playing', 'nav')
+    live.update(playing=True, running=True, problem='')
+    click('Pause', '#transport')
+    page.wait_for_function('!writing')
+    assert writes[-1]['action'] == 'pause'
+    live.update(playing=False, running=False, problem='Playback interrupted.')
+    click('Retry playback', '#transport')
+    page.wait_for_function('!writing')
+    assert writes[-1]['action'] == 'retry'
+    click('Disconnect')
+    expect(page.locator('#join')).to_be_visible()
+    assert not errors, errors
+    page.close()
+    print(f'{engine} {width}px passed')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('engines', nargs='*', default=['chromium', 'webkit'])
+    args = parser.parse_args()
+    out.mkdir(exist_ok=True, parents=True)
+    with sync_playwright() as playwright:
+        for name in args.engines:
+            session = getattr(playwright, name).launch()
+            for size in [320, 390]:
+                exercise(session, name, size)
+            session.close()

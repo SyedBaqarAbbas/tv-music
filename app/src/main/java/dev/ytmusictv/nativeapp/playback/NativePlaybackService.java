@@ -19,6 +19,13 @@ import dev.ytmusictv.nativeapp.provider.YouTubeStreamResolver;
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
 public final class NativePlaybackService extends MediaSessionService {
     private NativePlaybackEngine engine;
+    // Same process and application looper only. No new commands on the exported MediaSession.
+    private static NativePlaybackEngine active;
+    public static NativePlaybackEngine foregroundPlayer() {
+        if (android.os.Looper.myLooper()!=android.os.Looper.getMainLooper())
+            throw new IllegalStateException("Player thread required");
+        return active;
+    }
     private MediaSession session;
 
     @Override public void onCreate() {
@@ -41,6 +48,7 @@ public final class NativePlaybackService extends MediaSessionService {
         builder.setSessionActivity(PendingIntent.getActivity(this, 0, launch,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         session = builder.build();
+        active = engine;
         engine.setOnChanged(() -> {
             if (session != null) session.broadcastCustomCommand(
                     NativePlaybackCommands.command(NativePlaybackCommands.QUEUE_CHANGED), engine.snapshot());
@@ -89,6 +97,7 @@ public final class NativePlaybackService extends MediaSessionService {
     }
 
     @Override public void onDestroy() {
+        if (active == engine) active = null;
         if (session != null) { session.release(); session = null; }
         if (engine != null) { engine.close(); engine = null; }
         super.onDestroy();
