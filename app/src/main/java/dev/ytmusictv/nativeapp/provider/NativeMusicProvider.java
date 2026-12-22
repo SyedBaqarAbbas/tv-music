@@ -59,7 +59,7 @@ public final class NativeMusicProvider implements AutoCloseable {
     private String sessionIndex = "0";
     private String delegatedSessionId = "";
     private boolean bootstrapLoggedIn;
-    private long clientLoadedAt;
+    private volatile long clientLoadedAt;
     private boolean authenticatedBootstrap;
     private long cooldownUntil;
 
@@ -790,6 +790,11 @@ public final class NativeMusicProvider implements AutoCloseable {
                 throw new IOException("Liked songs are unavailable. Select Refresh on Home or check Account.");
             return tracks;
         });
+    }
+
+    public void invalidateAccount() {
+        cancelPending();
+        clientLoadedAt = 0;
     }
 
     public void cancelPending() {
