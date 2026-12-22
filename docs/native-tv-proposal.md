@@ -122,7 +122,7 @@ Only visible lines need views. Sample the media clock while lyrics are visible a
 
 Keep Gradle at one worker, a 1 GB JVM heap, and no persistent daemon. If Kotlin compilation is introduced, include its compiler process in the laptop's total memory budget; the Gradle heap is not a total RAM limit. Use the physical TV and offline UI fixtures rather than an emulator. Prefer published dependencies to compiling whole phone apps or multiplatform workspaces. Do not bundle a desktop Go/Python/ffmpeg playback stack.
 
-Use one player, bounded media/image caches, paged lists, cancellation of stale requests, and prefetch at most the next item's source. Refresh expired media URLs with bounded retries; retain the queue and position and expose Retry/Skip instead of an endless spinner. No playback work or decoding is performed through the Music website.
+Use one player, bounded media/image caches, paged lists, cancellation of stale requests, and a single worker for opening chunks of upcoming songs and visible search results. Refresh expired media URLs with bounded retries; retain the queue and position and expose Retry/Skip instead of an endless spinner. No playback work or decoding is performed through the Music website.
 
 These are proposed acceptance targets, not measurements of a native build:
 
