@@ -130,6 +130,35 @@ public class ActivePlaybackTest {
                 .put("data".getBytes(StandardCharsets.US_ASCII)).putInt(bytes).array();
     }
 
+    @Test public void waveformMeasuresDecodedAudioAtThePlaybackPositionAndStopsWhenHidden() throws Exception {
+        byte[] wave = silentWave();
+        // A silent first half followed by a half-scale signal.
+        ByteBuffer signal = ByteBuffer.wrap(wave).order(ByteOrder.LITTLE_ENDIAN);
+        signal.position(44 + 60 * 16_000);
+        while (signal.hasRemaining()) signal.putShort((short) 16_384);
+        try (var engine = new NativePlaybackEngine(RuntimeEnvironment.getApplication(),
+                (track, video) -> { throw new AssertionError("Unexpected network resolution"); })) {
+            var player = engine.player;
+            var levels = engine.setWaveformVisible(true);
+            player.setMediaSources(List.of(audio("first", wave, new AtomicInteger()),
+                    audio("second", wave, new AtomicInteger())));
+            player.prepare();
+            player.play();
+            await(player, "Measure silence", () -> levels.amplitude(0, 4) == 0);
+            assertEquals(-1, levels.amplitude(2, 4), 0);
+            player.seekTo(65_000);
+            await(player, "Measure half-scale PCM after seeking", () -> levels.amplitude(2, 4) == .5f);
+            assertEquals(0, levels.amplitude(0, 4), 0);
+            assertEquals(-1, levels.amplitude(1, 4), 0);
+            engine.setWaveformVisible(false);
+            player.seekTo(95_000);
+            await(player, "Continue with controls hidden", () -> player.getCurrentPosition() > 95_250);
+            assertEquals(-1, levels.amplitude(3, 4), 0);
+            player.seekToNextMediaItem();
+            assertEquals(-1, levels.amplitude(0, 1), 0);
+        }
+    }
+
     @Test public void successfulPlayRetryClearsTheFailureOnTheSameItem() throws Exception {
         try (NativePlaybackEngine engine = new NativePlaybackEngine(RuntimeEnvironment.getApplication(),
                 (track, video) -> { throw new AssertionError("Unexpected network resolution"); })) {
