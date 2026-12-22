@@ -1469,6 +1469,7 @@ public final class NativeTvActivity extends Activity {
             Button b=dialog.getButton(which);if(b==null)continue;
             b.setAllCaps(false);b.setTextColor(NativeUi.INK);NativeUi.size(b,13);
             NativeUi.focusable(b,NativeUi.PANEL,NativeUi.CARD,10,0);
+            b.setPadding(dp(16),b.getPaddingTop(),dp(16),b.getPaddingBottom());
         }
     }
     private void openKeyboard(){InputMethodManager manager=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(manager!=null)manager.showSoftInput(search,InputMethodManager.SHOW_IMPLICIT);}
