@@ -756,6 +756,28 @@ public final class NativeMusicProvider implements AutoCloseable {
         return "";
     }
 
+    /** Use a dedicated provider for a write so browsing cannot cancel it. False means signed out. */
+    public void setLiked(String videoId, boolean liked, Callback<Boolean> callback) {
+        submit(callback, () -> {
+            if (sessionId(cookies()).isEmpty()) return false;
+            return writeLike(videoId, liked, (method, body) -> api(method, body, true));
+        });
+    }
+
+    interface LikeRequest { JSONObject post(String method, JSONObject body) throws Exception; }
+    static boolean writeLike(String videoId, boolean liked, LikeRequest request) throws Exception {
+        if (!videoId.matches("[A-Za-z0-9_-]{11}")) throw new IOException("Invalid recording.");
+        JSONObject body = new JSONObject().put("target", new JSONObject().put("videoId", videoId));
+        JSONObject reply = request.post(liked ? "like/like" : "like/removelike", body);
+        // Some accounts get an HTTP 200 with an interactive prompt instead of a completed write.
+        if (reply.optJSONObject("responseContext") == null || reply.has("error")
+                || countKey(reply, "showEngagementPanelEndpoint", 0) > 0
+                || countKey(reply, "confirmDialogRenderer", 0) > 0
+                || countKey(reply, "signInEndpoint", 0) > 0)
+            throw new IOException("YouTube Music did not confirm the change.");
+        return true;
+    }
+
     /** The active Music channel only. Never expose account selectors, email or session identifiers. */
     public static final class AccountProfile {
         public final String name, handle, photo;

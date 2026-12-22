@@ -42,6 +42,24 @@ public final class NativeProviderParserTest {
         equal("", NativeMusicProvider.parseAccountProfile(new JSONObject()).photo);
     }
     public static void main(String[] args) throws Exception {
+        for (boolean liked : new boolean[]{true, false}) {
+            check(NativeMusicProvider.writeLike("LBhcqYqeu0U", liked, (method, body) -> {
+                equal(liked ? "like/like" : "like/removelike", method);
+                equal("LBhcqYqeu0U", body.getJSONObject("target").getString("videoId"));
+                return new JSONObject().put("responseContext", new JSONObject());
+            }), "Like and remove use the exact recording");
+        }
+        for (String reply : new String[]{"{}", "{responseContext:{},error:{}}",
+                "{responseContext:{},actions:[{showEngagementPanelEndpoint:{}}]}"}) {
+            try {
+                NativeMusicProvider.writeLike("LBhcqYqeu0U", true, (method, body) -> new JSONObject(reply));
+                throw new AssertionError("Unconfirmed account change");
+            } catch (java.io.IOException expected) { checks++; }
+        }
+        try {
+            NativeMusicProvider.writeLike("", true, (method, body) -> { throw new AssertionError("Invalid target"); });
+            throw new AssertionError("Expected bad recording to fail");
+        } catch (java.io.IOException expected) { checks++; }
         accountProfiles();
         String listId = "PLexample_1234";
         for (String link : new String[]{listId, "https://music.youtube.com/playlist?list=" + listId,

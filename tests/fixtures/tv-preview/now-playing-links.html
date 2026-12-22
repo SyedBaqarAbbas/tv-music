@@ -89,13 +89,15 @@
                 <span><small>Album</small><strong>Golden Hour</strong></span>
               </button>
               <div class="controls">
+                <button id="heart" aria-label="Add to favourites"></button>
                 <button data-skip="-10" aria-label="Back ten seconds">−10</button>
                 <button data-step="-1" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M5 4h2v16H5zm14 0v16L8 12z"/></svg></button>
                 <button class="play-circle" id="play" aria-label="Pause"></button>
                 <button data-step="1" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M17 4h2v16h-2zM5 4l11 8-11 8z"/></svg></button>
                 <button data-skip="10" aria-label="Forward ten seconds">+10</button>
+                <button id="repeat" aria-label="Repeat off"></button>
               </div>
-              <div class="timeline"><time id="elapsed">1:04</time><input type="range" id="seek" aria-label="Position" min="0" max="222" value="64"><time id="end">3:42</time></div>
+              <div class="timeline"><time id="elapsed">1:04</time><div class="seek-track"><input type="range" id="seek" aria-label="Position" min="0" max="222" value="64"></div><time id="end">3:42</time></div>
             </div>
           </div>
         </section>
@@ -111,6 +113,7 @@
     </div>
   </div>
 </div>
+<script src="player.js"></script>
 <script src="now-playing-links.js"></script>
 </body>
 </html>

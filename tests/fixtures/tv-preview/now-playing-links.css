@@ -50,7 +50,12 @@ strong { display: block; font-size: 18px; font-weight: 600; white-space: nowrap;
 .controls .play-circle { width: 52px; height: 52px; }
 .play-circle:hover { background: #ddd; }
 time { color: #c6c6ce; font-size: 13px; font-variant-numeric: tabular-nums; }
-#seek { flex: 1; accent-color: #f9f9fa; margin: 0 13px; cursor: pointer; }
+.timeline .seek-track { margin:0 13px; }
+.timeline .seek-track:focus-within { outline:3px solid #317aff; outline-offset:2px; }
+#seek { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.controls #heart svg, .controls #repeat svg { width:24px; height:24px; }
+#words.audio { font-size:24px; overflow-y:auto; }
+#words.audio p b { font-size:28px; }
 #browse { padding-bottom: 63px; }
 #page { color: #aaa; font-size: 15px; }
 #detail { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }

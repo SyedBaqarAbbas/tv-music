@@ -21,6 +21,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DecoderCounters;
 import androidx.media3.exoplayer.analytics.AnalyticsListener;
+import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider;
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
@@ -53,6 +54,8 @@ public final class NativePlaybackEngine implements AutoCloseable {
             TimeUnit.SECONDS, new ArrayBlockingQueue<>(2), new ThreadPoolExecutor.AbortPolicy());
     private final QueueCheckpoint storage;
     private final PlaybackPreloader preloader;
+    private final PlaybackWaveform waveform = new PlaybackWaveform();
+    private boolean waveformVisible;
     private boolean browsing;
     private List<NativeTrack> searchResults = Collections.emptyList();
     private NativeTrack focusedResult, phoneFocus;
@@ -120,7 +123,12 @@ public final class NativePlaybackEngine implements AutoCloseable {
                         }, picture, preloader);
             }
         };
-        DefaultRenderersFactory renderers = new DefaultRenderersFactory(this.context)
+        DefaultRenderersFactory renderers = new DefaultRenderersFactory(this.context) {
+            @Override protected AudioSink buildAudioSink(Context context, boolean floatOutput, boolean playbackParams) {
+                AudioSink sink = super.buildAudioSink(context, floatOutput, playbackParams);
+                return sink == null ? null : waveform.wrap(sink);
+            }
+        }
                 .setAllowedVideoJoiningTimeMs(OptionalVideoSource.JOIN_TIMEOUT_MS + 2000)
                 .setEnableDecoderFallback(false)
                 .setMediaCodecSelector((mime, secure, tunneling) -> {
@@ -175,6 +183,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
         player.setHandleAudioBecomingNoisy(true);
         player.addListener(new Player.Listener() {
             @Override public void onEvents(Player player, Player.Events events) {
+                if (waveformVisible) waveform.listen(player.isPlaying(), player.getDuration());
                 if (startingItem || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                     if (player.getPlaybackState() == Player.STATE_READY) startingItem = false;
                     applyVideoSelection();
@@ -182,6 +191,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
             }
             @Override public void onTimelineChanged(Timeline timeline, int reason) { signal(); }
             @Override public void onMediaItemTransition(MediaItem item, int reason) {
+                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) waveform.reset();
                 startingItem = item != null && reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT;
                 error = "";
                 signal();
@@ -273,6 +283,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
             case NativePlaybackCommands.APP_FOREGROUND:
                 foreground = args.getBoolean("value");
                 if (!foreground) {
+                    setWaveformVisible(false);
                     if (!background) player.pause();
                     videoVisible = false;
                 }
@@ -430,6 +441,13 @@ public final class NativePlaybackEngine implements AutoCloseable {
         applyVideoSelection();
     }
     /** Activity-only hints, never persisted or exposed to remote MediaSession clients. */
+    public PlaybackWaveform setWaveformVisible(boolean visible) {
+        checkThread();
+        waveformVisible = visible;
+        waveform.listen(visible && player.isPlaying(), visible ? player.getDuration() : 0);
+        return waveform;
+    }
+
     public void setBrowsePreloads(boolean resumed, List<NativeTrack> results, NativeTrack focused) {
         checkThread();
         browsing = resumed;

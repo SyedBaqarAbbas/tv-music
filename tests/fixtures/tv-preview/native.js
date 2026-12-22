@@ -129,13 +129,22 @@ function updateClock() {
   rail.setAttribute('aria-valuenow', Math.floor(position));
   rail.setAttribute('aria-valuemax', duration);
   rail.previousElementSibling.textContent = time(position);
-  $('.seek-fill').style.width = (position / duration * 100) + '%';
   const visible = !document.hidden && currentScreen === 'now-playing';
+  previewPlayer.position(position, duration, playing && visible);
   updateLyrics(visible && !$('.fullscreen'));
   clockStart = performance.now();
   if (playing && visible) {
     timer = setTimeout(() => {
-      position = (position + (performance.now() - clockStart) / 1000) % duration;
+      position += (performance.now() - clockStart) / 1000;
+      if (position >= duration) {
+        if (previewPlayer.repeat === 1) position = 0;
+        else if (queue.children.length > 1) {
+          if (previewPlayer.repeat === 2) queue.append(queue.firstElementChild);
+          else queue.firstElementChild.remove();
+          return selectQueue(queue.firstElementChild);
+        } else if (previewPlayer.repeat === 2) position = 0;
+        else { togglePlay(); position = duration; }
+      }
       updateClock();
     }, 1000 - (position % 1) * 1000);
   }
@@ -160,6 +169,7 @@ function togglePlay() {
 function toggleVideoMode() {
   if ($('.fullscreen')) toggleFullscreen();
   video = !video;
+  $('#screen-now-playing').classList.toggle('video',video);
   $('#npVideoBadge').classList.toggle('active', video);
   $('#toggleVideoBtn').textContent = video ? 'Cover' : 'Video';
 }
@@ -222,6 +232,36 @@ const album = $$('#screen-album .list-row').map(row => ({
 }));
 const artistSongs = album.filter(track => track.artist === $('#screen-artist h1').textContent);
 const demo = {...album[0],cover:$('.np-art-wrap img').src};
+const favourites = new Map();
+const keyOf = track => track.title + '\n' + track.artist;
+let currentTrack = demo;
+previewPlayer.favourite(false);
+function toggleFavourite() {
+  const key = keyOf(currentTrack);
+  if (favourites.has(key)) favourites.delete(key);
+  else favourites.set(key, currentTrack);
+  previewPlayer.favourite(favourites.has(key));
+  if (!$('#favourites').hidden) showFavourites(true);
+  showToast(favourites.has(key) ? 'Saved to TV Favourites' : 'Removed from TV Favourites');
+}
+function showFavourites(local) {
+  $('#likedTab').setAttribute('aria-pressed', !local);
+  $('#favouritesTab').setAttribute('aria-pressed', local);
+  $('#likedSongs').hidden = local;
+  const grid = $('#favourites');
+  grid.hidden = !local;
+  if (!local) return;
+  grid.className = favourites.size ? 'card-grid' : 'screen-subtitle';
+  grid.textContent = favourites.size ? '' : 'Select the heart in Now Playing to save songs on this TV.';
+  for (const track of favourites.values()) {
+    const card = $('#likedSongs .media-card').cloneNode(true);
+    card.querySelector('img').src = track.cover;
+    card.querySelector('img').alt = card.querySelector('.media-title').textContent = track.title;
+    card.querySelector('.media-meta').textContent = track.artist;
+    card.onclick = () => { selection = track; playSelected(); };
+    grid.append(card);
+  }
+}
 let selection = demo, removed;
 function openTrackActions(title, artist) {
   selection = album.find(t => t.title === title) || {title,artist,cover:demo.cover};
@@ -286,6 +326,8 @@ function selectQueue(row) {
   refreshQueue();
   const title = row.querySelector('.row-title').textContent.replace(' (Now Playing)','');
   const artist = row.querySelector('.row-sub').textContent;
+  currentTrack = {title, artist, cover:row.querySelector('img').src};
+  previewPlayer.favourite(favourites.has(keyOf(currentTrack)));
   $('.mini-left .row-title').textContent = title;
   $('.mini-left .row-sub').textContent = artist;
   $('#screen-now-playing .screen-subtitle').textContent = title + ' · ' + artist;
@@ -345,8 +387,9 @@ function reverseQueue() {
   refreshQueue();
   showToast('Upcoming songs reversed');
 }
-function repeatQueue(btn) {
-  btn.textContent = btn.textContent === 'Repeat all' ? 'Repeat one' : btn.textContent === 'Repeat one' ? 'Repeat off' : 'Repeat all';
+function repeatQueue() {
+  $('#queueRepeat').textContent = previewPlayer.cycle();
+  showToast($('#queueRepeat').textContent);
 }
 
 function markFocus(element) {

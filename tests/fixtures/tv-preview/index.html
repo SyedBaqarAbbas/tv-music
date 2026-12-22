@@ -110,8 +110,12 @@
               </div>
             </div>
 
-            <div class="section-label">Liked Songs</div>
-            <div class="card-grid">
+            <div class="action-row section-label">
+              <button class="chip" data-focusable id="likedTab" aria-pressed="true" onclick="showFavourites(false)">Liked Songs</button>
+              <button class="chip" data-focusable id="favouritesTab" aria-pressed="false" onclick="showFavourites(true)">TV Favourites</button>
+            </div>
+            <div id="favourites" hidden></div>
+            <div class="card-grid" id="likedSongs">
               <button class="media-card" data-focusable onclick="playDemoTrack()">
                 <img src="covers/1.jpg" alt="Open skies" />
                 <div class="media-title">Open skies</div>
@@ -310,6 +314,7 @@
                 </div>
 
                 <div class="np-controls-bar">
+                  <button class="icon-btn" data-focusable id="heart" aria-label="Add to favourites" onclick="toggleFavourite()"></button>
                   <button class="icon-btn" data-focusable aria-label="Skip back 10s" onclick="seek(-10)">-10</button>
                   <button class="icon-btn" data-focusable aria-label="Previous" onclick="stepTrack(-1)">
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><rect x="5" y="4" width="2" height="16"/></svg>
@@ -321,12 +326,12 @@
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><rect x="17" y="4" width="2" height="16"/></svg>
                   </button>
                   <button class="icon-btn" data-focusable aria-label="Skip forward 10s" onclick="seek(10)">+10</button>
+                  <button class="icon-btn" data-focusable id="repeat" aria-label="Repeat off" onclick="repeatQueue()"></button>
                 </div>
 
                 <div class="seek-wrap">
                   <span>1:04</span>
                   <div class="seek-track" role="slider" aria-label="Playback position" data-focusable tabindex="0" onclick="seekTo(event)">
-                    <div class="seek-fill"></div>
                   </div>
                   <span>3:42</span>
                 </div>
@@ -358,7 +363,7 @@
               </div>
               <div class="action-row">
                 <button class="chip" data-focusable onclick="shuffleQueue()">Shuffle</button>
-                <button class="chip" data-focusable onclick="repeatQueue(this)">Repeat</button>
+                <button class="chip" data-focusable id="queueRepeat" onclick="repeatQueue()">Repeat off</button>
                 <button class="chip" data-focusable id="reverseBtn" aria-label="Reverse upcoming songs" onclick="reverseQueue()">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M7 20V4M3 8l4-4 4 4M17 4v16m-4-4 4 4 4-4"/>
@@ -429,7 +434,7 @@
               <div>
                 <div class="screen-header">
                   <h3 id="accountLibraryTitle">Liked songs</h3>
-                  <button id="accountViewAll" class="chip" hidden data-focusable onclick="navigateTo('home');document.querySelector('.media-card').focus()">View all</button>
+                  <button id="accountViewAll" class="chip" hidden data-focusable onclick="showFavourites(false);navigateTo('home');document.querySelector('#likedSongs .media-card').focus()">View all</button>
                 </div>
                 <div id="accountGuest">
                   <p>You can search and play as a guest. Sign in to bring your liked songs to this TV.</p>
@@ -567,6 +572,7 @@
     </div>
   </div>
 
+  <script src="player.js"></script>
   <script src="native.js"></script>
 </body>
 </html>

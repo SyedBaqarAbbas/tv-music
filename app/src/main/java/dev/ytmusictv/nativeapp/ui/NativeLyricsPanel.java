@@ -35,7 +35,7 @@ public final class NativeLyricsPanel extends LinearLayout {
     private final Clock clock;
     private LyricsRepository repository;
     private NativeTrack track;
-    private boolean visible,following=true,loading;
+    private boolean visible,following=true,loading,videoMode;
     private int active=-1,retry,lookupDuration;
     private long generation;
     private String loadedKey="";
@@ -62,12 +62,20 @@ public final class NativeLyricsPanel extends LinearLayout {
         list=new RecyclerView(context);list.setLayoutManager(new LinearLayoutManager(context));
         list.setAdapter(adapter);list.setItemAnimator(null);
         list.setPadding(0,dp(4),0,dp(4));
+        list.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if(visible&&following&&b-t!=ob-ot)centerActive(false);
+        });
         addView(list,new LayoutParams(-1,0,1));
         status=NativeUi.text(context,"Play a track to see lyrics.",12,NativeUi.MUTED);status.setMaxLines(3);
         addView(status,new LayoutParams(-1,dp(46)));
         setFollowing(true);
     }
     private int dp(int value){return NativeUi.dp(getContext(),value);}
+    void setVideoMode(boolean video){
+        if(videoMode==video)return;
+        videoMode=video;
+        adapter.notifyItemRangeChanged(0,lines.size(),Boolean.TRUE);
+    }
     private void setFollowing(boolean value){
         following=value;
         follow.setText(value?"Follow on":"Follow off");
@@ -187,7 +195,9 @@ public final class NativeLyricsPanel extends LinearLayout {
         LinearLayoutManager layout=(LinearLayoutManager)list.getLayoutManager();
         float scale=Settings.Global.getFloat(getContext().getContentResolver(),Settings.Global.ANIMATOR_DURATION_SCALE,1f);
         if(!animate||!ValueAnimator.areAnimatorsEnabled()||scale<=0){
-            layout.scrollToPositionWithOffset(active,Math.max(0,list.getHeight()/2-dp(29)));return;
+            View row=layout.findViewByPosition(active);
+            int height=row==null?dp(58):row.getHeight();
+            layout.scrollToPositionWithOffset(active,Math.max(0,(list.getHeight()-height)/2-list.getPaddingTop()));return;
         }
         LinearSmoothScroller scroller=new LinearSmoothScroller(getContext()){
             @Override public int calculateDyToMakeVisible(View view,int preference){
@@ -226,7 +236,7 @@ public final class NativeLyricsPanel extends LinearLayout {
             TextView text=holder.text;
             text.setTextColor(selected||text.hasFocus()?NativeUi.INK:NativeUi.MUTED);
             NativeUi.weight(text,selected?600:400);
-            NativeUi.size(text,selected?15:14);
+            NativeUi.size(text,videoMode?(selected?15:14):(selected?22:19));
         }
         @Override public int getItemCount(){return lines.size();}
     }

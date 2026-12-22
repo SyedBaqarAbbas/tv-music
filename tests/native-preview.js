@@ -26,14 +26,40 @@
     button('#collapseNavBtn').click();
     const pulses = () => button('.lyrics-box').getAnimations({subtree:true});
     const lyric = button('.lyric-line.active');
+    const heart = button('#heart'), repeat = button('#repeat');
+    button('#npPlayBtn').focus();
+    for (let i=0; i<3; i++) key('ArrowLeft');
+    check('Heart reachable from Play',document.activeElement===heart && inside(heart));
+    heart.click();
+    check('Heart saves the current track',heart.getAttribute('aria-pressed')==='true');
+    for (let i=0; i<6; i++) key('ArrowRight');
+    check('Repeat reachable on the right',document.activeElement===repeat && inside(repeat));
+    for (const mode of ['Repeat one','Repeat all','Repeat off']) {
+      repeat.click();
+      check('Now Playing and Queue share '+mode,repeat.getAttribute('aria-label')===mode && button('#queueRepeat').textContent===mode);
+    }
+    check('Audio has larger lyrics',getComputedStyle(lyric).fontSize==='22px');
+    button('#toggleVideoBtn').click();
+    check('Video retains compact lyrics',getComputedStyle(lyric).fontSize==='15px');
+    button('#toggleVideoBtn').click();
     check('Only the current line has one animation per word',pulses().length===lyric.textContent.split(' ').length && pulses().every(a=>a.effect.target.parentElement===lyric));
     check('Word lift starts paused with playback',pulses().every(a=>a.playState==='paused'));
+    const seek = button('.seek-track'), wave = seek.querySelector('canvas');
+    const waveAtRest = wave.toDataURL();
     button('#npPlayBtn').click();
     check('Playing starts the word animations',pulses().some(a=>a.playState==='running'));
+    await new Promise(resolve => setTimeout(resolve, 180));
+    check('Wave ripples during playback',waveAtRest!==wave.toDataURL());
     button('#npPlayBtn').click();
-    const seek = button('.seek-track');
+    const frozen = wave.toDataURL();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    check('Pause freezes the waveform',frozen===wave.toDataURL());
+    const tail = wave.getContext('2d').getImageData(wave.width/2,0,wave.width/2,wave.height);
+    check('Unplayed rail stays straight',!tail.data.some(Boolean) && getComputedStyle(seek,'::before').height==='2px');
+    const waveStart = seek.style.getPropertyValue('--played');
     seek.focus();const before = +seek.getAttribute('aria-valuenow');
     key('ArrowRight');
+    check('Waveform progress follows the seek',inside(seek) && frozen!==wave.toDataURL() && seek.style.getPropertyValue('--played')!==waveStart);
     check('Right seeks ten seconds',+seek.getAttribute('aria-valuenow')===before+10);
     button('#toggleVideoBtn').nextElementSibling.click();
     check('Fullscreen stops the word animations',pulses().length===0);
@@ -87,6 +113,7 @@
     const play=button('#npPlayBtn'), mode=button('#toggleVideoBtn');
     check('Artist starts on the first song',active()==='screen-now-playing' && play.getAttribute('aria-label')==='Pause' &&
       queue.firstElementChild.textContent.includes('Air Mail') && +seek.getAttribute('aria-valuenow')===0);
+    check('Heart tracks song changes',heart.getAttribute('aria-pressed')==='false');
     seek.focus();key('ArrowRight');
     mode.click();mode.click();
     check('Mode switches preserve playback and position',play.getAttribute('aria-label')==='Pause' && +seek.getAttribute('aria-valuenow')===10);
@@ -94,6 +121,13 @@
     check('Changing mode while paused stays paused',play.getAttribute('aria-label')==='Play');
     key('Escape');
     check('Back returns to Artist Play all',active()==='screen-artist' && document.activeElement===playArtist);
+    button('[data-screen="home"]').click();
+    button('#favouritesTab').click();
+    check('Saved track is available on Home',button('#favourites .media-title')?.textContent==='Open skies');
+    button('#favourites .media-card').click();
+    check('Playing a saved song restores its heart',heart.getAttribute('aria-pressed')==='true');
+    heart.click();
+    check('Removing a favourite updates Home',!button('#favourites .media-card'));
     button('#headerSignInBtn').click();
     const accountLogin = button('#accountSignIn');
     check('Guest can sign in or search',document.activeElement===accountLogin &&
@@ -111,7 +145,7 @@
     key('Escape');
     check('Back returns to the liked song',active()==='screen-account' && document.activeElement===liked);
     button('#accountViewAll').click();
-    check('View all focuses the Home library',active()==='screen-home' && document.activeElement.matches('.media-card'));
+    check('View all focuses the Home library',active()==='screen-home' && document.activeElement.matches('#likedSongs .media-card'));
     key('Escape');
     button('.account-shortcut:last-child').click();
     check('Account can open Preferences',active()==='screen-preferences');
