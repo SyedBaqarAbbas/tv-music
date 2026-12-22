@@ -811,6 +811,10 @@ public final class NativeMusicProvider implements AutoCloseable {
                 Log.d("TVMusicNativeCatalog", "library message structure=" + messageStructure(response));
             if (tracks.isEmpty() && "sign_in_required".equals(messageKind))
                 throw new SignInRequired(true);
+            // An empty or changed response is not proof of a connected, empty library.
+            if (tracks.isEmpty() && "no_message".equals(messageKind) && !bootstrapLoggedIn
+                    && !Boolean.FALSE.equals(path(response, "responseContext", "mainAppWebResponseContext", "loggedOut")))
+                throw new IOException("Music could not verify the library. Try refreshing.");
             if (tracks.isEmpty() && ("unavailable".equals(messageKind) || "other_message".equals(messageKind)))
                 throw new IOException("Liked songs are unavailable. Select Refresh on Home or check Account.");
             return tracks;

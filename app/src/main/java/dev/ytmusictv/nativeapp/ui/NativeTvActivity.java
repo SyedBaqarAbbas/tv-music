@@ -981,7 +981,9 @@ public final class NativeTvActivity extends Activity {
     private void updateAccount(){
         if(screen!=Screen.ACCOUNT)return;
         account.bind(accountState,profile,library);
-        if(accountState!=AccountPage.State.CONNECTED||profileRequested)return;
+        // A library error alone cannot tell us whether the channel is signed in.
+        if(profileRequested||(accountState!=AccountPage.State.CONNECTED
+                &&accountState!=AccountPage.State.UNAVAILABLE))return;
         profileRequested=true;
         long generation=libraryGeneration;
         libraryProvider.accountProfile(new NativeMusicProvider.Callback<NativeMusicProvider.AccountProfile>(){
@@ -991,7 +993,8 @@ public final class NativeTvActivity extends Activity {
             }
             public void onError(String message){
                 // A missing portrait or menu must not invalidate a successful liked-songs request.
-                if(!destroyed&&generation==libraryGeneration&&screen==Screen.ACCOUNT)
+                if(!destroyed&&generation==libraryGeneration&&screen==Screen.ACCOUNT
+                        &&accountState==AccountPage.State.CONNECTED&&lastError.isEmpty())
                     status.setText("Profile unavailable. Refresh to try again.");
             }
             public void onSignInRequired(boolean expired){
@@ -1525,7 +1528,7 @@ public final class NativeTvActivity extends Activity {
     private void signIn(){
         hideKeyboard();
         Intent intent=new Intent(this,SignInActivity.class);
-        if(accountState==AccountPage.State.CONNECTED)intent.putExtra(SignInActivity.CHOOSE_ACCOUNT,true);
+        if(accountState.signedIn(profile))intent.putExtra(SignInActivity.CHOOSE_ACCOUNT,true);
         startActivityForResult(intent,REQUEST_SIGN_IN);
     }
     private void startVoiceSearch(){

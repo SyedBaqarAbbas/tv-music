@@ -18,7 +18,13 @@ import java.util.function.Consumer;
 
 /** TV-only profile. The phone remote's optional playlist account is separate. */
 final class AccountPage {
-    enum State { CHECKING, SIGNED_OUT, EXPIRED, CONNECTED, UNAVAILABLE }
+    enum State {
+        CHECKING, SIGNED_OUT, EXPIRED, CONNECTED, UNAVAILABLE;
+        boolean signedIn(AccountProfile profile) {
+            return this == CONNECTED || this == UNAVAILABLE && profile != null
+                    && (!profile.name.isEmpty() || !profile.handle.isEmpty());
+        }
+    }
     enum Action { SIGN_IN, REFRESH, HOME, LIBRARY, SEARCH, PHONES, SETTINGS }
 
     final LinearLayout root;
@@ -133,7 +139,7 @@ final class AccountPage {
 
     void bind(State state, AccountProfile profile, List<NativeTrack> tracks) {
         boolean hadFocus = root.hasFocus();
-        boolean signedIn = state == State.CONNECTED;
+        boolean signedIn = state.signedIn(profile);
         boolean offline = state == State.UNAVAILABLE;
         boolean checking = state == State.CHECKING;
         String name = signedIn && profile != null ? profile.name : "";
@@ -144,7 +150,8 @@ final class AccountPage {
         photo.load(portrait);
         photo.setVisibility(portrait.isEmpty() ? View.GONE : View.VISIBLE);
         guest.setVisibility(portrait.isEmpty() ? View.VISIBLE : View.GONE);
-        status.setText(signedIn ? "Signed in" : checking ? "Checking account" : offline ? "Connection issue"
+        status.setText(offline && signedIn ? "Signed in · Library unavailable" : signedIn ? "Signed in"
+                : checking ? "Checking account" : offline ? "Connection issue"
                 : state == State.EXPIRED ? "Sign-in required" : "Signed out");
         signIn.setText(signedIn ? "Switch account" : state == State.EXPIRED ? "Sign in again" : "Sign in");
         NativeUi.icon(signIn, signedIn ? R.drawable.ic_switch_account : R.drawable.ic_account, 15, 7);
@@ -165,9 +172,9 @@ final class AccountPage {
         for (int i = 0; i < songs.length; i++) songs[i].bind(i < count ? tracks.get(i) : null);
         hint.setVisibility(count == 0 ? View.VISIBLE : View.GONE);
         find.setVisibility(count == 0 && !checking ? View.VISIBLE : View.GONE);
-        hint.setText(checking ? "Checking for liked songs…" : signedIn
-                ? "Like a song in YouTube Music, then refresh your library to see it here."
+        hint.setText(checking ? "Checking for liked songs…"
                 : offline ? "Your liked songs are unavailable. You can retry the sync or search for music."
+                : signedIn ? "Like a song in YouTube Music, then refresh your library to see it here."
                 : "You can search and play as a guest. Sign in to bring your liked songs to this TV.");
         if (hadFocus && !root.hasFocus()) signIn.requestFocus();
     }

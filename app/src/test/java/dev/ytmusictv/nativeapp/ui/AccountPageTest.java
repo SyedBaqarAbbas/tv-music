@@ -98,6 +98,17 @@ public class AccountPageTest {
         assertEquals(List.of(AccountPage.Action.REFRESH), actions);
     }
 
+    @Test public void aConfirmedChannelCanStillSwitchAccountsDuringALibraryOutage() {
+        page.bind(UNAVAILABLE, channel, List.of());
+        label("Signed in · Library unavailable");
+        label("@northline"); label("Switch account"); label("Try again");
+        label("Your liked songs are unavailable");
+        assertNull(find(page.root, "Like a song"));
+        page.bind(UNAVAILABLE, new AccountProfile("", "", ""), List.of());
+        assertNull(find(page.root, "Switch account"));
+        label("Connection issue");
+    }
+
     @Test public void shortcutsUseTheDisplayedTrackAndAllPrimaryActionsFitBothRailWidths() {
         var next = new NativeTrack("song_id_101", "First Train", "Northline", "", 200, "", false);
         page.bind(CONNECTED, channel, List.of(song, next, song, next));
