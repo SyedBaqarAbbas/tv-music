@@ -55,7 +55,8 @@ public final class NativePlaybackEngine implements AutoCloseable {
     private final PlaybackPreloader preloader;
     private boolean browsing;
     private List<NativeTrack> searchResults = Collections.emptyList();
-    private NativeTrack focusedResult;
+    private NativeTrack focusedResult, phoneFocus;
+    private List<NativeTrack> phoneResults = Collections.emptyList();
     private final Map<String, NativeTrack> tracks = new HashMap<>();
     private final Random random = new Random();
     public final ExoPlayer player;
@@ -437,6 +438,14 @@ public final class NativePlaybackEngine implements AutoCloseable {
         updatePreload();
     }
 
+    public void setPhonePreloads(List<NativeTrack> results, NativeTrack focused) {
+        checkThread();
+        if (closed) return;
+        phoneResults = results;
+        phoneFocus = focused;
+        updatePreload();
+    }
+
     private void updatePreload() {
         // Let Media3 own the buffered period and follow its shuffle order. Video shares
         // the resolver worker, so a requested picture takes priority over speculation.
@@ -454,7 +463,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
             preloader.update(Collections.emptyMap(), videoQuality, video);
         } else {
             preloader.update(PlaybackPreloader.targets(order(), currentId(), tracks,
-                    player.getRepeatMode() == Player.REPEAT_MODE_ALL, searchResults, focusedResult), videoQuality, video);
+                    player.getRepeatMode() == Player.REPEAT_MODE_ALL, searchResults, focusedResult, phoneResults, phoneFocus), videoQuality, video);
         }
     }
     private void applyVideoSelection() {

@@ -43,6 +43,12 @@ function toast(message){
 }
 async function perform(run){try{await run();}catch(e){toast(e.message);}}
 let session=sessionStorage.getItem('remote')||'',state=null,queue=[],selected=[],tab='now',connected=false;
+let searchPreview=null,focusTimer,focusedId='';
+function previewHint(){
+  if(document.hidden||tab!=='search'||!searchPreview||searching||$('query').value.trim()!==searchPreview.query)return {};
+  return {first:searchPreview.first,focus:$('sheet').open?focusedId:''};
+}
+$('sheet').addEventListener('close',()=>{clearTimeout(focusTimer);focusedId='';});
 let timer,refreshId=0,writing=false,seekActive=false,discovery=0,libraryView=0;
 const landing='Open Connect phone on the TV, then check both devices are on the same home network.';
 $('device').value=/iPhone/i.test(navigator.userAgent)?'iPhone':/Android/i.test(navigator.userAgent)?'Android phone':'My phone';
@@ -50,7 +56,7 @@ if(location.protocol==='http:')$('warning').textContent+=' Local control is unen
 function status(text,ok=false){$('connection').textContent=text;$('connection').className=ok?'online':'';}
 function reset(message){
   clearTimeout(timer);refreshId++;discovery++;libraryView++;
-  session='';searching=false;kind='SONG';$('query').value='';filters();source='local';forgetCovers();sessionStorage.removeItem('remote');state=null;queue=[];selected=[];connected=false;
+  session='';searching=false;searchPreview=null;kind='SONG';$('query').value='';filters();source='local';forgetCovers();sessionStorage.removeItem('remote');state=null;queue=[];selected=[];connected=false;
   for(const id of ['results','library','selection','mini','upcoming','pinned','cover','choices','tools','title','artist','toast'])$(id).replaceChildren();
   $('selection').hidden=$('toast').hidden=true;seekActive=false;
   $('app').hidden=$('leave').hidden=$('code').hidden=document.querySelector('footer').hidden=true;
@@ -107,7 +113,7 @@ async function poll(){
   if(!session||document.hidden)return;
   const delay=720;
   try{
-    const s=await api({op:'state',known:state?.version||'',rightsVersion:state?.rightsVersion??-1},4500);
+    const s=await api({op:'state',...previewHint(),known:state?.version||'',rightsVersion:state?.rightsVersion??-1},4500);
     if(n!==refreshId)return;
     misses=0;
     if(s.waiting){
@@ -117,7 +123,7 @@ async function poll(){
     }
     const first=!state,updated=first||state.version!==s.version,access=first||state.rightsVersion!==s.rightsVersion;
     if(access&&!first){
-      clearLists();forgetCovers();$('results').replaceChildren();searching=false;discovery++;
+      clearLists();forgetCovers();searchPreview=null;$('results').replaceChildren();searching=false;discovery++;
       if(source===cloud&&!(s.rights&2))source='local';
     }
     const old=state;state=s;if(s.queue)queue=s.queue;
@@ -387,7 +393,7 @@ $('find').onsubmit=e=>{
 };
 async function browse(request,previous=null,existing=null){
   const id=++discovery,box=$('results');
-  searching=true;box.replaceChildren(el('p','Looking for music…'));
+  searchPreview=null;searching=true;box.replaceChildren(el('p','Looking for music…'));
   try{
     const result=await api(existing?{op:'more'}:request);
     if(id!==discovery)return;
@@ -395,6 +401,9 @@ async function browse(request,previous=null,existing=null){
     page.title=result.title||page.title;page.more=result.more;page.partial=page.partial||result.partial;
     page.cards=result.cards||page.cards||[];
     page.tracks.push(...(result.tracks||[]));page.unavailable+=result.unavailable||0;
+    if(request.op==='search'&&page.tracks.length){
+      searchPreview={query:request.q,first:page.tracks[0].id};
+    }
     function display(){
       box.replaceChildren();
       if(previous)box.append(btn('‹ Back to results',previous,'quiet'));
@@ -410,7 +419,11 @@ async function browse(request,previous=null,existing=null){
         }
       }
       if(page.more)box.append(btn(request.kind==='VIDEO'?'Load more videos':'Load more songs',()=>browse(request,previous,page),'wide'));
-      for(const row of page.tracks)box.append(track(row,()=>songActions([row]),selectButton(row)));
+      for(const row of page.tracks)box.append(track(row,()=>{
+        songActions([row]);
+        // Opening the action sheet is deliberate. Scrolling through a list never requests media.
+        if(searchPreview)focusTimer=setTimeout(()=>{if($('sheet').open)focusedId=row.id;},400);
+      },selectButton(row)));
       if(page.more&&page.tracks.length>5)box.append(btn('Show more',()=>browse(request,previous,page),'wide'));
       if(page.cards.length&&page.tracks.length)box.append(el('h2','Releases'));
       for(const card of page.cards)box.append(track(card,()=>{

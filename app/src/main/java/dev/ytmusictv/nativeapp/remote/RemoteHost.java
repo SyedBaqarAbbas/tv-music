@@ -4,6 +4,7 @@ import android.content.Context;
 import android.net.*;
 import android.os.*;
 import dev.ytmusictv.nativeapp.remote.Phones.Phone;
+import dev.ytmusictv.nativeapp.playback.NativePlaybackService;
 import java.io.*;
 import java.net.*;
 import java.util.*;
@@ -25,6 +26,19 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
     private final RemoteArtwork artwork=new RemoteArtwork();
     private final PlayerRemote player=new PlayerRemote();
     private final Phones phones=new Phones();
+    private final PhonePreloads previews=new PhonePreloads();
+    private final Runnable expirePreviews=this::publishPreviews;
+
+    private void publishPreviews(){
+        main.removeCallbacks(expirePreviews);
+        long now=SystemClock.elapsedRealtime();
+        previews.expire(now);
+        var engine=NativePlaybackService.foregroundPlayer();
+        if(engine!=null)engine.setPhonePreloads(previews.rows(),previews.focus());
+        long next=previews.nextExpiry();
+        if(next!=Long.MAX_VALUE)main.postDelayed(expirePreviews,next-now);
+    }
+
     private final ExecutorService setup=Executors.newSingleThreadExecutor();
     private final Semaphore jobs=new Semaphore(4);
     private final Map<String,byte[]> assets=new HashMap<>();
@@ -92,8 +106,8 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
     public void panel(boolean visible){phones.panel(visible);}
     public List<Phone> devices(){return phones.list();}
     public void allow(Phone p){phones.allow(p,SystemClock.elapsedRealtime());ui.refresh();}
-    public void remove(Phone p){phones.remove(p);ui.refresh();}
-    public void clear(){phones.clear();ui.refresh();}
+    public void remove(Phone p){phones.remove(p);if(previews.remove(p))publishPreviews();ui.refresh();}
+    public void clear(){phones.clear();previews.clear();publishPreviews();ui.refresh();}
     public void grant(Phone p,int mask){
         if(p.allowed())phones.grant(p,linked()?mask:mask&Phones.LOCAL);
         ui.refresh();
@@ -136,13 +150,19 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
         if(p==null)return new JSONObject().put("disconnected",true);
         if(op.equals("bye")){remove(p);return new JSONObject().put("disconnected",true);}
         if(!p.allowed())return new JSONObject().put("waiting",p.code);
-        if(op.equals("state"))return player.state(p,p.rightsVersion==r.optLong("rightsVersion",-1)?r.optString("known"):"")
+        if(op.equals("state")){
+            if(previews.update(p,r.optString("first"),r.optString("focus"),now))publishPreviews();
+            return player.state(p,p.rightsVersion==r.optLong("rightsVersion",-1)?r.optString("known"):"")
                 .put("rights",p.rights()).put("rightsVersion",p.rightsVersion)
                 .put("tv",Build.MODEL).put("account",linked()&&(p.rights()&Phones.VIEW)!=0?account.label():"");
+        }
         switch(op){
             case "control":p.accept(r.getLong("seq"));player.apply(p,r);return new JSONObject();
             case "saveList":case "deleteList":case "accountWrite":p.accept(r.getLong("seq"));break;
-            case "art":case "lists":case "openList":case "search":case "collection":case "link":case "more":
+            case "search":case "collection":case "link":
+                if(previews.remove(p))publishPreviews();
+                break;
+            case "art":case "lists":case "openList":case "more":
             case "accountLists":case "accountOpen":break;
             default:throw new Problem("Unknown request.");
         }
@@ -179,7 +199,7 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
     }
     @Override public void close(){
         if(closed)return;
-        closed=true;phones.clear();main.removeCallbacksAndMessages(null);
+        closed=true;phones.clear();previews.clear();publishPreviews();main.removeCallbacksAndMessages(null);
         if(account!=null)account.unlink();
         if(registered)cm.unregisterNetworkCallback(changes);
         if(server!=null)server.close();

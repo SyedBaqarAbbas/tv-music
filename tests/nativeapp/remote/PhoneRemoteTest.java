@@ -1,6 +1,7 @@
 package dev.ytmusictv.nativeapp.remote;
 
 import dev.ytmusictv.nativeapp.model.NativeTrack;
+import dev.ytmusictv.nativeapp.model.NativeSongPage;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -52,6 +53,21 @@ public final class PhoneRemoteTest {
             NativeTrack variant=new NativeTrack(id,"Sample","Artist","Single",90,original,type);
             if(Phones.Phone.decode(Phones.Phone.encode(variant)).type!=type)throw new AssertionError("Lost type");
         }
+        NativeTrack clip=new NativeTrack("ABCDEFGHIJL","Clip","Artist","",100,original,true);
+        PhonePreloads hints=new PhonePreloads();
+        one.more=NativeSongPage.search(List.of(song,clip),"sample",NativeSongPage.Filter.SONG,"");
+        late.more=NativeSongPage.search(List.of(clip),"clip",NativeSongPage.Filter.VIDEO,"");
+        check(!hints.update(two,id,id,1));
+        check(!hints.update(one,clip.videoId,id,1));
+        check(hints.update(one,id,"absent",1)&&hints.focus()==null);
+        check(hints.update(one,id,clip.videoId,2)&&hints.focus()==clip);
+        check(!hints.update(one,id,clip.videoId,5)&&hints.nextExpiry()==5005);
+        check(hints.update(late,clip.videoId,"",6)&&hints.rows().equals(List.of(clip,song,clip)));
+        one.more=null;
+        hints.expire(7);
+        check(hints.focus()==null&&hints.rows().equals(List.of(clip)));
+        hints.expire(5006);
+        check(hints.rows().isEmpty()&&hints.nextExpiry()==Long.MAX_VALUE);
         JSONObject data=one.remember(song);
         check(Phones.Phone.decode(data).videoId.equals(id)&&!data.has("cookie")&&!data.has("url"));
         check(!data.toString().contains(original)&&one.artwork(data.getString("art")).equals(original));

@@ -116,6 +116,7 @@ def exercise(browser, engine, width):
     click('Load more videos')
     expect(page.locator('#results')).to_contain_text('Upload')
     page.locator('#results .info').first.click()
+    page.wait_for_function("previewHint().focus==='music_video' && previewHint().first==='music_video'")
     click('Play now')
     page.wait_for_function('!writing')
     assert writes[-1]['ids'] == ['music_video']

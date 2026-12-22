@@ -66,14 +66,29 @@ final class PlaybackPreloader implements AutoCloseable {
     // Use traversal IDs for order, recording IDs for sharing identical bytes across lists.
     static Map<String, NativeTrack> targets(List<String> order, String current, Map<String, NativeTrack> tracks,
             boolean repeatAll, List<NativeTrack> search, NativeTrack focused) {
+        return targets(order, current, tracks, repeatAll, search, focused, Collections.emptyList(), null);
+    }
+
+    static Map<String, NativeTrack> targets(List<String> order, String current, Map<String, NativeTrack> tracks,
+            boolean repeatAll, List<NativeTrack> search, NativeTrack focused,
+            List<NativeTrack> phones, NativeTrack phoneFocus) {
         Map<String, NativeTrack> result = new LinkedHashMap<>();
         int start = order.indexOf(current) + 1;
         int count = repeatAll && start > 0 ? order.size() - 1 : order.size() - start;
         add(result, focused);
+        add(result, phoneFocus);
         if (count > 0) add(result, tracks.get(order.get(start % order.size())));
         for (int i = 0; i < Math.min(3, search.size()); i++) add(result, search.get(i));
-        for (int i = 1; i < Math.min(count, 3); i++) add(result, tracks.get(order.get((start + i) % order.size())));
-        for (int i = Math.max(3, count - 3); i < count; i++) add(result, tracks.get(order.get((start + i) % order.size())));
+        Map<String, NativeTrack> upcoming = new LinkedHashMap<>();
+        for (int i = 1; i < Math.min(count, 3); i++) add(upcoming, tracks.get(order.get((start + i) % order.size())));
+        for (int i = Math.max(3, count - 3); i < count; i++) add(upcoming, tracks.get(order.get((start + i) % order.size())));
+        upcoming.keySet().removeAll(result.keySet());
+        // Reserve queue slots before admitting speculative hints from up to four phones.
+        for (NativeTrack row : phones) {
+            if (result.size() + upcoming.size() >= MAX_ENTRIES) break;
+            if (!upcoming.containsKey(row.videoId)) add(result, row);
+        }
+        result.putAll(upcoming);
         return result;
     }
 

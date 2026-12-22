@@ -26,7 +26,7 @@ public final class Phones {
         long lastSequence;
         final AtomicBoolean browsing=new AtomicBoolean();
         final NativeMusicProvider provider=new NativeMusicProvider(null,null);
-        NativeSongPage more;
+        volatile NativeSongPage more;
         String playlist="",cursor="";
         final Map<String,NativeCollection> collections = bounded(256);
         private final Map<String,NativeTrack> songs=bounded(800);

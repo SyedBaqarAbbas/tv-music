@@ -49,6 +49,17 @@ public class PlaybackPreloaderTest {
         assertTrue(PlaybackPreloader.targets(List.of("now"), "now", tracks, true, List.of(), null).isEmpty());
     }
 
+    @Test public void sharedPhoneHintsRespectCacheSizeAndQueueReservations() {
+        var order = List.of("now", "a", "b", "c", "middle", "d", "e", "f");
+        var tracks = new HashMap<String, NativeTrack>();
+        for (String id : order) tracks.put(id, song(id));
+        var rows = List.of(song("a"), song("x"), song("x"), song("y"), song("z"), song("w"));
+        var plan = PlaybackPreloader.targets(order, "now", tracks, false,
+                List.of(song("1"), song("2"), song("3")), song("b"), rows, song("z"));
+        assertEquals(List.of("b", "z", "a", "1", "2", "3", "x", "y", "c", "d", "e", "f"),
+                new ArrayList<>(plan.keySet()));
+    }
+
     @Test public void videoAndRepeatOneStillWarmManualSkipsWithoutChangingPlayback() throws Exception {
         var calls = new LinkedBlockingQueue<String>();
         try (var engine = new NativePlaybackEngine(RuntimeEnvironment.getApplication(), (track, video) -> {
