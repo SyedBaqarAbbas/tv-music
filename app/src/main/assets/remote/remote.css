@@ -80,3 +80,10 @@ dialog .fine{margin:14px 0 0}
 .track .pick[aria-pressed=true]{background:#194da8;color:white}
 #results>.wide,#library>.wide{margin-bottom:10px}
 #tools button{padding:8px 10px}
+#pinned .round{background:#f5f7ff;color:#080b11}
+@media(max-height:730px){
+  #now .art{width:min(60vw,27vh);margin:0 auto 14px}
+  #now #title{font-size:21px}
+  #now #artist,#now #transport,#now #aux{margin:6px auto}
+  #now #playState{font-size:13px}
+}
