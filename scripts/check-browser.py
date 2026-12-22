@@ -272,6 +272,7 @@ tests=r'''
 html='''<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#111;color:white;font:24px sans-serif} .cards{position:absolute;top:20px;left:30px;display:flex;gap:40px}.cards a{display:block;width:180px;height:100px;background:#344;padding:20px;color:white} ytmusic-player-bar{position:absolute;left:30px;top:500px}video{width:2px;height:2px;position:absolute;right:0;bottom:0}</style></head><body><div class="cards"><a href="#one">First card</a><a href="#two">Second card</a></div><ytmusic-player-bar><a class="title" href="/watch?v=first">Test song</a><span class="byline"><a>Test artist</a></span></ytmusic-player-bar><video class="html5-main-video"></video><script src="/setup.js"></script><script src="/injected.js"></script><script src="/tests.js"></script></body></html>'''
 legacy_effect_setup=r'''
 window.__legacyEffects=0;
+Intl.Segmenter=undefined;
 const originalAnimate=Element.prototype.animate;
 Element.prototype.animate=function(keyframes,options){
  const animation=originalAnimate.call(this,keyframes,options),effect=animation.effect;
@@ -290,6 +291,7 @@ legacy_effect_tests=r'''
   const syncedLyrics=Array.from({length:24},(_,i)=>'['+String(Math.floor(i*3/60)).padStart(2,'0')+':'+String(i*3%60).padStart(2,'0')+']Legacy effect fixture line '+i).join('\n');
   TvMusic.receiveLyrics({...request,status:'synced',syncedLyrics});
   __media.time=18;video.dispatchEvent(new Event('seeked'));TvMusic.media('pause');
+  check('older WebViews fall back to whitespace for word cues',view.lyrics[0].parts.length===5);
   check('fixture provides animation effects without getComputedTiming',window.__legacyEffects>0,window.__legacyEffects);
   check('partial animation effects do not break paused seeks',view.currentTime===18&&view.querySelector('.blyrics--active').textContent.includes('fixture line 6'));
   const scroller=document.querySelector('.tv-lyrics-scroll'),box=scroller.getBoundingClientRect();
@@ -330,6 +332,7 @@ capability_tests=r'''
   check('fallback disables smooth-capability class',!document.documentElement.classList.contains('tv-smooth-lyrics'));
   check('fallback keeps instant native scrolling',getComputedStyle(document.querySelector('.tv-lyrics-scroll')).scrollBehavior==='auto');
   check('fallback disables per-line scroll animations',getComputedStyle(view.renderer.container).getPropertyValue('--blyrics-animate-scroll').trim()==='0');
+  check('fallback disables word movement',getComputedStyle(view.renderer.container).getPropertyValue('--blyrics-animate-word-wobble').trim()==='0');
   check('fallback still renders timed active lyrics',view.status==='rendering'&&view.querySelector('.blyrics--active'));
   check('fallback does not build per-letter animation DOM',!view.querySelector('.blyrics--letter'));
   TvMusic.back();check('fallback clock stops when lyrics close',window.__intervals.size===0,window.__intervals.size);
@@ -353,7 +356,7 @@ preview_tests=r'''
   const capable=CSS.supports('scroll-behavior','smooth')&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
   check('supported browser selects native smooth scrolling',getComputedStyle(document.querySelector('.tv-lyrics-scroll')).scrollBehavior===(capable?'smooth':'auto')&&document.documentElement.classList.contains('tv-smooth-lyrics')===capable);
   check('renderer per-line scroll animation path stays disabled',view.tickOptions.smoothScroll===false&&getComputedStyle(view.renderer.container).getPropertyValue('--blyrics-animate-scroll').trim()==='0');
-  check('line timing stays honest without generated word staggering',view.theme.includes('blyrics-line-synced-animation-delay = 0'));
+  check('word cues stay inside the supplied line timing',view.lyrics[0].parts.length===5 && view.lyrics[1].startTimeMs===5000);
   check('full lyric lines do not run opacity fades',getComputedStyle(view.querySelector('.blyrics--line')).transitionProperty.split(',').every(property=>property.trim()!=='opacity')||getComputedStyle(view.querySelector('.blyrics--line')).transitionDuration.split(',').every(duration=>parseFloat(duration)===0));
   check('demo contains six timed lines',view.lyrics.length===6,view.lyrics.length);
   check('first demo line has separate original text',view.lyrics[0].words==='Open skies above the room',view.lyrics[0].words);
@@ -361,6 +364,15 @@ preview_tests=r'''
   TvMusic.media('pause');
   document.querySelector('video').currentTime=12;
   view.playing=false;view.currentTime=12;
+  const words=()=>Array.from(view.querySelectorAll('.blyrics--active .blyrics--word:not(.blyrics-word-highlight)'));
+  const states=()=>words().map(w=>w.dataset.wordState);
+  check('paused mid-line seek separates sung, current and upcoming words',states().join()==='past,past,active,upcoming,upcoming,upcoming',states());
+  const current=words()[2], group=current.parentElement;
+  check('only the current word glows',getComputedStyle(current).textShadow!=='none'&&getComputedStyle(words()[0]).textShadow==='none'&&getComputedStyle(words()[3]).textShadow==='none');
+  check('word lift follows the paused clock',!capable||group.getAnimations().some(a=>a.playState==='paused'&&a.effect.getKeyframes().some(k=>k.transform==='translateY(-0.14em)')),group.getAnimations().map(a=>[a.playState,a.effect.getKeyframes()]));
+  view.currentTime=10.1;
+  check('rewinding within a line resets later words',states().join()==='active,upcoming,upcoming,upcoming,upcoming,upcoming',states());
+  view.currentTime=12;
   check('demo highlights third line at twelve seconds',view.querySelector('.blyrics--active').textContent.includes('The evening finds a slower pace'));
   document.querySelector('video').dispatchEvent(new Event('timeupdate'));
   const transport=document.querySelector('#tv-transport');

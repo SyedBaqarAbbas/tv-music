@@ -25,3 +25,28 @@ test('bounds lyric DOM size even when a file repeats thousands of timestamps', (
   assert.equal(lines.length, 1000);
   assert.equal(lines[0].words.length, 1000);
 });
+test('paces visible words without changing the original line or seek time', () => {
+  const [line, rest] = parseLrc("[00:01]Don't   go, starlight!\n[00:03.10]", 10);
+  assert.equal(line.parts.map(p => p.words).join(''), line.words);
+  assert.deepEqual(line.parts.map(p => p.words.trim()), ["Don't", "go,", "starlight!"]);
+  assert.ok(line.parts[1].durationMs < line.parts[2].durationMs);
+  let time = line.startTimeMs;
+  for (const part of line.parts) {
+    assert.equal(part.startTimeMs, time);
+    time += part.durationMs;
+  }
+  assert.equal(time, 3100);
+  assert.equal(rest.parts, undefined);
+});
+test('leaves long breaks still and keeps repeated line clocks independent', () => {
+  const [first, last] = parseLrc('[00:00][00:20]One two', 21);
+  assert.equal(first.durationMs, 20000);
+  assert.equal(first.parts[1].startTimeMs + first.parts[1].durationMs, 1700);
+  assert.equal(last.parts[0].startTimeMs, 20000);
+  assert.equal(last.parts[1].startTimeMs + last.parts[1].durationMs, 21000);
+});
+test('segments lyrics without spaces and preserves reading order', () => {
+  const [line] = parseLrc('[00:00]長い夜に光が差し込む', 5);
+  assert.ok(line.parts.length > 1);
+  assert.equal(line.parts.map(p => p.words).join(''), line.words);
+});

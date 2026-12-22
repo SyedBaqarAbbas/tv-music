@@ -1,7 +1,43 @@
 (function () {
   "use strict";
 
-  // LRC line timing only: do not invent word timings when the provider has none.
+  // Approximate Braccato's visual word cues within each real line timestamp.
+  var wordBreaks = typeof Intl !== 'undefined' && Intl.Segmenter
+    ? new Intl.Segmenter(undefined, { granularity: 'word' }) : null;
+  function estimateParts(line) {
+    var tokens = [], text = line.words;
+    if (wordBreaks) {
+      var start = 0, found = false;
+      for (var segment of wordBreaks.segment(text)) {
+        if (!segment.isWordLike) continue;
+        if (found) {
+          tokens.push(text.slice(start, segment.index));
+          if (tokens.length === 96) return;
+          start = segment.index;
+        }
+        found = true;
+      }
+      if (found) tokens.push(text.slice(start));
+    } else {
+      tokens = text.match(/\S+\s*/gu) || [];
+    }
+    if (!tokens.length || tokens.length > 96 || tokens.length > line.durationMs) return;
+    var total = 0, used = 0, elapsed = 0;
+    var weights = tokens.map(function (token) {
+      var weight = 2 + Math.min(8, Array.from(token.trim()).length);
+      total += weight;
+      return weight;
+    });
+    var duration = Math.min(line.durationMs, Math.max(1600, 850 * tokens.length));
+    line.parts = tokens.map(function (token, i) {
+      used += weights[i];
+      var end = i + 1 + Math.floor((duration - tokens.length) * used / total);
+      var part = { words: token, startTimeMs: line.startTimeMs + elapsed, durationMs: end - elapsed };
+      elapsed = end;
+      return part;
+    });
+  }
+
   function parseLrc(text, durationSeconds) {
     var result = [], offset = 0;
     var raw = String(text || "").slice(0, 200000);
@@ -28,6 +64,7 @@
       var stop = next < result.length ? result[next].startTimeMs
         : isFinite(end) && end > line.startTimeMs ? end : line.startTimeMs + 5000;
       line.durationMs = Math.max(1, stop - line.startTimeMs);
+      if (!line.isInstrumental) estimateParts(line);
     });
     return result;
   }
