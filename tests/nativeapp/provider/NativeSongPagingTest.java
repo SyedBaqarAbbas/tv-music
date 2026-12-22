@@ -149,6 +149,22 @@ public final class NativeSongPagingTest {
                 new JSONObject().put("continuationContents", continuation));
         check(end.tracks.size() == 13 && !end.hasMore()); // Repeated token.
         check(!NativeSongPage.search(Collections.emptyList(), "none", Filter.SONG, "").hasMore());
+        // Independent sessions can read the same immutable public page without sharing position.
+        var clock = new java.util.concurrent.atomic.AtomicLong();
+        var shared = new NativeMusicProvider.SearchPages(clock::get);
+        check(shared.get("songs", () -> filtered) == filtered);
+        check(shared.get("videos", () -> videos) == videos);
+        check(shared.get(filtered, () -> more) == more);
+        check(shared.get("songs", () -> { throw new AssertionError("duplicated request"); }) == filtered);
+        check(filtered.tracks.size() == 8 && more.tracks.size() == 10);
+        clock.addAndGet(java.util.concurrent.TimeUnit.MINUTES.toNanos(2));
+        check(shared.get("songs", () -> search) == search);
+        try {
+            shared.get("fail", () -> { throw new IOException("offline"); });
+            throw new AssertionError("Failure should be delivered");
+        } catch (IOException expected) { check(shared.get("fail", () -> filtered) == filtered); }
+        for (int i = 0; i < 8; i++) shared.get("other-" + i, () -> search);
+        check(shared.get("songs", () -> filtered) == filtered);
         System.out.println("Native song paging checks passed: " + checks);
     }
 }

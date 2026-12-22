@@ -24,6 +24,10 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.function.LongSupplier;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -73,13 +77,64 @@ public final class NativeMusicProvider implements AutoCloseable {
         submit(callback, () -> searchPage(query, filter));
     }
 
-    // TV and guest phones share request and parsing rules, but never a provider instance or cursor.
+    // Public, immutable pages only. Never cache a signed-in request, a client or a phone session.
+    // Each caller advances its own reference. Sharing the parent also keeps continuations in sync.
+    private static final SearchPages SEARCH_PAGES = new SearchPages(System::nanoTime);
+    static final class SearchPages {
+        private static final long TTL = TimeUnit.MINUTES.toNanos(2);
+        private static final class Request {
+            final CompletableFuture<NativeSongPage> page = new CompletableFuture<>();
+            final long started;
+            Request(long now) { started = now; }
+        }
+        private final Map<Object, Request> recent = new LinkedHashMap<>();
+        private final LongSupplier clock;
+        SearchPages(LongSupplier clock) { this.clock = clock; }
+
+        NativeSongPage get(Object key, Callable<NativeSongPage> load) throws Exception {
+            Request request;
+            boolean owner;
+            synchronized (recent) {
+                long now = clock.getAsLong();
+                recent.values().removeIf(r -> now - r.started >= TTL);
+                request = recent.get(key);
+                owner = request == null;
+                if (owner) {
+                    if (recent.size() >= 8) recent.remove(recent.keySet().iterator().next());
+                    request = new Request(now);
+                    recent.put(key, request);
+                }
+            }
+            if (!owner) {
+                try { return request.page.get(15, TimeUnit.SECONDS); }
+                catch (CancellationException cancelled) {
+                    // Navigation cancelled the owner. The waiting browser still needs this page.
+                    return get(key, load);
+                } catch (ExecutionException failed) {
+                    throw new IOException("Could not load search results.", failed.getCause());
+                }
+            }
+            try {
+                NativeSongPage result = load.call();
+                request.page.complete(result);
+                return result;
+            } catch (Exception failure) {
+                synchronized (recent) { recent.remove(key, request); }
+                request.page.completeExceptionally(failure);
+                throw failure;
+            }
+        }
+    }
+
     public NativeSongPage searchPage(String query, Filter filter) throws Exception {
         String text = query == null ? "" : query.trim();
         if (text.length() > 256) throw new IOException("Search text is too long.");
         if (text.isEmpty()) return NativeSongPage.search(Collections.emptyList(), text, filter, "");
-        JSONObject request = new JSONObject().put("query", text).put("params", filter.params);
-        return firstPage(text, filter, api("search", request, false));
+        checkCancelled();
+        return SEARCH_PAGES.get(filter.name() + "\n" + text, () -> {
+            JSONObject request = new JSONObject().put("query", text).put("params", filter.params);
+            return firstPage(text, filter, api("search", request, false));
+        });
     }
 
     static NativeSongPage firstPage(String query, Filter filter, JSONObject response) throws Exception {
@@ -228,7 +283,7 @@ public final class NativeMusicProvider implements AutoCloseable {
     }
 
     public void moreSongs(NativeSongPage page, Callback<NativeSongPage> callback) {
-        if (page.buffered()) callback.onSuccess(page.reveal());
+        if (page.filter == null && page.buffered()) callback.onSuccess(page.reveal());
         else submit(callback, () -> loadMoreSongs(page));
     }
 
@@ -258,6 +313,13 @@ public final class NativeMusicProvider implements AutoCloseable {
 
     public NativeSongPage loadMoreSongs(NativeSongPage page) throws Exception {
         if (!page.hasMore()) return page;
+        checkCancelled();
+        if (page.filter != null && page.tracks.size() < MAX_RESULTS)
+            return SEARCH_PAGES.get(page, () -> nextPage(page));
+        return nextPage(page);
+    }
+
+    private NativeSongPage nextPage(NativeSongPage page) throws Exception {
         if (page.buffered()) return page.reveal();
         boolean search = page.filter != null;
         JSONObject request = new JSONObject();
@@ -777,12 +839,13 @@ public final class NativeMusicProvider implements AutoCloseable {
         ProviderHttp http = new ProviderHttp();
         active = http;
         try { return http.request(url, method, headers, body, limit); }
+        catch (IOException failure) { checkCancelled(); throw failure; }
         finally { http.close(); if (active == http) active = null; }
     }
     private void checkCancelled() throws IOException {
         Long token = taskGeneration.get();
         if (closed || Thread.currentThread().isInterrupted() || (token != null && generation.get() != token))
-            throw new IOException("Request cancelled.");
+            throw new CancellationException("Request cancelled.");
     }
 
     private String cookies() {
