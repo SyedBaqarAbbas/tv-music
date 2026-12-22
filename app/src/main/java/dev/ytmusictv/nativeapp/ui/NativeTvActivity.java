@@ -1104,6 +1104,7 @@ public final class NativeTvActivity extends Activity {
         textChanged(lyricsButton,lyricsShown?"Hide lyrics":"Lyrics");lyricsButton.setSelected(lyricsShown);
         textChanged(modeButton,videoMode?"Audio":"Video");
         textChanged(qualityButton,videoQuality==0?"Quality · Auto":"Quality · "+videoQuality+"p");
+        lyrics.setVideoMode(videoMode);
         lyrics.setVisibility(lyricsShown&&!fullscreen?View.VISIBLE:View.GONE);
         updatePlayingLinks();
         sizeMediaFrame();
