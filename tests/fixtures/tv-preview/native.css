@@ -596,18 +596,23 @@ html, body {
 
 .seek-track {
   flex: 1;
-  height: 4px;
-  background: var(--bg-divider);
-  border-radius: 2px;
-  overflow: hidden;
+  height: 28px;
+  position: relative;
+  border-radius: 6px;
   cursor: pointer;
 }
-
-.seek-fill {
-  width: 28%;
-  height: 100%;
-  background: #ffffff;
+.seek-track svg { width:100%; height:100%; fill:none; stroke:#73737d; stroke-width:2; }
+.seek-track path { vector-effect:non-scaling-stroke; }
+.seek-track .played { clip-path:inset(0 calc(100% - var(--played)) 0 0); stroke:white; }
+.seek-track::after {
+  content:''; position:absolute; height:24px; top:2px; width:4px; border-radius:4px;
+  background:white; left:calc(var(--played) - 2px); pointer-events:none;
 }
+#heart svg, #repeat svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+#heart[aria-pressed=true] svg { color:#ff6485; fill:currentColor; }
+#repeat[aria-pressed=true] { color:#79adff; }
+#repeat:not([aria-label="Repeat one"]) .one { display:none; }
+#screen-home .chip[aria-pressed=true] { background:#333; }
 
 .lyrics-box {
   background: var(--bg-panel);
@@ -632,6 +637,8 @@ html, body {
   font-weight: 600;
   font-size: 15px;
 }
+#screen-now-playing:not(.video) .lyric-line { font-size:19px; line-height:1.4; }
+#screen-now-playing:not(.video) .lyric-line.active { font-size:22px; }
 
 /* Mini Player */
 .mini-player {
@@ -788,7 +795,7 @@ button.list-row { background: transparent; color: inherit; border: 0; border-bot
 #screen-now-playing.fullscreen .np-art-wrap { position: absolute; inset: 0; background: black; z-index: 12; }
 #screen-now-playing.fullscreen .np-art-wrap img { object-fit: contain; height: 100%; }
 #screen-now-playing.fullscreen .np-controls-bar, #screen-now-playing.fullscreen .seek-wrap,
-#screen-now-playing.fullscreen .action-row { position: absolute; z-index: 13; width: 48%; left: 26%; bottom: 38px; }
+#screen-now-playing.fullscreen .action-row { position: absolute; z-index: 13; width: 48%; left: 26%; bottom: 56px; }
 #screen-now-playing.fullscreen .seek-wrap { bottom: 14px; }
 #screen-now-playing.fullscreen .action-row { top: 18px; bottom: auto; justify-content: center; }
 .tv-screens:has(.fullscreen) { position: static; }

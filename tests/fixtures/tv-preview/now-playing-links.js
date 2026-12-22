@@ -43,6 +43,7 @@ const author = song => song.artist || releases[song.album].artist;
 const art = song => cover(song.image ?? releases[song.album].image);
 const clock = sec => Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2,'0');
 const upcoming = [0, 1, 4, 6, 8, 2, 3, 5, 7];
+const favourites = new Set();
 const trail = [];
 let current = songs[0], elapsed = 64, video = false, words = false;
 let view = { page: 'now-playing' }, tick;
@@ -53,6 +54,7 @@ const lines = ['Above the roofs, the morning turns', 'One window holds the sun',
 function updateTime() {
   $('#elapsed').textContent = clock(elapsed);
   $('#seek').value = elapsed;
+  previewPlayer.position(elapsed / current.duration);
   $('footer time').textContent = clock(elapsed) + ' / ' + clock(current.duration);
   if (words && !$('#player').hidden) {
     const cue = Math.floor(elapsed / 5) % lines.length;
@@ -64,12 +66,19 @@ function schedule() {
   clearInterval(tick);
   updateTime();
   if (!document.hidden && running) tick = setInterval(() => {
-    elapsed = (elapsed + 1) % current.duration;
+    if (++elapsed >= current.duration) {
+      const next = upcoming.indexOf(songs.indexOf(current)) + 1;
+      if (previewPlayer.repeat === 1) elapsed = 0;
+      else if (next < upcoming.length || previewPlayer.repeat === 2) return select(songs[upcoming[next % upcoming.length]]);
+      else { running = false; updatePlayback(); clearInterval(tick); }
+    }
     updateTime();
   },1000);
 }
 document.addEventListener('visibilitychange',schedule);
 function showSong() {
+  previewPlayer.favourite(favourites.has(current));
+  $('#words').classList.toggle('audio', !video);
   const artist = artists[author(current)], album = releases[current.album];
   $('#song').textContent = current.name;
   $('#to-artist img').src = cover(artist.photo);
@@ -192,6 +201,11 @@ document.addEventListener('click', event => {
   if (button.dataset.skip) return moveTime(+button.dataset.skip);
   if (button.matches('.play-circle')) { running = !running; updatePlayback(); schedule(); return; }
   switch (button.id) {
+    case 'heart':
+      if (favourites.has(current)) favourites.delete(current); else favourites.add(current);
+      previewPlayer.favourite(favourites.has(current));
+      break;
+    case 'repeat': previewPlayer.cycle(); break;
     case 'back': back(); break;
     case 'mode': video = !video; showSong(); break;
     case 'lyrics': words = !words; showSong(); break;
