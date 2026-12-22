@@ -1,6 +1,11 @@
+/dev/
+
 .gradle/
 .tools/
 **/build/
+*.apk
+*.apk.idsig
+*.aab
 local.properties
 .idea/
 *.iml
@@ -8,3 +13,8 @@ local.properties
 *.keystore
 *.hprof
 .DS_Store
+
+# Lyrics renderer dependencies and Python check caches
+node_modules/
+__pycache__/
+*.pyc
