@@ -178,6 +178,7 @@ public final class NativeTvActivity extends Activity {
     private NativeTrack featured;
     private String libraryMessage="Loading your liked songs…";
 
+    private PhonePanel phones;
     private void buildUi(){
         root=vertical();root.setBackgroundColor(NativeUi.BG);setContentView(root);
         header=row();header.setBackgroundColor(NativeUi.PANEL);
@@ -189,6 +190,8 @@ public final class NativeTvActivity extends Activity {
         status.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);status.setMaxLines(2);
         status.setPadding(dp(15),0,0,0);
         header.addView(status,flex(44));
+        Button connect=chip(header,"Connect phone",this::connectPhone);
+        phones=new PhonePanel(this,connect);
         accountButton=chip(header,"Account",()->show(Screen.ACCOUNT,true));
         NativeUi.icon(accountButton,R.drawable.ic_account,13,6);
         root.addView(header,box(-1,44));
@@ -527,8 +530,10 @@ public final class NativeTvActivity extends Activity {
         list.addView(item,box(-1,57));View line=new View(this);line.setBackgroundColor(NativeUi.LINE);list.addView(line,box(-1,1));
         return badge;
     }
+    private void connectPhone(){hideKeyboard();phones.open();}
     private View createPreferences(){
-        LinearLayout page=vertical();pageHeader(page,"More Preferences",subtitle("Playback and storage on this TV"));
+        LinearLayout page=vertical();
+        chip(pageHeader(page,"More Preferences",subtitle("Playback and storage on this TV")),"Connect phone",this::connectPhone);
         backgroundValue=option(page,"Background playback","Keep audio playing while browsing other TV apps","Off",
                 ()->send(NativePlaybackCommands.SET_BACKGROUND,NativePlaybackCommands.boolArgs(!background),"Listening preference saved."));
         option(page,"Saved queue","Restore your last queue and playback position","Resume",this::restoreQueue);
@@ -1380,6 +1385,7 @@ public final class NativeTvActivity extends Activity {
         scheduleClock();resumeVoicePlayback();
     }
     @Override protected void onPause(){
+        if(phones!=null)phones.close();
         resumed=false;main.removeCallbacks(tick);lyrics.stop();covers.setRunning(false);
         super.onPause();
     }

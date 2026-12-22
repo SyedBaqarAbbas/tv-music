@@ -44,3 +44,7 @@ The Chrome extension itself is not included. Renderer build dependencies are rec
 The optional Java compile check downloads `org.robolectric:android-all:11-robolectric-6757853`, licensed under Apache 2.0. That framework jar is used only locally for validation and is not packaged in the APK. Its metadata is at https://repo.maven.apache.org/maven2/org/robolectric/android-all/11-robolectric-6757853/android-all-11-robolectric-6757853.pom.
 
 The Gradle wrapper and downloaded JDK/Android build tools retain their upstream licenses. They are build tools and are not part of the app runtime.
+
+## Phone remote
+
+The TV generates QR codes locally with [ZXing Core 3.5.3](https://github.com/zxing/zxing/tree/zxing-3.5.3/core), copyright ZXing authors. Distributed under the [Apache License 2.0](https://github.com/zxing/zxing/blob/zxing-3.5.3/LICENSE).
