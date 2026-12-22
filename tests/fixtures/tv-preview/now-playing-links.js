@@ -54,7 +54,7 @@ const lines = ['Above the roofs, the morning turns', 'One window holds the sun',
 function updateTime() {
   $('#elapsed').textContent = clock(elapsed);
   $('#seek').value = elapsed;
-  previewPlayer.position(elapsed / current.duration);
+  previewPlayer.position(elapsed, current.duration, running && !$('#player').hidden);
   $('footer time').textContent = clock(elapsed) + ' / ' + clock(current.duration);
   if (words && !$('#player').hidden) {
     const cue = Math.floor(elapsed / 5) % lines.length;

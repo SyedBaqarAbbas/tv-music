@@ -129,8 +129,8 @@ function updateClock() {
   rail.setAttribute('aria-valuenow', Math.floor(position));
   rail.setAttribute('aria-valuemax', duration);
   rail.previousElementSibling.textContent = time(position);
-  previewPlayer.position(position / duration);
   const visible = !document.hidden && currentScreen === 'now-playing';
+  previewPlayer.position(position, duration, playing && visible);
   updateLyrics(visible && !$('.fullscreen'));
   clockStart = performance.now();
   if (playing && visible) {
