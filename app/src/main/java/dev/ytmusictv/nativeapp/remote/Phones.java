@@ -58,6 +58,18 @@ public final class Phones {
         public synchronized JSONObject remember(NativeTrack track) throws JSONException {
             String id=track.videoId;
             if(!id.matches("[A-Za-z0-9_-]{11}"))throw new Problem("This recording is unavailable.");
+            // A queue refresh can contain an older copy of the same ID without release metadata.
+            NativeTrack known=songs.get(id);
+            if(known!=null&&known!=track){
+                NativeTrack.Type type=track.type;
+                if(type==NativeTrack.Type.UNKNOWN||type==NativeTrack.Type.VIDEO&&known.isVideoSource)type=known.type;
+                if(type!=track.type||track.artist.isEmpty()||track.album.isEmpty()||track.durationSeconds==0){
+                    track=new NativeTrack(id,track.title,track.artist.isEmpty()?known.artist:track.artist,
+                            track.album.isEmpty()?known.album:track.album,
+                            track.durationSeconds==0?known.durationSeconds:track.durationSeconds,
+                            track.thumbnailUrl.isEmpty()?known.thumbnailUrl:track.thumbnailUrl,type);
+                }
+            }
             songs.put(id,track);
             return encode(track).put("art",cover(track.thumbnailUrl));
         }

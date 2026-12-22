@@ -79,6 +79,10 @@ public final class PhoneRemoteTest {
             check(!RemoteArtwork.trusted(URI.create(url)));
         JSONObject batch=new JSONObject().put("ids",new JSONArray(Arrays.asList(id,id)));
         check(one.selection(batch).equals(Arrays.asList(song,song)));
+        one.remember(new NativeTrack(id,"Sample","Artist","Release",90,original,NativeTrack.Type.MUSIC_VIDEO));
+        one.remember(song);
+        check(one.selection(batch).get(0).type==NativeTrack.Type.MUSIC_VIDEO);
+        check(one.selection(batch).get(0).album.equals("Release"));
         rejected(()->late.selection(batch));
         rejected(()->one.selection(new JSONObject().put("ids",new JSONArray(Collections.nCopies(201,id)))));
         phones.grant(one,Phones.LOCAL);
