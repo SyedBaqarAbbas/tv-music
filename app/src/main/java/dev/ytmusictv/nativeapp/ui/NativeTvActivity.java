@@ -10,6 +10,7 @@ import android.speech.SpeechRecognizer;
 import dev.ytmusictv.R;
 import androidx.recyclerview.widget.GridLayoutManager;
 import android.graphics.Bitmap;
+import android.graphics.Rect;
 import android.view.PixelCopy;
 import android.util.Log;
 import java.io.File;
@@ -648,7 +649,16 @@ public final class NativeTvActivity extends Activity {
         body.addView(guide,flex(-2));page.addView(body,flexVertical());return page;
     }
     private RecyclerView recycler(RecyclerView.Adapter<?> adapter){
-        RecyclerView v=new RecyclerView(this);v.setLayoutManager(new LinearLayoutManager(this));v.setAdapter(adapter);
+        RecyclerView v=new RecyclerView(this);
+        // D-pad repeats can arrive before smooth scrolling finishes. An off-screen
+        // focused holder gets recycled and Android sends the next press to the top bar.
+        v.setLayoutManager(adapter==searchRows?new LinearLayoutManager(this){
+            @Override public boolean requestChildRectangleOnScreen(RecyclerView parent,View child,
+                    Rect rect,boolean immediate,boolean focusedChildVisible){
+                return super.requestChildRectangleOnScreen(parent,child,rect,true,focusedChildVisible);
+            }
+        }:new LinearLayoutManager(this));
+        v.setAdapter(adapter);
         v.setItemAnimator(null);v.setPadding(0,dp(3),0,dp(8));return v;
     }
     private Button add(LinearLayout row,String label,Runnable action){
