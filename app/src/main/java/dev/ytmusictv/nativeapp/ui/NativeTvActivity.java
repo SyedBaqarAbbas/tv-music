@@ -337,8 +337,8 @@ public final class NativeTvActivity extends Activity {
         LinearLayout page=vertical();
         searchHint=subtitle("");pageHeader(page,"Search",searchHint);
         LinearLayout field=row();
-        search=new EditText(this);search.setSingleLine(true);NativeUi.size(search,14);search.setTextColor(NativeUi.INK);
-        search.setHintTextColor(NativeUi.MUTED);search.setHint("Search songs, artists, albums…");
+        search=new EditText(this);search.setId(View.generateViewId());search.setSingleLine(true);NativeUi.size(search,14);search.setTextColor(NativeUi.INK);
+        search.setHintTextColor(NativeUi.MUTED);search.setHint("Search songs, videos, artists, albums…");
         search.setInputType(InputType.TYPE_CLASS_TEXT);search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         search.setPadding(dp(12),0,dp(12),0);NativeUi.icon(search,R.drawable.ic_search,16,10);
         NativeUi.focusable(search,NativeUi.PANEL,NativeUi.PANEL,8,NativeUi.BORDER);
@@ -360,6 +360,7 @@ public final class NativeTvActivity extends Activity {
         artistsFilter=add(filters,"Artists",()->selectSearchKind(SearchKind.ARTISTS,true));
         albumsFilter=add(filters,"Albums",()->selectSearchKind(SearchKind.ALBUMS,true));
         for(Button b:new Button[]{songsFilter,videosFilter,artistsFilter,albumsFilter}){
+            b.setNextFocusUpId(search.getId());
             NativeUi.focusable(b,0,0xff333333,32,NativeUi.BORDER);b.getLayoutParams().height=dp(30);
         }
         page.addView(filters,box(-1,60));styleSearchFilters();
@@ -706,6 +707,9 @@ public final class NativeTvActivity extends Activity {
         return false;
     }
     private void styleSearchFilters(){
+        Button selected=searchKind==SearchKind.SONGS?songsFilter:searchKind==SearchKind.VIDEOS?videosFilter:
+                searchKind==SearchKind.ARTISTS?artistsFilter:albumsFilter;
+        search.setNextFocusDownId(selected.getId());
         songsFilter.setSelected(searchKind==SearchKind.SONGS);
         videosFilter.setSelected(searchKind==SearchKind.VIDEOS);
         artistsFilter.setSelected(searchKind==SearchKind.ARTISTS);
@@ -1312,7 +1316,11 @@ public final class NativeTvActivity extends Activity {
             RecyclerView.ViewHolder holder=list.findViewHolderForAdapterPosition(position);
             if(holder instanceof TrackHolder)focusTarget(actions?((TrackHolder)holder).actions:((TrackHolder)holder).main);
             else if(holder instanceof MoreHolder)focusTarget(holder.itemView);
-            else if(attempt<2)list.postDelayed(()->restoreRowFocus(list,position,actions,attempt+1),32);
+            else if(attempt<3&&list.getAdapter()!=null&&position<list.getAdapter().getItemCount()){
+                // Back during a D-pad scroll can save a viewport just above the selected row.
+                list.scrollToPosition(position);
+                list.postOnAnimation(()->restoreRowFocus(list,position,actions,attempt+1));
+            }
         });
     }
     private static final class NavigationState {
