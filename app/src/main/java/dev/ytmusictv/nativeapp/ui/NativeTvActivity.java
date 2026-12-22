@@ -1101,7 +1101,7 @@ public final class NativeTvActivity extends Activity {
         String requested=videoQuality==0?"Auto ≤720p":videoQuality+"p max";
         if(controller==null||!videoMode)return requested;
         int width=controller.getVideoSize().width,height=controller.getVideoSize().height;
-        return width>0&&height>0?requested+" · "+width+"×"+height:requested;
+        return width>0&&height>0?requested+" · "+width+"×"+height:requested+" · Loading video…";
     }
     private void showVideoQuality(){
         if(!foreground||destroyed||screen!=Screen.NOW||!videoMode||controller==null||qualityDialog!=null)return;
