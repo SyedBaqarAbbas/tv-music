@@ -716,10 +716,21 @@ public final class NativeTvActivity extends Activity {
         }
         return false;
     }
+    private Button selectedSearchFilter(){
+        switch(searchKind){
+            case VIDEOS:return videosFilter;
+            case ARTISTS:return artistsFilter;
+            case ALBUMS:return albumsFilter;
+            default:return songsFilter;
+        }
+    }
+    private void bindSearchFocus(TrackHolder holder,int position){
+        int up=position==0?selectedSearchFilter().getId():View.NO_ID;
+        holder.main.setNextFocusUpId(up);
+        holder.actions.setNextFocusUpId(up);
+    }
     private void styleSearchFilters(){
-        Button selected=searchKind==SearchKind.SONGS?songsFilter:searchKind==SearchKind.VIDEOS?videosFilter:
-                searchKind==SearchKind.ARTISTS?artistsFilter:albumsFilter;
-        search.setNextFocusDownId(selected.getId());
+        search.setNextFocusDownId(selectedSearchFilter().getId());
         songsFilter.setSelected(searchKind==SearchKind.SONGS);
         videosFilter.setSelected(searchKind==SearchKind.VIDEOS);
         artistsFilter.setSelected(searchKind==SearchKind.ARTISTS);
@@ -1805,11 +1816,7 @@ public final class NativeTvActivity extends Activity {
                 return;
             }
             TrackHolder holder=(TrackHolder)row;
-            if(this==searchRows){
-                int up=position==0?(searchKind==SearchKind.VIDEOS?videosFilter:songsFilter).getId():View.NO_ID;
-                holder.main.setNextFocusUpId(up);
-                holder.actions.setNextFocusUpId(up);
-            }
+            if(this==searchRows)bindSearchFocus(holder,position);
             NativeTrack track=tracks.get(position);
             holder.title.setText((tracks==albumTracks?(position+1)+". ":"")+track.title);
             String detail=track.artist;
@@ -1832,6 +1839,7 @@ public final class NativeTvActivity extends Activity {
         CollectionRows(List<NativeCollection> items){this.items=items;}
         @Override public TrackHolder onCreateViewHolder(ViewGroup parent,int type){return new TrackHolder(false,items==artistAlbums?56:42,false);}
         @Override public void onBindViewHolder(TrackHolder holder,int position){
+            if(this==collectionSearchRows)bindSearchFocus(holder,position);
             NativeCollection item=items.get(position);holder.title.setText(item.title);
             holder.detail.setText(item.subtitle.isEmpty()?(item.kind==NativeCollection.Kind.ARTIST?"Artist":"Album"):item.subtitle);
             holder.art.load(item.thumbnailUrl);
