@@ -72,7 +72,11 @@ import java.util.concurrent.Executor;
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
 public final class NativeTvActivity extends Activity {
     private enum Screen { HOME, SEARCH, ARTIST, ALBUM, NOW, QUEUE, ACCOUNT, PREFERENCES, GUIDE }
-    private enum SearchKind { SONGS, ARTISTS, ALBUMS }
+    private enum SearchKind {
+        SONGS, VIDEOS, ARTISTS, ALBUMS;
+        boolean tracks(){return this==SONGS||this==VIDEOS;}
+        NativeSongPage.Filter filter(){return this==VIDEOS?NativeSongPage.Filter.VIDEO:NativeSongPage.Filter.SONG;}
+    }
     private static final int REQUEST_SIGN_IN=74,REQUEST_VOICE_PERMISSION=76;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Executor uiExecutor=command->main.post(command);
@@ -95,7 +99,7 @@ public final class NativeTvActivity extends Activity {
     private TextView status,miniTitle,time,nowTitle,queueHint,playbackState;
     private EditText search;
     private TextView searchHint,artistTitle,artistSubtitle,albumTitle,albumSubtitle,albumNotice;
-    private Button songsFilter,artistsFilter,albumsFilter,playAlbum,nextAlbum,addAlbum,voiceButton;
+    private Button songsFilter,videosFilter,artistsFilter,albumsFilter,playAlbum,nextAlbum,addAlbum,voiceButton;
     private Button artistSongsTab,artistReleasesTab,playArtist;
     private boolean showingArtistSongs,loadingArtistPlay;
     private boolean voiceInFlight,libraryNeedsRefresh,resumeAfterVoice,voiceResumeReady;
@@ -165,7 +169,7 @@ public final class NativeTvActivity extends Activity {
         if(state!=null){
             search.setText(state.getString("query",""));lyricsShown=state.getBoolean("lyrics");
             try{searchKind=SearchKind.valueOf(state.getString("searchKind","SONGS"));}catch(IllegalArgumentException ignored){}
-            resultList.setAdapter(searchKind==SearchKind.SONGS?searchRows:collectionSearchRows);styleSearchFilters();
+            resultList.setAdapter(searchKind.tracks()?searchRows:collectionSearchRows);styleSearchFilters();
         }
         show(Screen.HOME,false);loadLibrary();
     }
@@ -240,6 +244,7 @@ public final class NativeTvActivity extends Activity {
         Button button=NativeUi.button(this,label,()->{
             if(target==Screen.ARTIST&&selectedArtist==null){browse(SearchKind.ARTISTS);return;}
             if(target==Screen.ALBUM&&selectedAlbum==null){browse(SearchKind.ALBUMS);return;}
+            if(target==Screen.SEARCH&&screen!=Screen.SEARCH)selectSearchKind(SearchKind.SONGS,false);
             show(target,true);
             if(target==Screen.ARTIST&&!artistLoaded)loadArtist();
             if(target==Screen.ALBUM&&!albumLoaded)loadAlbum();
@@ -251,7 +256,7 @@ public final class NativeTvActivity extends Activity {
         show(Screen.SEARCH,true);selectSearchKind(kind,false);search.requestFocus();
         if(!search.getText().toString().trim().isEmpty())runSearch();else openKeyboard();
     }
-    private void findMusic(){show(Screen.SEARCH,true);search.requestFocus();openKeyboard();}
+    private void findMusic(){selectSearchKind(SearchKind.SONGS,false);show(Screen.SEARCH,true);search.requestFocus();openKeyboard();}
     private void restoreQueue(){send(NativePlaybackCommands.RESTORE,Bundle.EMPTY,"Saved queue restored. Press Play when ready.");}
     private void retryPlayback(){send(NativePlaybackCommands.RETRY,Bundle.EMPTY,"Retrying playback…");}
     private LinearLayout.LayoutParams box(int width,int height){
@@ -350,9 +355,10 @@ public final class NativeTvActivity extends Activity {
         page.addView(field,box(-1,40));
         LinearLayout filters=row();
         songsFilter=add(filters,"Songs",()->selectSearchKind(SearchKind.SONGS,true));
+        videosFilter=add(filters,"Videos",()->selectSearchKind(SearchKind.VIDEOS,true));
         artistsFilter=add(filters,"Artists",()->selectSearchKind(SearchKind.ARTISTS,true));
         albumsFilter=add(filters,"Albums",()->selectSearchKind(SearchKind.ALBUMS,true));
-        for(Button b:new Button[]{songsFilter,artistsFilter,albumsFilter}){
+        for(Button b:new Button[]{songsFilter,videosFilter,artistsFilter,albumsFilter}){
             NativeUi.focusable(b,0,0xff333333,32,NativeUi.BORDER);b.getLayoutParams().height=dp(30);
         }
         page.addView(filters,box(-1,60));styleSearchFilters();
@@ -365,7 +371,7 @@ public final class NativeTvActivity extends Activity {
         if(position>=0&&position<results.size())publishPreloads(results.get(position));
     };
     private boolean showingSongResults(){
-        return resumed&&screen==Screen.SEARCH&&searchKind==SearchKind.SONGS;
+        return resumed&&screen==Screen.SEARCH&&searchKind.tracks();
     }
     private void publishPreloads(NativeTrack focused){
         var engine=NativePlaybackService.foregroundPlayer();
@@ -700,16 +706,18 @@ public final class NativeTvActivity extends Activity {
     }
     private void styleSearchFilters(){
         songsFilter.setSelected(searchKind==SearchKind.SONGS);
+        videosFilter.setSelected(searchKind==SearchKind.VIDEOS);
         artistsFilter.setSelected(searchKind==SearchKind.ARTISTS);
         albumsFilter.setSelected(searchKind==SearchKind.ALBUMS);
         searchHint.setText(searchKind==SearchKind.SONGS?"Play a song or open ••• for queue options."
+                :searchKind==SearchKind.VIDEOS?"Play the selected video recording or open ••• for queue options."
                 :searchKind==SearchKind.ARTISTS?"Open an artist to browse songs and releases.":"Open an album to see its tracks and queue it together.");
     }
     private void selectSearchKind(SearchKind kind,boolean performSearch){
         if(searchKind==kind){if(performSearch&&!search.getText().toString().trim().isEmpty())runSearch();return;}
         searchKind=kind;searchLoaded=false;searchGeneration++;
         searchRows.setPage(null);
-        if(kind==SearchKind.SONGS){resultList.setAdapter(searchRows);}
+        if(kind.tracks()){resultList.setAdapter(searchRows);}
         else{searchCollections.clear();collectionSearchRows.notifyDataSetChanged();resultList.setAdapter(collectionSearchRows);}
         styleSearchFilters();
         if(performSearch&&!search.getText().toString().trim().isEmpty())runSearch();
@@ -718,13 +726,13 @@ public final class NativeTvActivity extends Activity {
         String query=search.getText().toString().trim();if(query.isEmpty()){search.requestFocus();openKeyboard();return;}
         hideKeyboard();long generation=++searchGeneration;searchLoaded=false;status.setVisibility(View.VISIBLE);
         status.setText("Searching "+searchKind.name().toLowerCase(java.util.Locale.ROOT)+" for “"+query+"”…");
-        if(searchKind==SearchKind.SONGS){
+        if(searchKind.tracks()){
             searchRows.setPage(null);resultList.setAdapter(searchRows);
-            provider.search(query,NativeSongPage.Filter.SONG,new NativeMusicProvider.Callback<NativeSongPage>(){
+            provider.search(query,searchKind.filter(),new NativeMusicProvider.Callback<NativeSongPage>(){
                 public void onSuccess(NativeSongPage page){
                     if(destroyed||isFinishing()||generation!=searchGeneration)return;
                     searchRows.setPage(page);searchLoaded=true;
-                    if(screen==Screen.SEARCH)status.setText(results.isEmpty()?"No matching songs. Try another search.":searchRows.songCount());
+                    if(screen==Screen.SEARCH)status.setText(results.isEmpty()?"No matches. Try another search.":searchRows.songCount());
                     if(screen==Screen.SEARCH&&!results.isEmpty())focusRow(resultList,0,true,0);
                 }
                 public void onError(String message){if(generation==searchGeneration){searchLoaded=true;status.setText(message);}}
@@ -966,7 +974,8 @@ public final class NativeTvActivity extends Activity {
         fullScreenButton.setVisibility(videoMode&&playing!=null?View.VISIBLE:View.GONE);
         fullScreenButton.setEnabled(controller!=null&&playing!=null);
         qualityButton.setVisibility(videoMode&&playing!=null?View.VISIBLE:View.GONE);qualityButton.setEnabled(controller!=null);
-        textChanged(nowTitle,playing==null?"Choose a song in Search":playing.title+(playing.artist.isEmpty()?"":" · "+playing.artist));
+        textChanged(nowTitle,playing==null?"Choose a song in Search":playing.title+(playing.artist.isEmpty()?"":" · "+playing.artist)
+                +(playing.type.label.isEmpty()?"":" · "+playing.type.label));
         textChanged(lyricsButton,lyricsShown?"Hide lyrics":"Lyrics");lyricsButton.setSelected(lyricsShown);
         textChanged(modeButton,videoMode?"Audio":"Video");
         textChanged(qualityButton,videoQuality==0?"Quality · Auto":"Quality · "+videoQuality+"p");
@@ -1262,7 +1271,7 @@ public final class NativeTvActivity extends Activity {
             searchKind=state.kind;search.setText(state.query);searchLoaded=state.loaded;
             searchRows.setPage(state.songs);searchCollections.clear();searchCollections.addAll(state.collections);
             collectionSearchRows.notifyDataSetChanged();
-            resultList.setAdapter(searchKind==SearchKind.SONGS?searchRows:collectionSearchRows);styleSearchFilters();
+            resultList.setAdapter(searchKind.tracks()?searchRows:collectionSearchRows);styleSearchFilters();
         }else if(state.screen==Screen.ARTIST){
             selectedArtist=state.artist;artistAlbums.clear();artistAlbums.addAll(state.collections);artistLoaded=state.loaded;artistComplete=state.complete;
             artistSongRows.setPage(state.songs);selectArtistTab(state.showSongs,false);
@@ -1273,7 +1282,7 @@ public final class NativeTvActivity extends Activity {
         }
         show(state.screen,false);restoringNavigation=false;
         if(state.loaded&&lastError.isEmpty()){
-            if(screen==Screen.SEARCH)status.setText((searchKind==SearchKind.SONGS?results.size():searchCollections.size())+" "+searchKind.name().toLowerCase(java.util.Locale.ROOT)+" · "+state.query);
+            if(screen==Screen.SEARCH)status.setText((searchKind.tracks()?results.size():searchCollections.size())+" "+searchKind.name().toLowerCase(java.util.Locale.ROOT)+" · "+state.query);
             else if(screen==Screen.ARTIST)status.setText(artistStatus());
             else if(screen==Screen.ALBUM)status.setText(albumComplete?albumTracks.size()+" album tracks":"Partial album · "+albumTracks.size()+" loaded tracks · maximum 200");
         }
@@ -1560,7 +1569,7 @@ public final class NativeTvActivity extends Activity {
                 heldShortcuts.add(press);
                 if(fullscreen)exitFullscreen(false);
                 if(openLyrics){lyricsShown=true;show(Screen.NOW,true);updateNow();}
-                else{show(Screen.SEARCH,true);if(keyboard){focusTarget(search);openKeyboard();}}
+                else{if(screen!=Screen.SEARCH)selectSearchKind(SearchKind.SONGS,false);show(Screen.SEARCH,true);if(keyboard){focusTarget(search);openKeyboard();}}
                 return true;
             }
         }
@@ -1712,7 +1721,7 @@ public final class NativeTvActivity extends Activity {
             request++;loadingMore=false;notifyItemChanged(tracks.size());
         }
         String songCount(){
-            return tracks.size()+" songs"+(page!=null&&page.hasMore()?" · Show more below":"");
+            return tracks.size()+(this==searchRows&&searchKind==SearchKind.VIDEOS?" videos":" songs")+(page!=null&&page.hasMore()?" · Show more below":"");
         }
         private void more(){
             if(loadingMore||page==null||!page.hasMore())return;
@@ -1724,7 +1733,7 @@ public final class NativeTvActivity extends Activity {
             int start=tracks.size();
             long token=++request;
             loadingMore=true;notifyItemChanged(start);
-            status.setText("Loading more songs…");
+            status.setText("Loading more results…");
             provider.moreSongs(page,new NativeMusicProvider.Callback<NativeSongPage>(){
                 public void onSuccess(NativeSongPage next){
                     if(token!=request||destroyed||isFinishing())return;
@@ -1738,7 +1747,7 @@ public final class NativeTvActivity extends Activity {
                     if(next.hasMore())notifyItemChanged(tracks.size());
                     else notifyItemRemoved(tracks.size());
                     if(artist)playArtist.setEnabled(getItemCount()>0);
-                    status.setText(added==0&&!next.hasMore()?"No more songs.":songCount());
+                    status.setText(added==0&&!next.hasMore()?"No more results.":songCount());
                     if(follow&&added>0)focusRow(list,start,true,0);
                     else if(follow&&!next.hasMore()&&start>0)focusRow(list,start-1,true,0);
                 }
@@ -1769,7 +1778,9 @@ public final class NativeTvActivity extends Activity {
             String detail=track.artist;
             if(tracks!=library){
                 if(track.durationSeconds>0)detail+=(detail.isEmpty()?"":" · ")+NativeUi.time(track.durationSeconds*1000L);
-                if(track.isVideoSource)detail+=(detail.isEmpty()?"":" · ")+"Video";
+                if(this==searchRows&&!track.type.label.isEmpty())detail+=(detail.isEmpty()?"":" · ")+track.type.label;
+                else if(track.isVideoSource)detail+=(detail.isEmpty()?"":" · ")+"Video";
+                if(this==searchRows&&!track.album.isEmpty())detail+=" · "+track.album;
             }
             holder.detail.setText(detail);
             holder.art.load(track.thumbnailUrl);
