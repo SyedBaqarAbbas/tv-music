@@ -26,6 +26,8 @@ final class QueueCheckpoint {
                         .put("videoId", t.videoId).put("title", t.title).put("artist", t.artist)
                         .put("album", t.album).put("duration", t.durationSeconds).put("thumbnail", t.thumbnailUrl)
                         .put("videoSource", t.isVideoSource);
+                if (t.type != NativeTrack.Type.UNKNOWN && t.type != NativeTrack.Type.VIDEO)
+                    record.put("type", t.type.name());
                 entries.put(record);
             }
             JSONObject state = new JSONObject().put("entries", entries).put("current", snapshot.getString("currentId", ""))
@@ -52,7 +54,7 @@ final class QueueCheckpoint {
                 String id = row.optString("entryId", "");
                 NativeTrack track = new NativeTrack(row.optString("videoId"), row.optString("title"),
                         row.optString("artist"), row.optString("album"), row.optInt("duration"),
-                        row.optString("thumbnail"), row.optBoolean("videoSource"));
+                        row.optString("thumbnail"), NativeTrack.Type.restore(row.optString("type"), row.optBoolean("videoSource")));
                 if (id.isEmpty() || id.length() > 128 || track.videoId.isEmpty()) continue;
                 Bundle entry = new Bundle(); entry.putString("entryId", id); entry.putBundle("track", track.toBundle());
                 entries.add(entry);

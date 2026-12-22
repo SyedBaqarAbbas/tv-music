@@ -48,6 +48,10 @@ public final class PhoneRemoteTest {
         String id="ABCDEFGHIJK";
         String original="https://lh3.googleusercontent.com/path";
         NativeTrack song=new NativeTrack(id,"Sample","Artist","",90,original,true);
+        for(NativeTrack.Type type:NativeTrack.Type.values()){
+            NativeTrack variant=new NativeTrack(id,"Sample","Artist","Single",90,original,type);
+            if(Phones.Phone.decode(Phones.Phone.encode(variant)).type!=type)throw new AssertionError("Lost type");
+        }
         JSONObject data=one.remember(song);
         check(Phones.Phone.decode(data).videoId.equals(id)&&!data.has("cookie")&&!data.has("url"));
         check(!data.toString().contains(original)&&one.artwork(data.getString("art")).equals(original));

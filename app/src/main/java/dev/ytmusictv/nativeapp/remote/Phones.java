@@ -74,11 +74,12 @@ public final class Phones {
         }
         public static JSONObject encode(NativeTrack t) throws JSONException {
             return new JSONObject().put("id",t.videoId).put("title",t.title).put("artist",t.artist)
-                    .put("album",t.album).put("duration",t.durationSeconds).put("art",t.thumbnailUrl).put("video",t.isVideoSource);
+                    .put("album",t.album).put("duration",t.durationSeconds).put("art",t.thumbnailUrl).put("video",t.isVideoSource)
+                    .put("type",t.type.name());
         }
         public static NativeTrack decode(JSONObject o) throws JSONException {
             return new NativeTrack(o.getString("id"),o.getString("title"),o.optString("artist"),o.optString("album"),
-                    o.optInt("duration"),o.optString("art"),o.optBoolean("video"));
+                    o.optInt("duration"),o.optString("art"),NativeTrack.Type.restore(o.optString("type"),o.optBoolean("video")));
         }
         synchronized void change(int mask){
             if(permissions!=mask){permissions=mask;rightsVersion++;songs.clear();covers.clear();}

@@ -336,7 +336,7 @@ public final class NativeMusicProvider implements AutoCloseable {
         List<NativeTrack> result = new ArrayList<>(rows.size());
         for (NativeTrack track : rows) result.add(new NativeTrack(track.videoId, track.title,
                 track.artist.isEmpty() ? artist : track.artist, track.album.isEmpty() ? title : track.album,
-                track.durationSeconds, track.thumbnailUrl.isEmpty() ? image : track.thumbnailUrl, track.isVideoSource));
+                track.durationSeconds, track.thumbnailUrl.isEmpty() ? image : track.thumbnailUrl, track.type));
         return Collections.unmodifiableList(result);
     }
     private static JSONObject albumHeader(JSONObject response) {
@@ -987,8 +987,20 @@ public final class NativeMusicProvider implements AutoCloseable {
         String image = thumbnail(thumbnails == null ? null : thumbnails.optJSONArray("thumbnails"));
         String videoType = pathString(row, "navigationEndpoint", "watchEndpoint", "watchEndpointMusicSupportedConfigs", "watchEndpointMusicConfig", "musicVideoType");
         if (videoType.isEmpty()) videoType = pathString(titleText, "runs", "0", "navigationEndpoint", "watchEndpoint", "watchEndpointMusicSupportedConfigs", "watchEndpointMusicConfig", "musicVideoType");
-        return new NativeTrack(id, title, artist, album, duration, image,
-                videoType.contains("OMV") || videoType.contains("UGC") || text(columnText(columns.optJSONObject(1))).startsWith("Video"));
+        if (videoType.isEmpty()) videoType = pathString(row, "overlay", "musicItemThumbnailOverlayRenderer",
+                "content", "musicPlayButtonRenderer", "playNavigationEndpoint", "watchEndpoint",
+                "watchEndpointMusicSupportedConfigs", "watchEndpointMusicConfig", "musicVideoType");
+        NativeTrack.Type type;
+        switch (videoType) {
+            case "MUSIC_VIDEO_TYPE_ATV": type = NativeTrack.Type.SONG; break;
+            case "MUSIC_VIDEO_TYPE_OMV": type = NativeTrack.Type.MUSIC_VIDEO; break;
+            case "MUSIC_VIDEO_TYPE_UGC": type = NativeTrack.Type.UPLOAD; break;
+            case "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC": type = NativeTrack.Type.VIDEO; break;
+            default:
+                String detail = text(columnText(columns.optJSONObject(1)));
+                type = detail.startsWith("Video") ? NativeTrack.Type.VIDEO : NativeTrack.Type.UNKNOWN;
+        }
+        return new NativeTrack(id, title, artist, album, duration, image, type);
     }
 
     private static JSONObject columnText(JSONObject column) {

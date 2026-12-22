@@ -30,6 +30,8 @@ public final class NativeProviderParserTest {
         equal("LBhcqYqeu0U", found.get(0).videoId);
         equal("LEMONADE", found.get(0).title);
         equal("aespa", found.get(0).artist);
+        equal(NativeTrack.Type.SONG, found.get(0).type);
+        equal(NativeTrack.Type.UPLOAD, found.get(2).type);
         check(!found.get(0).isVideoSource, "ATV is a song representation");
         check(found.get(0).thumbnailUrl.startsWith("https://"), "secure thumbnail retained");
         check(found.get(0).thumbnailUrl.contains("=w120-h120"), "largest provided small thumbnail is retained for loader promotion");
@@ -40,6 +42,7 @@ public final class NativeProviderParserTest {
         equal("iTJSbJtS8MU", liked.get(0).videoId);
         equal("aespa", liked.get(0).artist);
         equal(174, liked.get(0).durationSeconds);
+        equal(NativeTrack.Type.MUSIC_VIDEO, liked.get(0).type);
         check(liked.get(0).isVideoSource, "OMV retains video identity");
 
         JSONObject album = new JSONObject(Files.readString(fixtureDir.resolve("album-easy.json")));

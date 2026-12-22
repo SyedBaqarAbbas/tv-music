@@ -27,7 +27,7 @@ final class ArtworkRepair {
             for(NativeTrack candidate:matching){
                 if(!compatible(old.artist,candidate.artist)||!compatible(old.album,candidate.album))continue;
                 entry.setValue(new NativeTrack(old.videoId,old.title,old.artist,old.album,
-                        old.durationSeconds,candidate.thumbnailUrl,old.isVideoSource));
+                        old.durationSeconds,candidate.thumbnailUrl,old.type));
                 updated++;break;
             }
         }
