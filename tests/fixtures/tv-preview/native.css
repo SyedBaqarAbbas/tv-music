@@ -506,6 +506,9 @@ html, body {
   font-family: inherit;
 }
 
+#reverseBtn { display: inline-flex; align-items: center; gap: 5px; }
+#reverseBtn:disabled { opacity: .5; cursor: default; }
+
 /* Now Playing Split Layout */
 .now-playing-grid {
   display: grid;

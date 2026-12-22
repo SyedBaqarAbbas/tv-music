@@ -215,6 +215,7 @@ function refreshQueue() {
     const title = row.querySelector('.row-title');
     title.textContent = title.textContent.replace(' (Now Playing)','') + (i === 0 ? ' (Now Playing)' : '');
   });
+  $('#reverseBtn').disabled = queue.children.length < 3;
   $('#undoBtn').hidden = !removed;
 }
 function makeRow(track) {
@@ -317,6 +318,11 @@ function shuffleQueue() {
   refreshQueue();
   showToast('Upcoming tracks shuffled');
 }
+function reverseQueue() {
+  queue.append(...[...queue.children].slice(1).reverse());
+  refreshQueue();
+  showToast('Upcoming songs reversed');
+}
 function repeatQueue(btn) {
   btn.textContent = btn.textContent === 'Repeat all' ? 'Repeat one' : btn.textContent === 'Repeat one' ? 'Repeat off' : 'Repeat all';
 }
@@ -359,7 +365,7 @@ document.addEventListener('keydown', event => {
   let best = Infinity, target;
   const scope = modal || $('.fullscreen') || document;
   for (const candidate of scope.querySelectorAll('[data-focusable]')) {
-    if (!candidate.offsetWidth || candidate === active || candidate.contains(active)) continue;
+    if (candidate.disabled || !candidate.offsetWidth || candidate === active || candidate.contains(active)) continue;
     const rect = candidate.getBoundingClientRect();
     const gap = horizontal ? (sign > 0 ? rect.left-origin.right : origin.left-rect.right)
                            : (sign > 0 ? rect.top-origin.bottom : origin.top-rect.bottom);
