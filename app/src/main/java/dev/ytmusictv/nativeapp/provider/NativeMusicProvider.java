@@ -554,12 +554,17 @@ public final class NativeMusicProvider implements AutoCloseable {
         });
     }
 
-    private <T> void submit(Callback<T> callback, Callable<T> operation) {
-        if (closed) return;
-        long token = generation.incrementAndGet();
+    public void cancelPending() {
+        generation.incrementAndGet();
         worker.getQueue().clear();
         ProviderHttp previous = active;
         if (previous != null) previous.close();
+    }
+
+    private <T> void submit(Callback<T> callback, Callable<T> operation) {
+        if (closed) return;
+        cancelPending();
+        long token = generation.get();
         try {
             worker.execute(() -> {
                 if (closed || generation.get() != token) return;
