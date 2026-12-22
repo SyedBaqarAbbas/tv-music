@@ -106,7 +106,7 @@ public final class NativeTvActivity extends Activity {
     private long voiceLevelAt;
     private SeekBar seek,fullscreenSeek;
     private boolean fullscreenSeeking;
-    private Button play,miniPlay,modeButton,lyricsButton,undoButton,shuffleButton,repeatButton,fullScreenButton,qualityButton;
+    private Button play,miniPlay,modeButton,lyricsButton,undoButton,shuffleButton,repeatButton,reverseButton,fullScreenButton,qualityButton;
     private FrameLayout fullscreenOverlay;
     private Button fullscreenPlay,fullscreenRetry,fullscreenQuality;
     private AlertDialog qualityDialog;
@@ -528,6 +528,12 @@ public final class NativeTvActivity extends Activity {
         LinearLayout tools=pageHeader(page,"Queue",queueHint);
         shuffleButton=chip(tools,"Shuffle off",()->send(NativePlaybackCommands.SET_SHUFFLE,NativePlaybackCommands.boolArgs(!shuffle),""));
         repeatButton=chip(tools,"Repeat off",()->send(NativePlaybackCommands.SET_REPEAT,NativePlaybackCommands.repeatArgs((repeat+1)%3),""));
+        reverseButton=chip(tools,getString(R.string.reverse),()->send(NativePlaybackCommands.REVERSE_UPCOMING,
+                Bundle.EMPTY,getString(R.string.upcoming_reversed)));
+        NativeUi.icon(reverseButton,R.drawable.ic_reverse,15,5);
+        reverseButton.setCompoundDrawableTintList(reverseButton.getTextColors());
+        reverseButton.setContentDescription(getString(R.string.reverse_upcoming));
+        reverseButton.setEnabled(false);
         chip(tools,"Clear",this::clearUpcoming);
         undoButton=chip(tools,"Undo",()->send(NativePlaybackCommands.UNDO,Bundle.EMPTY,"Removal undone."));
         undoButton.setEnabled(false);
@@ -1789,6 +1795,9 @@ public final class NativeTvActivity extends Activity {
         private String displayedMove="";
         void refresh(){
             List<Entry> before=visible,after=shownEntries();
+            boolean canReverse=after.size()>=3&&moving.isEmpty(); // Current song plus at least two upcoming.
+            if(!canReverse&&reverseButton.hasFocus())focusTarget(repeatButton);
+            reverseButton.setEnabled(canReverse);
             if(moving.isEmpty())textChanged(queueHint,after.isEmpty()?"Your queue is empty. Find music in Search.":"Current and upcoming tracks");
             // Preserve the focused holder through edits and repeated player snapshots.
             // Queue entry IDs distinguish multiple copies of the same recording.

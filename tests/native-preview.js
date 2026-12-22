@@ -62,7 +62,18 @@
     check('Move keeps current pinned',queue.children[2]===upcoming && queue.firstElementChild===current);
     upcoming.querySelector('button:last-child').click();button('#undoBtn').click();
     check('Undo restores original slot',queue.children[2]===upcoming);
-    button('#screen-queue .action-row button:nth-child(3)').click();
+    const reverse=button('#reverseBtn'), order=[...queue.children];
+    reverse.previousElementSibling.focus();key('ArrowRight');
+    check('Reverse is reachable by D-pad',inside(reverse) && document.activeElement===reverse);
+    reverse.click();
+    check('Reverse flips upcoming entries and pins the current song',
+      [current, order[3], order[2], order[1]].every((row,i)=>queue.children[i]===row));
+    reverse.click();
+    check('A second reverse restores the order',order.every((row,i)=>queue.children[i]===row));
+    button('#clearBtn').click();
+    check('Reverse is disabled without upcoming songs',reverse.disabled);
+    reverse.previousElementSibling.focus();key('ArrowRight');
+    check('D-pad skips disabled Reverse',document.activeElement===button('#clearBtn'));
     check('Clear retains current',queue.children.length===1 && queue.firstElementChild===current);
     button('#undoBtn').click();
     check('Undo restores all upcoming entries',queue.children.length===4 && queue.children[2]===upcoming);
@@ -70,6 +81,7 @@
     const playArtist=button('#playArtist');
     check('Artist Play all is reachable',document.activeElement===playArtist && inside(playArtist));
     playArtist.click();
+    check('Reverse is disabled for one upcoming song',reverse.disabled);
     check('Artist Play all replaces the queue with the artist’s songs',queue.children.length===2 &&
       [...queue.children].every(row=>row.querySelector('.row-sub').textContent==='The Postal Service'));
     const play=button('#npPlayBtn'), mode=button('#toggleVideoBtn');

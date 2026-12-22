@@ -71,6 +71,14 @@ public final class QueueOrder {
         return copy;
     }
 
+    public static List<String> reverseUpcoming(List<String> order, String current) {
+        ArrayList<String> copy = checked(order);
+        int index = copy.indexOf(current);
+        if (!copy.isEmpty() && index < 0) throw new IllegalArgumentException("The current entry changed. Try reversing again.");
+        Collections.reverse(copy.subList(index + 1, copy.size()));
+        return copy;
+    }
+
     public static List<String> clearUpcoming(List<String> order, String current) {
         ArrayList<String> copy = checked(order);
         int index = copy.indexOf(current);

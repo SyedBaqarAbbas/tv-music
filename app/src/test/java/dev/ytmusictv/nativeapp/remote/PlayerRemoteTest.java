@@ -17,6 +17,38 @@ import org.robolectric.util.ReflectionHelpers;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 30, manifest = Config.NONE)
 public class PlayerRemoteTest {
+    @Test public void reverseUsesTheDisplayedQueueVersion() throws Exception {
+        var service = Robolectric.buildService(NativePlaybackService.class).create();
+        Phones phones = new Phones();
+        try {
+            phones.panel(true);
+            Phones.Phone phone = phones.request("Test phone", 0);
+            phones.allow(phone, 0);
+            var engine = NativePlaybackService.foregroundPlayer();
+            for (int i = 0; i < 4; i++) {
+                var track = new NativeTrack("song_id_10" + i, "Track " + i, "Artist", "", 60, "", false);
+                engine.handle(NativePlaybackCommands.ADD_END, NativePlaybackCommands.trackArgs(track));
+            }
+            PlayerRemote remote = new PlayerRemote();
+            JSONObject state = remote.state(phone, "");
+            var request = new JSONObject().put("action", "reverse").put("current", state.getString("current"))
+                    .put("version", state.getString("version"));
+            remote.apply(phone, request);
+            var updated = remote.state(phone, state.getString("version"));
+            assertEquals(state.getString("current"), updated.getString("current"));
+            int[] expected = {0, 3, 2, 1};
+            for (int i = 0; i < expected.length; i++) {
+                assertEquals(state.getJSONArray("queue").getJSONObject(expected[i]).getString("entry"),
+                        updated.getJSONArray("queue").getJSONObject(i).getString("entry"));
+            }
+            assertThrows(Problem.class, () -> remote.apply(phone, request));
+            assertFalse(remote.state(phone, updated.getString("version")).has("queue"));
+        } finally {
+            phones.clear();
+            service.destroy();
+        }
+    }
+
     @Test public void audioFallbackKeepsPhoneTransportAvailable() throws Exception {
         var service = Robolectric.buildService(NativePlaybackService.class).create();
         Phones phones = new Phones();

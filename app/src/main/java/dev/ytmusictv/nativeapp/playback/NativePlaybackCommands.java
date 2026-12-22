@@ -14,6 +14,7 @@ public final class NativePlaybackCommands {
     public static final String PLAY_COLLECTION = "native.play_collection";
     public static final String PLAY_NEXT_COLLECTION = "native.play_next_collection", ADD_COLLECTION = "native.add_collection";
     public static final String MOVE = "native.move", REMOVE = "native.remove", UNDO = "native.undo";
+    public static final String REVERSE_UPCOMING = "native.reverse_upcoming";
     public static final String CLEAR_UPCOMING = "native.clear_upcoming";
     public static final String REFRESH_ARTWORK = "native.refresh_artwork";
     public static final String SNAPSHOT = "native.snapshot", SET_VIDEO = "native.video", SET_SHUFFLE = "native.shuffle";
@@ -23,7 +24,7 @@ public final class NativePlaybackCommands {
     public static final String SET_VIDEO_QUALITY = "native.video_quality";
     public static final String QUEUE_CHANGED = "native.queue_changed";
     static final String[] ACTIONS = {PLAY_NOW, PLAY_NEXT, ADD_END, PLAY_COLLECTION, PLAY_NEXT_COLLECTION, ADD_COLLECTION,
-            MOVE, REMOVE, UNDO, CLEAR_UPCOMING, REFRESH_ARTWORK, SNAPSHOT,
+            MOVE, REMOVE, UNDO, REVERSE_UPCOMING, CLEAR_UPCOMING, REFRESH_ARTWORK, SNAPSHOT,
             SET_VIDEO, SET_VIDEO_QUALITY, SET_SHUFFLE, SET_REPEAT, SET_BACKGROUND, APP_FOREGROUND, VIDEO_VISIBLE, RESTORE, RETRY};
 
     public static SessionCommand command(String action) { return new SessionCommand(action, Bundle.EMPTY); }
