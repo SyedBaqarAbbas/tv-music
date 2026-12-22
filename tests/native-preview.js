@@ -94,6 +94,31 @@
     check('Changing mode while paused stays paused',play.getAttribute('aria-label')==='Play');
     key('Escape');
     check('Back returns to Artist Play all',active()==='screen-artist' && document.activeElement===playArtist);
+    button('#headerSignInBtn').click();
+    const accountLogin = button('#accountSignIn');
+    check('Guest can sign in or search',document.activeElement===accountLogin &&
+      inside(button('#accountGuest button')) && !button('#accountSongs').offsetWidth);
+    accountLogin.click();
+    check('Signed-in preview shows the channel and three likes',
+      button('#accountStatusTitle').textContent==='Northline' && button('#accountStatusSub').textContent.includes('@northline') &&
+      button('#accountSongs').children.length===3 && inside(button('.account-song:last-child')));
+    key('ArrowDown');
+    const liked = button('.account-song');
+    check('Down reaches the first liked song',document.activeElement===liked);
+    liked.click();
+    check('Playing a like opens Now Playing',active()==='screen-now-playing' &&
+      queue.firstElementChild.textContent.includes('Open skies'));
+    key('Escape');
+    check('Back returns to the liked song',active()==='screen-account' && document.activeElement===liked);
+    button('#accountViewAll').click();
+    check('View all focuses the Home library',active()==='screen-home' && document.activeElement.matches('.media-card'));
+    key('Escape');
+    button('.account-shortcut:last-child').click();
+    check('Account can open Preferences',active()==='screen-preferences');
+    key('Escape');
+    accountLogin.click();
+    check('Leaving the demo account hides the profile and library',!button('#accountSongs').offsetWidth &&
+      button('#accountState').textContent==='Signed out' && !button('.profile-avatar img').offsetWidth);
     check('All cover art is local',Array.from(document.images).every(image=>image.src.startsWith(location.origin+'/tests/fixtures/tv-preview/covers/')));
     check('No script errors',!window.__previewErrors.length);
   } catch(error) {results.push({name:'native preview error',pass:false,detail:error.stack});}

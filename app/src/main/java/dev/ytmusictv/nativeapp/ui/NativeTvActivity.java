@@ -90,7 +90,11 @@ public final class NativeTvActivity extends Activity {
     private boolean searchLoaded,artistLoaded,albumLoaded,albumComplete=true,artistComplete=true,restoringNavigation;
     private long browseGeneration;
     private final ArrayList<Entry> entries=new ArrayList<>(),draft=new ArrayList<>();
-    private NativeMusicProvider provider;
+    private NativeMusicProvider provider, libraryProvider;
+    private AccountPage account;
+    private AccountPage.State accountState=AccountPage.State.CHECKING;
+    private NativeMusicProvider.AccountProfile profile;
+    private boolean profileRequested;
     private MediaController controller;
     private ListenableFuture<MediaController> connection;
     private LinearLayout root,nav,mini,header,nowHeader,nowIdentity,nowControls;
@@ -106,7 +110,7 @@ public final class NativeTvActivity extends Activity {
     private Button songsFilter,videosFilter,artistsFilter,albumsFilter,playAlbum,nextAlbum,addAlbum,voiceButton;
     private Button artistSongsTab,artistReleasesTab,playArtist;
     private boolean showingArtistSongs,loadingArtistPlay;
-    private boolean voiceInFlight,libraryNeedsRefresh,resumeAfterVoice,voiceResumeReady;
+    private boolean voiceInFlight,resumeAfterVoice,voiceResumeReady;
     private String voiceEntryId="";
     private NativeVoiceSearch voiceSearch;
     private AlertDialog voiceDialog;
@@ -166,10 +170,8 @@ public final class NativeTvActivity extends Activity {
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);debugRemote=(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        provider=new NativeMusicProvider(main,()->{
-            String cookies=CookieManager.getInstance().getCookie("https://music.youtube.com");
-            return cookies==null?"":cookies;
-        },(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0);
+        provider=new NativeMusicProvider(main,null,debugRemote);
+        libraryProvider=newLibraryProvider();
         buildUi();chromeExpanded=getPreferences(MODE_PRIVATE).getBoolean("nativeChromeExpanded",true);setChrome(chromeExpanded,false);
         if(state!=null){
             search.setText(state.getString("query",""));lyricsShown=state.getBoolean("lyrics");
@@ -183,7 +185,7 @@ public final class NativeTvActivity extends Activity {
     private final EnumMap<Screen,Button> destinations=new EnumMap<>(Screen.class);
     private final EnumMap<Screen,View> firstFocus=new EnumMap<>(Screen.class);
     private NativeArtworkView heroArt,miniArt,artistArt,albumArt;
-    private TextView heroTitle,heroArtist,miniArtist,libraryHint,accountHint,backgroundValue,endTime;
+    private TextView heroTitle,heroArtist,miniArtist,libraryHint,backgroundValue,endTime;
     private Button heroPlay,heroActions,accountButton;
     private NativeTrack featured;
     private String libraryMessage="Loading your liked songs…";
@@ -335,7 +337,6 @@ public final class NativeTvActivity extends Activity {
         textChanged(heroActions,featured==null?"Sign in":"Track actions");
         textChanged(libraryHint,libraryMessage);
         libraryHint.setVisibility(library.isEmpty()?View.VISIBLE:View.GONE);
-        if(accountHint!=null)textChanged(accountHint,libraryMessage);
     }
     private View createSearch(){
         LinearLayout page=vertical();
@@ -589,21 +590,19 @@ public final class NativeTvActivity extends Activity {
         queueList=recycler(queueRows);page.addView(queueList,flexVertical());return page;
     }
     private View createAccount(){
-        LinearLayout page=vertical();
-        pageHeader(page,"Account",subtitle("Manage sign-in and liked songs on this TV"));
-        LinearLayout card=banner(page,162),info=vertical();
-        TextView name=NativeUi.line(this,"Your Music account",18,NativeUi.INK);NativeUi.heading(name);
-        info.addView(name,box(-1,30));
-        accountHint=NativeUi.text(this,libraryMessage,13,NativeUi.MUTED);accountHint.setMaxLines(2);
-        info.addView(accountHint,box(-1,46));
-        LinearLayout actions=row();
-        Button signIn=add(actions,"Sign in or switch account",this::signIn);
-        NativeUi.focusable(signIn,0xff000000,0xff000000,10,NativeUi.BORDER);
-        firstFocus.put(Screen.ACCOUNT,signIn);
-        add(actions,"Refresh liked songs",this::loadLibrary);
-        add(actions,"Home",()->show(Screen.HOME,true));
-        info.addView(actions,box(-1,48));card.addView(info,flex(-1));
-        return page;
+        account=new AccountPage(this,covers,action->{
+            switch(action){
+                case SIGN_IN: signIn();break;
+                case REFRESH: loadLibrary();break;
+                case HOME: show(Screen.HOME,true);break;
+                case LIBRARY: show(Screen.HOME,true);focusRow(libraryList,0,true,0);break;
+                case SEARCH: findMusic();break;
+                case PHONES: connectPhone();break;
+                case SETTINGS: show(Screen.PREFERENCES,true);break;
+            }
+        },track->queueTrack(track,NativePlaybackCommands.PLAY_NOW),this::trackActions);
+        firstFocus.put(Screen.ACCOUNT,account.signIn);
+        return account.root;
     }
     private TextView option(LinearLayout list,String name,String detail,String value,Runnable callback){
         LinearLayout item=row();item.setPadding(dp(10),0,dp(10),0);
@@ -714,7 +713,7 @@ public final class NativeTvActivity extends Activity {
         refreshPreloads();
         if(destination==Screen.NOW)updateNow();
         if(destination==Screen.QUEUE)requestSnapshot();
-        if(destination==Screen.HOME&&libraryNeedsRefresh)loadLibrary();
+        if(destination==Screen.ACCOUNT)updateAccount();
         if(!restoringNavigation)page.post(()->{
             if(screen!=destination||destroyed)return;
             View restore=retainedFocus.get(destination);
@@ -973,18 +972,73 @@ public final class NativeTvActivity extends Activity {
             if(action.equals(NativePlaybackCommands.PLAY_COLLECTION))show(Screen.NOW,true);
         }catch(IllegalArgumentException invalid){status.setText("This album cannot be queued together. Choose individual tracks instead.");}
     }
+    // Library and profile requests share the TV sign-in. Public catalogue searches
+    // cancel one another, so they must not own a pending account refresh.
+    private NativeMusicProvider newLibraryProvider(){
+        return new NativeMusicProvider(main,()->CookieManager.getInstance()
+                .getCookie("https://music.youtube.com"),debugRemote);
+    }
+    private void updateAccount(){
+        if(screen!=Screen.ACCOUNT)return;
+        account.bind(accountState,profile,library);
+        // A library error alone cannot tell us whether the channel is signed in.
+        if(profileRequested||(accountState!=AccountPage.State.CONNECTED
+                &&accountState!=AccountPage.State.UNAVAILABLE))return;
+        profileRequested=true;
+        long generation=libraryGeneration;
+        libraryProvider.accountProfile(new NativeMusicProvider.Callback<NativeMusicProvider.AccountProfile>(){
+            public void onSuccess(NativeMusicProvider.AccountProfile result){
+                if(destroyed||generation!=libraryGeneration)return;
+                profile=result;updateAccount();
+            }
+            public void onError(String message){
+                // A missing portrait or menu must not invalidate a successful liked-songs request.
+                if(!destroyed&&generation==libraryGeneration&&screen==Screen.ACCOUNT
+                        &&accountState==AccountPage.State.CONNECTED&&lastError.isEmpty())
+                    status.setText(R.string.account_profile_unavailable);
+            }
+            public void onSignInRequired(boolean expired){
+                if(!destroyed&&generation==libraryGeneration)signedOut(expired);
+            }
+        });
+    }
+    private void clearLibrary(){
+        int count=library.size();
+        if(count==0)return;
+        library.clear();
+        libraryRows.notifyItemRangeRemoved(0,count);
+    }
+    private void signedOut(boolean expired){
+        accountState=expired?AccountPage.State.EXPIRED:AccountPage.State.SIGNED_OUT;
+        profile=null;
+        clearLibrary();
+        libraryMessage=expired?"Open Account to sign in again.":"Sign in to see your liked songs on this TV.";
+        updateHome();updateAccount();
+    }
     private void loadLibrary(){
-        libraryNeedsRefresh=false;
-        long generation=++libraryGeneration;libraryMessage="Loading your liked songs…";updateHome();
-        provider.library(new NativeMusicProvider.Callback<List<NativeTrack>>(){
+        long generation=++libraryGeneration;
+        profile=null;profileRequested=false;accountState=AccountPage.State.CHECKING;
+        libraryMessage="Loading your liked songs…";
+        if(screen==Screen.ACCOUNT)status.setText(lastError);
+        updateHome();updateAccount();
+        libraryProvider.library(new NativeMusicProvider.Callback<List<NativeTrack>>(){
             public void onSuccess(List<NativeTrack> tracks){
                 if(destroyed||isFinishing()||generation!=libraryGeneration)return;
+                accountState=AccountPage.State.CONNECTED;
                 library.clear();library.addAll(tracks);libraryRows.notifyDataSetChanged();
                 libraryMessage=tracks.isEmpty()?"No liked songs yet. Search for your next listen.":"Liked songs · "+tracks.size()+" tracks";
-                updateHome();
+                updateHome();updateAccount();
                 if(screen==Screen.HOME)status.setText(tracks.isEmpty()?"":tracks.size()+" liked songs · Hold OK for actions");
             }
-            public void onError(String message){if(generation==libraryGeneration){libraryMessage=message;updateHome();if(!library.isEmpty())status.setText(message);}}
+            public void onSignInRequired(boolean expired){
+                if(!destroyed&&generation==libraryGeneration)signedOut(expired);
+            }
+            public void onError(String message){
+                if(destroyed||generation!=libraryGeneration)return;
+                accountState=AccountPage.State.UNAVAILABLE;
+                libraryMessage=message;updateHome();updateAccount();
+                if(screen==Screen.HOME&&!library.isEmpty())status.setText(message);
+            }
         });
     }
     private void trackActions(NativeTrack track){
@@ -1477,7 +1531,12 @@ public final class NativeTvActivity extends Activity {
                     send(NativePlaybackCommands.CLEAR_UPCOMING,Bundle.EMPTY,"Upcoming music cleared. Undo restores it.");
                 }).create());
     }
-    private void signIn(){hideKeyboard();startActivityForResult(new Intent(this,SignInActivity.class),REQUEST_SIGN_IN);}
+    private void signIn(){
+        hideKeyboard();
+        Intent intent=new Intent(this,SignInActivity.class);
+        if(accountState.signedIn(profile))intent.putExtra(SignInActivity.CHOOSE_ACCOUNT,true);
+        startActivityForResult(intent,REQUEST_SIGN_IN);
+    }
     private void startVoiceSearch(){
         if(voiceInFlight||screen!=Screen.SEARCH||destroyed||!foreground)return;
         hideKeyboard();
@@ -1609,9 +1668,11 @@ public final class NativeTvActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==REQUEST_SIGN_IN){
-            libraryNeedsRefresh=true;
-            if(screen==Screen.HOME||screen==Screen.ACCOUNT)loadLibrary();
-            else if(screen==Screen.ARTIST&&selectedArtist!=null)loadArtist();
+            // Returning from the sign-in window is not proof of authentication.
+            // Drop the previous channel and its bootstrap even if the window was cancelled.
+            libraryProvider.close();libraryProvider=newLibraryProvider();
+            clearLibrary();loadLibrary();
+            if(screen==Screen.ARTIST&&selectedArtist!=null)loadArtist();
             else if(screen==Screen.ALBUM&&selectedAlbum!=null)loadAlbum();
             else if(screen==Screen.SEARCH&&!searchLoaded&&!search.getText().toString().trim().isEmpty())runSearch();
         }
@@ -1815,7 +1876,7 @@ public final class NativeTvActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("query",search.getText().toString());state.putBoolean("lyrics",lyricsShown);state.putString("searchKind",searchKind.name());}
     @Override protected void onDestroy(){
-        destroyed=true;dismissQualityDialog();video.setKeepScreenOn(false);main.removeCallbacks(hideFullscreenControlsTask);cancelArtworkRepair();cancelNativeVoice(false,false);videoCaptureGeneration++;main.removeCallbacksAndMessages(null);provider.close();lyrics.stop();covers.close();
+        destroyed=true;dismissQualityDialog();video.setKeepScreenOn(false);main.removeCallbacks(hideFullscreenControlsTask);cancelArtworkRepair();cancelNativeVoice(false,false);videoCaptureGeneration++;main.removeCallbacksAndMessages(null);provider.close();libraryProvider.close();lyrics.stop();covers.close();
         if(controller!=null)controller.removeListener(playerListener);
         if(connection!=null)MediaController.releaseFuture(connection);
         controller=null;super.onDestroy();

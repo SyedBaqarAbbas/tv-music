@@ -8,7 +8,9 @@ Choose **Connect phone** on the TV, scan the QR code or type the displayed addre
 
 ## Native preview
 
-The redesigned TV interface uses a collapsible navigation rail. Press **Menu** to expand or collapse it. A blue outline shows remote focus. Home features the current track or a liked song and provides search, library refresh and saved-queue actions. Open **Account** in the top bar to sign in. The **Artist** and **Album** entries in the navigation rail reopen the last selection or take you to the corresponding search filter. **Preferences** contains background playback, queue restore, retry, artwork cache and the remote guide.
+The redesigned TV interface uses a collapsible navigation rail. Press **Menu** to expand or collapse it. A blue outline shows remote focus. Home features the current track or a liked song and provides search, library refresh and saved-queue actions. The **Artist** and **Album** entries in the navigation rail reopen the last selection or take you to the corresponding search filter. **Preferences** contains background playback, queue restore, retry, artwork cache and the remote guide.
+
+Open **Account** in the top bar to sign in or switch accounts. The page shows the active YouTube Music channel name, handle and picture when available. The TV requests the profile when you open Account. **Refresh library** checks the channel and liked songs again. The number shown counts songs loaded on this TV, up to 60. Select a song to play it, hold OK for track actions, or select **View all** for more likes on Home. **Phone remote** opens pairing and device permissions. The phone remote’s optional playlist account is managed separately.
 
 Select a song to play it. Press Right to reach **•••** or hold OK on a song for its actions. In Now Playing, use **•••** for Restart and Retry. The white play button toggles playback.
 
@@ -81,6 +83,8 @@ python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
 Open the [TV screen preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html) to browse the nine Juice-designed screens with the arrows, Enter and Escape. Use [Now Playing](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#now-playing) to go straight to the split player. Press Play to preview the word animation. The browser preview uses local fixtures. Voice input, sign-in, the queue and playback are simulated. It sends no account details and plays no media.
+
+In the [Account preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#account), select **Simulate sign-in** to try the signed-in layout with an offline demo profile.
 
 Try the [Now Playing shortcuts prototype](http://127.0.0.1:8000/tests/fixtures/tv-preview/now-playing-links.html) to explore artist and album navigation using simulated tracks.
 

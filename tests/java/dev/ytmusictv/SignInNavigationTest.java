@@ -7,6 +7,8 @@ public final class SignInNavigationTest {
         allowed("https://accounts.google.com.pk:443/accounts/SetSID", true);
         allowed("https://ACCOUNTS.GOOGLE.COM.PK/accounts/SetSID", true);
         allowed("https://accounts.google.com/ServiceLogin", true);
+        allowed(SignInActivity.CHOOSER, true);
+        check(!SignInActivity.NavigationPolicy.isMusic(SignInActivity.CHOOSER));
         allowed("https://music.youtube.com/", true);
         allowed("https://www.youtube.com/", true);
         allowed("http://accounts.google.com.pk/accounts/SetSID", false);
