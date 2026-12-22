@@ -38,11 +38,24 @@ import java.util.regex.Pattern;
 /** Native bounded catalogue adapter. No Music website or hidden playback renderer. */
 public final class NativeMusicProvider implements AutoCloseable {
     public interface CookieSource { String getCookies(); }
-    public interface Callback<T> { void onSuccess(T result); void onError(String message); }
+    public interface Callback<T> {
+        void onSuccess(T result);
+        void onError(String message);
+        default void onSignInRequired(boolean expired) { onError(expired ? SIGN_IN_AGAIN : SIGN_IN_HINT); }
+    }
+
+    private static final class SignInRequired extends IOException {
+        final boolean expired;
+        SignInRequired(boolean expired) {
+            super(expired ? SIGN_IN_AGAIN : SIGN_IN_HINT);
+            this.expired = expired;
+        }
+    }
     private static final String ORIGIN = "https://music.youtube.com";
     private static final int MAX_RESULTS = 60;
     private static final Pattern CLOCK = Pattern.compile("\\d{1,2}:\\d{2}(?::\\d{2})?");
     private static final String SIGN_IN_HINT = "Sign in to see your liked songs on this TV.";
+    private static final String SIGN_IN_AGAIN = "Open Account and sign in again to refresh your liked songs.";
     private static final Pattern VERSION = Pattern.compile("\"INNERTUBE_CLIENT_VERSION\"\\s*:\\s*\"([^\"]+)\"");
     private static final Pattern VISITOR = Pattern.compile("\"VISITOR_DATA\"\\s*:\\s*\"([^\"]+)\"");
     private final Handler main;
@@ -743,12 +756,46 @@ public final class NativeMusicProvider implements AutoCloseable {
         return "";
     }
 
+    /** The active Music channel only. Never expose account selectors, email or session identifiers. */
+    public static final class AccountProfile {
+        public final String name, handle, photo;
+        public AccountProfile(String name, String handle, String photo) {
+            this.name = name;
+            this.handle = handle;
+            this.photo = photo;
+        }
+    }
+
+    public void accountProfile(Callback<AccountProfile> callback) {
+        submit(callback, () -> parseAccountProfile(api("account/account_menu", new JSONObject(), true)));
+    }
+
+    static AccountProfile parseAccountProfile(JSONObject response) {
+        JSONArray actions = response.optJSONArray("actions");
+        for (int i = 0; actions != null && i < Math.min(actions.length(), 12); i++) {
+            Object value = path(actions.optJSONObject(i), "openPopupAction", "popup", "multiPageMenuRenderer",
+                    "header", "activeAccountHeaderRenderer");
+            if (!(value instanceof JSONObject)) continue;
+            JSONObject header = (JSONObject) value;
+            String name = text(header.optJSONObject("accountName")).trim();
+            String handle = text(header.optJSONObject("channelHandle")).trim();
+            if (name.contains("@") || name.length() > 160 || name.matches("(?s).*\\p{Cntrl}.*")) name = "";
+            if (!handle.matches("@[^@\\s\\p{Cntrl}]{1,100}")) handle = "";
+            JSONObject photo = header.optJSONObject("accountPhoto");
+            String url = thumbnail(photo == null ? null : photo.optJSONArray("thumbnails"));
+            // The artwork loader also enforces an HTTPS host allowlist. Do not retain query data.
+            if (!url.matches("https://[a-zA-Z0-9.-]+\\.(ggpht|googleusercontent|ytimg)\\.com/[^?#\\s]{1,2048}")) url = "";
+            return new AccountProfile(name, handle, url);
+        }
+        return new AccountProfile("", "", "");
+    }
+
     /** First page of the account's liked songs; never silently substitutes guest results. */
     public void library(Callback<List<NativeTrack>> callback) {
         submit(callback, () -> {
             String cookies = cookies();
             if (cookies.isEmpty() || sessionId(cookies).isEmpty()) {
-                throw new IOException(SIGN_IN_HINT);
+                throw new SignInRequired(false);
             }
             // LM is the account's Liked Music playlist. Despite its name,
             // FEmusic_liked_videos is the distinct saved-library Songs screen.
@@ -763,7 +810,7 @@ public final class NativeMusicProvider implements AutoCloseable {
             if (debugLogging && tracks.isEmpty() && ("no_message".equals(messageKind) || "other_message".equals(messageKind)))
                 Log.d("TVMusicNativeCatalog", "library message structure=" + messageStructure(response));
             if (tracks.isEmpty() && "sign_in_required".equals(messageKind))
-                throw new IOException("Music requires sign-in for this library. Open Account and sign in again.");
+                throw new SignInRequired(true);
             if (tracks.isEmpty() && ("unavailable".equals(messageKind) || "other_message".equals(messageKind)))
                 throw new IOException("Liked songs are unavailable. Select Refresh on Home or check Account.");
             return tracks;
@@ -788,6 +835,10 @@ public final class NativeMusicProvider implements AutoCloseable {
                 try {
                     T result = operation.call();
                     main.post(() -> { if (!closed && generation.get() == token) callback.onSuccess(result); });
+                } catch (SignInRequired missing) {
+                    main.post(() -> {
+                        if (!closed && generation.get() == token) callback.onSignInRequired(missing.expired);
+                    });
                 } catch (Exception error) {
                     String message = userMessage(error);
                     main.post(() -> { if (!closed && generation.get() == token) callback.onError(message); });
@@ -820,7 +871,7 @@ public final class NativeMusicProvider implements AutoCloseable {
         if (!visitorData.isEmpty()) header(headers, "X-Goog-Visitor-Id", visitorData);
         if (authenticated) {
             String sessionId = sessionId(cookieHeader);
-            if (sessionId.isEmpty()) throw new IOException(SIGN_IN_HINT);
+            if (sessionId.isEmpty()) throw new SignInRequired(false);
             long timestamp = System.currentTimeMillis() / 1000;
             String hash = sha1(timestamp + " " + sessionId + " " + ORIGIN);
             header(headers, "Authorization", "SAPISIDHASH " + timestamp + "_" + hash);
@@ -836,7 +887,10 @@ public final class NativeMusicProvider implements AutoCloseable {
             cooldownUntil = System.currentTimeMillis() + retryAfter(reply);
             throw new IOException("Music service is busy. Try again later.");
         }
-        if (reply.code == 401 || reply.code == 403) throw new IOException("Account access was rejected. Open Account and sign in again.");
+        if (reply.code == 401 || reply.code == 403) {
+            if (authenticated && (reply.code == 401 || method.equals("browse"))) throw new SignInRequired(true);
+            throw new IOException("Music could not load this page. Try again.");
+        }
         if (reply.code != 200) throw new IOException("Music service returned HTTP " + reply.code + ". Try again.");
         JSONObject result = new JSONObject(reply.body);
         if (debugLogging && authenticated) {
@@ -846,13 +900,13 @@ public final class NativeMusicProvider implements AutoCloseable {
             Log.d("TVMusicNativeCatalog", "account response loggedOut="
                     + (loggedOut instanceof Boolean ? loggedOut.toString() : "unknown"));
         }
-        if (result.has("error")) throw new IOException("Music service could not complete this request.");
         if (authenticated && result.optJSONObject("responseContext") != null
                 && result.optJSONObject("responseContext").optJSONObject("mainAppWebResponseContext") != null
                 && result.optJSONObject("responseContext").optJSONObject("mainAppWebResponseContext")
                 .optBoolean("loggedOut", false)) {
-            throw new IOException("Account access was rejected. Open Account and sign in again.");
+            throw new SignInRequired(true);
         }
+        if (result.has("error")) throw new IOException("Music service could not complete this request.");
         return result;
     }
 
