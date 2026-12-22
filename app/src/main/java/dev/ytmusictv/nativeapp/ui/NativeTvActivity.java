@@ -995,17 +995,23 @@ public final class NativeTvActivity extends Activity {
                 // A missing portrait or menu must not invalidate a successful liked-songs request.
                 if(!destroyed&&generation==libraryGeneration&&screen==Screen.ACCOUNT
                         &&accountState==AccountPage.State.CONNECTED&&lastError.isEmpty())
-                    status.setText("Profile unavailable. Refresh to try again.");
+                    status.setText(R.string.account_profile_unavailable);
             }
             public void onSignInRequired(boolean expired){
                 if(!destroyed&&generation==libraryGeneration)signedOut(expired);
             }
         });
     }
+    private void clearLibrary(){
+        int count=library.size();
+        if(count==0)return;
+        library.clear();
+        libraryRows.notifyItemRangeRemoved(0,count);
+    }
     private void signedOut(boolean expired){
         accountState=expired?AccountPage.State.EXPIRED:AccountPage.State.SIGNED_OUT;
         profile=null;
-        library.clear();libraryRows.notifyDataSetChanged();
+        clearLibrary();
         libraryMessage=expired?"Open Account to sign in again.":"Sign in to see your liked songs on this TV.";
         updateHome();updateAccount();
     }
@@ -1665,7 +1671,7 @@ public final class NativeTvActivity extends Activity {
             // Returning from the sign-in window is not proof of authentication.
             // Drop the previous channel and its bootstrap even if the window was cancelled.
             libraryProvider.close();libraryProvider=newLibraryProvider();
-            library.clear();libraryRows.notifyDataSetChanged();loadLibrary();
+            clearLibrary();loadLibrary();
             if(screen==Screen.ARTIST&&selectedArtist!=null)loadArtist();
             else if(screen==Screen.ALBUM&&selectedAlbum!=null)loadAlbum();
             else if(screen==Screen.SEARCH&&!searchLoaded&&!search.getText().toString().trim().isEmpty())runSearch();
