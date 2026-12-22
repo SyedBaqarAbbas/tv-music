@@ -1773,6 +1773,11 @@ public final class NativeTvActivity extends Activity {
                 return;
             }
             TrackHolder holder=(TrackHolder)row;
+            if(this==searchRows){
+                int up=position==0?(searchKind==SearchKind.VIDEOS?videosFilter:songsFilter).getId():View.NO_ID;
+                holder.main.setNextFocusUpId(up);
+                holder.actions.setNextFocusUpId(up);
+            }
             NativeTrack track=tracks.get(position);
             holder.title.setText((tracks==albumTracks?(position+1)+". ":"")+track.title);
             String detail=track.artist;
