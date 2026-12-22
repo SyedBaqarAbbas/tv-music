@@ -30,9 +30,9 @@ final class CursorOverlayView extends View {
         arrow.lineTo(8f * density, 11f * density);
         arrow.lineTo(15f * density, 11f * density);
         arrow.close();
-        fill.setColor(Color.rgb(242, 238, 230));
+        fill.setColor(Color.rgb(238, 238, 238));
         fill.setStyle(Paint.Style.FILL);
-        outline.setColor(Color.rgb(16, 17, 22));
+        outline.setColor(Color.rgb(8, 7, 9));
         outline.setStyle(Paint.Style.STROKE);
         outline.setStrokeWidth(1.6f * density);
         outline.setStrokeJoin(Paint.Join.ROUND);

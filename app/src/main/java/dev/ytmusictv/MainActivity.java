@@ -57,11 +57,11 @@ import java.nio.charset.StandardCharsets;
 public final class MainActivity extends Activity {
     private static final String HOME = "https://music.youtube.com/";
     private static final int SIGN_IN_REQUEST = 21;
-    private static final int BACKGROUND = Color.rgb(16, 17, 22);
-    private static final int SURFACE = Color.rgb(25, 26, 32);
-    private static final int TEXT = Color.rgb(242, 238, 230);
-    private static final int MUTED = Color.rgb(169, 166, 160);
-    private static final int ACCENT = Color.rgb(203, 183, 146);
+    private static final int BACKGROUND = Color.rgb(8, 7, 9);
+    private static final int SURFACE = Color.rgb(16, 16, 18);
+    private static final int TEXT = Color.rgb(238, 238, 238);
+    private static final int MUTED = Color.rgb(153, 153, 153);
+    private static final int ACCENT = Color.rgb(28, 105, 233);
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WebView webView;
     private FrameLayout webContainer;
@@ -146,11 +146,15 @@ public final class MainActivity extends Activity {
         toolbar.setPadding(dp(12), dp(2), dp(4), dp(2));
         toolbar.setBackground(surfaceBackground(SURFACE, dp(10)));
         TextView brand = new TextView(this);
-        brand.setText("MUSIC / TV");
+        brand.setText("Music for TV");
+        android.graphics.drawable.Drawable mark = getDrawable(R.drawable.ic_music);
+        mark.setBounds(0, 0, dp(22), dp(22));
+        brand.setCompoundDrawablesRelative(mark, null, null, null);
+        brand.setCompoundDrawablePadding(dp(10));
         brand.setTextColor(TEXT);
-        brand.setTextSize(12);
-        brand.setLetterSpacing(0.14f);
-        brand.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        brand.setTextSize(16);
+        brand.setLetterSpacing(-0.018f);
+        brand.setTypeface(brand.getTypeface(), Typeface.BOLD);
         toolbar.addView(brand, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         homeButton = addToolbarButton("Home", v -> {
@@ -178,8 +182,7 @@ public final class MainActivity extends Activity {
         controlsHandle.setPadding(dp(10), 0, dp(10), 0);
         controlsHandle.setBackground(surfaceBackground(SURFACE, dp(14)));
         controlsHandle.setOnFocusChangeListener((view, focused) -> {
-            controlsHandle.setBackground(surfaceBackground(focused ? ACCENT : SURFACE, dp(14)));
-            controlsHandle.setTextColor(focused ? BACKGROUND : TEXT);
+            controlsHandle.setBackground(buttonBackground(focused));
             if (focused) hideCursor();
         });
         controlsHandle.setContentDescription("Open controls. Press Menu on the remote.");
@@ -207,10 +210,10 @@ public final class MainActivity extends Activity {
         errorPanel.setPadding(dp(32), dp(24), dp(32), dp(24));
         errorPanel.setBackgroundColor(BACKGROUND);
         TextView eyebrow = new TextView(this);
-        eyebrow.setText("MUSIC / TV");
+        eyebrow.setText("Music for TV");
         eyebrow.setTextSize(12);
-        eyebrow.setLetterSpacing(0.14f);
-        eyebrow.setTextColor(ACCENT);
+        eyebrow.setLetterSpacing(-0.018f);
+        eyebrow.setTextColor(TEXT);
         eyebrow.setGravity(Gravity.CENTER);
         errorPanel.addView(eyebrow);
         errorText = new TextView(this);
@@ -254,7 +257,8 @@ public final class MainActivity extends Activity {
         button.setId(View.generateViewId());
         button.setText(label);
         button.setTextSize(12);
-        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        button.setLetterSpacing(0);
+        button.setDefaultFocusHighlightEnabled(false);
         button.setAllCaps(false);
         button.setMinHeight(0);
         button.setMinimumHeight(0);
@@ -268,7 +272,6 @@ public final class MainActivity extends Activity {
         button.setStateListAnimator(null);
         button.setOnFocusChangeListener((view, hasFocus) -> {
             button.setBackground(buttonBackground(hasFocus));
-            button.setTextColor(hasFocus ? BACKGROUND : TEXT);
             if (hasFocus) hideCursor();
         });
         return button;
@@ -278,12 +281,14 @@ public final class MainActivity extends Activity {
         GradientDrawable background = new GradientDrawable();
         background.setColor(color);
         background.setCornerRadius(radius);
-        background.setStroke(dp(1), Color.argb(36, 242, 238, 230));
+        background.setStroke(dp(1), Color.argb(36, 238, 238, 238));
         return background;
     }
 
     private GradientDrawable buttonBackground(boolean focused) {
-        return surfaceBackground(focused ? ACCENT : Color.TRANSPARENT, dp(7));
+        GradientDrawable background = surfaceBackground(0xff202020, dp(10));
+        background.setStroke(dp(focused ? 3 : 1), focused ? ACCENT : 0xff444444);
+        return background;
     }
 
     private void setChromeExpanded(boolean expanded, boolean transferFocus) {
@@ -886,7 +891,7 @@ public final class MainActivity extends Activity {
                 dialog.getWindow().setBackgroundDrawable(surfaceBackground(SURFACE, dp(14)));
                 dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
                 WindowManager.LayoutParams layout = dialog.getWindow().getAttributes();
-                layout.dimAmount = 0.62f;
+                layout.dimAmount = 0.82f;
                 dialog.getWindow().setAttributes(layout);
                 dialog.getWindow().setLayout(Math.min(dp(540), getResources().getDisplayMetrics().widthPixels - dp(48)),
                         ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -897,15 +902,13 @@ public final class MainActivity extends Activity {
                 if (button == null) continue;
                 button.setAllCaps(false);
                 button.setTextSize(13);
-                button.setTextColor(ACCENT);
+                button.setTextColor(TEXT);
                 button.setBackground(buttonBackground(false));
                 button.setOnFocusChangeListener((view, focused) -> {
                     button.setBackground(buttonBackground(focused));
-                    button.setTextColor(focused ? BACKGROUND : TEXT);
                 });
                 // The positive button may already hold focus before onShow runs.
                 button.setBackground(buttonBackground(button.hasFocus()));
-                button.setTextColor(button.hasFocus() ? BACKGROUND : TEXT);
             }
             TextView message = dialog.findViewById(android.R.id.message);
             if (message != null) {

@@ -39,8 +39,8 @@ public final class SignInActivity extends Activity {
     private static final String MUSIC = "https://music.youtube.com/";
     static final String EXTRA_START_URL = "start_url";
     static final String SIGN_IN = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F";
-    private static final int BG = Color.rgb(16, 17, 22), INK = Color.rgb(242, 238, 230);
-    private static final int ACCENT = Color.rgb(203, 183, 146);
+    private static final int BG = Color.rgb(8, 7, 9), INK = Color.rgb(238, 238, 238);
+    private static final int ACCENT = Color.rgb(28, 105, 233);
     private WebView web;
     private FrameLayout viewport;
     private CursorOverlayView pointer;
@@ -59,21 +59,23 @@ public final class SignInActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
-        root.setPadding(dp(14), dp(10), dp(14), dp(10));
+        root.setPadding(dp(20), dp(10), dp(20), dp(10));
         setContentView(root);
         LinearLayout commands = new LinearLayout(this);
         commands.setGravity(Gravity.CENTER_VERTICAL);
-        TextView brand = text("YOUR ACCOUNT", 12);
+        TextView brand = text("Music for TV    /    Account", 16);
+        brand.setLetterSpacing(-0.018f);
+        brand.setTypeface(brand.getTypeface(), android.graphics.Typeface.BOLD);
         commands.addView(brand, new LinearLayout.LayoutParams(0, dp(42), 1));
         back = button(commands, "Back", this::goBack);
         button(commands, "Cancel", this::finish);
         button(commands, "Return to Music", () -> load(MUSIC));
         root.addView(commands, new LinearLayout.LayoutParams(-1, dp(42)));
-        origin = text("", 13);
-        address = text("", 10);
+        origin = text("", 14);
+        address = text("", 11);
         address.setSingleLine(true);
         address.setHorizontallyScrolling(true);
-        address.setTextColor(Color.rgb(176, 173, 168));
+        address.setTextColor(Color.rgb(153, 153, 153));
         root.addView(origin, new LinearLayout.LayoutParams(-1, dp(22)));
         root.addView(address, new LinearLayout.LayoutParams(-1, dp(20)));
         loading = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -102,10 +104,11 @@ public final class SignInActivity extends Activity {
         button.setText(label); button.setTextSize(12); button.setAllCaps(false);
         button.setMinHeight(0); button.setMinimumHeight(0);
         button.setMinWidth(dp(66)); button.setPadding(dp(12), 0, dp(12), 0);
+        button.setDefaultFocusHighlightEnabled(false);
         button.setTextColor(INK); button.setBackground(buttonFill(false));
         button.setFocusableInTouchMode(true); button.setStateListAnimator(null);
         button.setOnFocusChangeListener((view, focused) -> {
-            button.setBackground(buttonFill(focused)); button.setTextColor(focused ? BG : INK);
+            button.setBackground(buttonFill(focused));
             updatePointer();
         });
         button.setOnClickListener(view -> { action.run(); if (!isFinishing()) focusPage(); });
@@ -121,7 +124,8 @@ public final class SignInActivity extends Activity {
 
     private GradientDrawable buttonFill(boolean focused) {
         GradientDrawable fill = new GradientDrawable();
-        fill.setColor(focused ? ACCENT : Color.rgb(34, 35, 42)); fill.setCornerRadius(dp(6));
+        fill.setColor(Color.rgb(32, 32, 32)); fill.setCornerRadius(dp(10));
+        fill.setStroke(dp(focused ? 3 : 1), focused ? ACCENT : 0xff444444);
         return fill;
     }
 

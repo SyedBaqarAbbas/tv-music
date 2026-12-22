@@ -2,36 +2,41 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Music / TV · Listening room</title>
+<title>Music for TV · Listening room</title>
 <link rel="stylesheet" href="../app/src/main/assets/lyrics/core.css">
 <link rel="stylesheet" href="../app/src/main/assets/tv.css">
 <style>
-  * { box-sizing: border-box; }
-  body { margin: 0; background: #101116; color: #f2eee6; font: 18px system-ui,sans-serif; }
-  .demo-bar { position: fixed; left: 14px; right: 14px; top: 12px; z-index: 2147483647; height: 44px; display: flex; align-items: center; gap: 5px; padding: 4px 8px 4px 18px; background: #191a21; border: 1px solid #36363d; border-radius: 9px; }
-  .demo-bar strong { margin-right: auto; font-size: 12px; font-weight: 500; letter-spacing: 2px; }
-  .demo-bar button, #controls { color: #e8e2d8; border: 1px solid #39383a; border-radius: 6px; padding: 7px 15px; font: 12px system-ui,sans-serif; background: transparent; cursor: pointer; }
-  .demo-bar button:hover, #controls:hover { background: #302d29; }
-  .demo-bar button:focus, #controls:focus { outline: 2px solid #cbb792; }
-  #controls { position: fixed; z-index: 2147483647; top: 12px; right: 14px; background: #191a21; border-radius: 16px; }
-  .demo-bar[hidden], #controls[hidden] { display: none; }
-  main { max-width: 1120px; margin: 12vh auto; padding: 50px 6vw; }
-  main .eyebrow { font-size: 11px; letter-spacing: 3px; color: #cbb792; }
-  main h1 { font-size: clamp(48px,6vw,78px); line-height: 1.05; font-weight: 400; letter-spacing: -3px; margin: 25px 0; }
-  main p { max-width: 480px; line-height: 1.7; color: #a9a39a; font-size: 16px; }
-  .demo-covers { display: flex; gap: 24px; margin-top: 36px; }
-  .demo-covers span { display: flex; align-items: flex-end; width: 190px; height: 150px; border-radius: 9px; padding: 18px; color: #e9e0cf; font-size: 15px; background: linear-gradient(140deg,#86644b,#252c3e 75%); }
-  .demo-covers span:nth-child(2) { background: linear-gradient(140deg,#4e6263,#212633 75%); }
-  .demo-covers span:nth-child(3) { background: linear-gradient(140deg,#6e566c,#25212b 75%); }
-  video,ytmusic-player-bar { display: none; }
+  @font-face { font-family:Inter; src:url("../app/src/main/res/font/inter.ttf"); font-weight:400 700; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--tv-ink); color:var(--tv-paper); font:14px Inter,system-ui,sans-serif; }
+  .demo-bar { position:fixed; inset:0 0 auto; z-index:2147483647; height:48px; display:flex; align-items:center; gap:8px; padding:0 20px; background:var(--tv-surface); border-bottom:1px solid var(--tv-line); }
+  .demo-bar strong { margin-right:auto; font-size:16px; font-weight:600; }
+  .demo-bar button, #controls, main a { color:inherit; border:1px solid #444; border-radius:10px; padding:8px 14px; font:500 12px Inter,system-ui,sans-serif; background:#202020; cursor:pointer; text-decoration:none; }
+  .demo-bar button:focus, #controls:focus, main a:focus { outline:3px solid var(--tv-accent); }
+  #controls { position:fixed; z-index:2147483647; top:12px; right:14px; background:#171717; border-radius:16px; }
+  .demo-bar[hidden], #controls[hidden] { display:none; }
+  main { margin:12vh auto; width:80vw; max-width:960px; }
+  main h1 { font-size:26px; font-weight:600; letter-spacing:-.4px; }
+  main p { color:var(--tv-muted); line-height:1.5; }
+  main section { display:flex; align-items:center; gap:18px; padding:14px; border-radius:12px; background:var(--tv-surface); border:1px solid var(--tv-line); }
+  main img { width: min(24vh,160px); height: min(24vh,160px); border-radius:8px; }
+  main h2 { margin:0; font-size:18px; font-weight:600; }
+  main a { display:inline-block; }
+  video,ytmusic-player-bar { display:none; }
 </style>
 <button id="controls" aria-label="Open controls">Controls</button>
-<nav class="demo-bar" hidden><strong>MUSIC / TV</strong><button id="browse">Home</button><button id="lyrics">Lyrics</button><button id="play">Play / pause</button><button id="hide">Hide ↑</button></nav>
+<nav class="demo-bar" hidden><strong>Music for TV</strong><button id="browse">Home</button><button id="lyrics">Lyrics</button><button id="play">Play / pause</button><button id="hide">Hide ↑</button></nav>
 <main>
-  <p class="eyebrow">YOUR EVENING, UNINTERRUPTED</p>
-  <h1>A little room<br>for the music.</h1>
-  <p>Open Controls, choose Lyrics, and settle in. This offline preview uses original demo text and a simulated clock. No audio plays.</p>
-  <div class="demo-covers"><span>Slow evenings</span><span>Open skies</span><span>After hours</span></div>
+  <h1>Listening room</h1>
+  <section>
+    <img src="../tests/fixtures/tv-preview/covers/0.jpg" alt="">
+    <div>
+      <h2>Open skies</h2>
+      <p>TV Music Demo · Simulated clock, no audio</p>
+      <p>Open Controls and choose Lyrics to try the website player.</p>
+      <a href="../tests/fixtures/tv-preview/index.html">Explore the native TV screens</a>
+    </div>
+  </section>
 </main>
 <video></video>
 <ytmusic-player-bar><span class="title">Open skies</span><span class="byline">TV Music Demo</span></ytmusic-player-bar>

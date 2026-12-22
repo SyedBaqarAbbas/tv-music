@@ -319,7 +319,14 @@
             if (scrollX) element.scrollLeft += sx;
             if (scrollY) element.scrollTop += sy;
           });
-          if (element.scrollLeft !== beforeX || element.scrollTop !== beforeY) { noteManualScroll(); return true; }
+          // scrollHeight and clientHeight are rounded, but scrollTop can include a
+          // fractional pixel at the bottom. That rounding must not disable Follow.
+          var rounding = element === scroller && sy > 0 && beforeY >= element.scrollHeight - element.clientHeight;
+          if (element.scrollLeft !== beforeX || (element.scrollTop !== beforeY &&
+              !(rounding && Math.abs(element.scrollTop - beforeY) < 1))) {
+            noteManualScroll();
+            return true;
+          }
         }
         element = element.parentElement;
       }
@@ -473,10 +480,10 @@
     overlay.setAttribute("aria-label", "Now playing lyrics");
     var label = document.createElement("div");
     label.className = "tv-eyebrow";
-    label.textContent = "THE LISTENING ROOM";
+    label.textContent = "Music for TV";
     var top = node('div', 'tv-lyrics-top');
     var back = iconButton('Back to music', 'back', closeLyrics);
-    var section = node('span', 'tv-section-label', 'LYRICS');
+    var section = node('span', 'tv-section-label', 'Now Playing');
     top.append(back, section, label);
     var identity = node('aside', 'tv-song-identity');
     lyricsArtwork = artwork('tv-cover-art');
