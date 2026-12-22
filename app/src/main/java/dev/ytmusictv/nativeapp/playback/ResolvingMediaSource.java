@@ -91,7 +91,10 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
         }
         return item.buildUpon().setUri(uri).setMimeType(mime == null || mime.isEmpty() ? null : mime).build();
     }
-    private static IOException safeFailure(Exception error) {
+    private IOException safeFailure(Exception error) {
+        if (optionalVideo == null && (context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            android.util.Log.d("NativePlayback", "video-resolution error=" + error.getClass().getSimpleName());
+        }
         // Provider exceptions can contain signed URLs; never surface/log their raw messages.
         return new IOException("The track source could not be loaded. Retry or choose another track.");
     }

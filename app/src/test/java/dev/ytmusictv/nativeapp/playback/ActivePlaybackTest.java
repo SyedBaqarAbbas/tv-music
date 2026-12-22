@@ -72,7 +72,7 @@ public class ActivePlaybackTest {
                             super.releaseSourceInternal();
                             loading.set(false);
                         }
-                    }, () -> fail("Video load failed"));
+                    }, reason -> fail("Video load failed: " + reason));
             var player = engine.player;
             player.setMediaSource(new MergingMediaSource(true, new SilenceMediaSource(120_000_000), video));
             player.prepare();

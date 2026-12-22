@@ -80,6 +80,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
 
     public NativePlaybackEngine(Context context, NativeStreamResolver resolver) {
         this.context = context.getApplicationContext();
+        boolean debug = (context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         storage = new QueueCheckpoint(context);
         resolutions.allowCoreThreadTimeOut(true);
         MediaSource.Factory sources = new MediaSource.Factory() {
@@ -93,8 +94,9 @@ public final class NativePlaybackEngine implements AutoCloseable {
                 MediaSource picture = new OptionalVideoSource(item,
                         () -> new ResolvingMediaSource(NativePlaybackEngine.this.context, item, resolutions,
                                 () -> resolver.resolve(track, true, videoQuality), null),
-                        () -> main.post(() -> {
+                        reason -> main.post(() -> {
                             if (closed || epoch != sourceEpoch || !video || !item.mediaId.equals(currentId())) return;
+                            if (debug) Log.d("NativePlayback", "video-fallback reason=" + reason);
                             video = false;
                             error = VIDEO_UNAVAILABLE;
                             applyVideoSelection();
@@ -124,7 +126,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
                 .setPrioritizeTimeOverSizeThresholds(false).build();
         player = new ExoPlayer.Builder(this.context, renderers).setMediaSourceFactory(sources).setLoadControl(buffering)
                 .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build();
-        if ((context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+        if (debug) {
             player.addAnalyticsListener(new AnalyticsListener() {
                 private int decoderStarts, firstFrames, decoderStops;
                 @Override public void onVideoDecoderInitialized(AnalyticsListener.EventTime time,

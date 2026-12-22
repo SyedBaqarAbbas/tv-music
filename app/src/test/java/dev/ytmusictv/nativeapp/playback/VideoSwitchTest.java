@@ -108,7 +108,10 @@ public class VideoSwitchTest {
         DelayedVideo[] video = new DelayedVideo[1];
         int[] errors = {0};
         MediaSource source = new MergingMediaSource(true, new SilenceMediaSource(60_000_000),
-                new OptionalVideoSource(MediaItem.EMPTY, () -> video[0] = new DelayedVideo(), () -> errors[0]++));
+                new OptionalVideoSource(MediaItem.EMPTY, () -> video[0] = new DelayedVideo(), reason -> {
+                    assertEquals("source-IOException", reason);
+                    errors[0]++;
+                }));
         MediaPeriod[] ready = new MediaPeriod[1];
         MediaSource.MediaSourceCaller caller = (sender, timeline) -> {
             MediaPeriod period = sender.createPeriod(new MediaSource.MediaPeriodId(timeline.getUidOfPeriod(0)),

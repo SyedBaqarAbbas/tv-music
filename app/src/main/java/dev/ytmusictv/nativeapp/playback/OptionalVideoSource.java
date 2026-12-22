@@ -7,6 +7,7 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.Timeline;
 import androidx.media3.common.TrackGroup;
+import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.datasource.TransferListener;
 import androidx.media3.decoder.DecoderInputBuffer;
 import androidx.media3.exoplayer.FormatHolder;
@@ -23,6 +24,7 @@ import androidx.media3.exoplayer.trackselection.ExoTrackSelection;
 import androidx.media3.exoplayer.trackselection.FixedTrackSelection;
 import androidx.media3.exoplayer.upstream.Allocator;
 import java.io.IOException;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -38,10 +40,10 @@ final class OptionalVideoSource extends BaseMediaSource {
             new Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).build()));
     private final MediaItem item;
     private final Supplier<MediaSource> video;
-    private final Runnable unavailable;
+    private final Consumer<String> unavailable;
     private TransferListener listener;
 
-    OptionalVideoSource(MediaItem item, Supplier<MediaSource> video, Runnable unavailable) {
+    OptionalVideoSource(MediaItem item, Supplier<MediaSource> video, Consumer<String> unavailable) {
         this.item = item;
         this.video = video;
         this.unavailable = unavailable;
@@ -118,7 +120,7 @@ final class OptionalVideoSource extends BaseMediaSource {
                 callback.onContinueLoadingRequested(this);
                 return;
             }
-            fail();
+            fail("no-video-track");
         }
 
         @Override public void onContinueLoadingRequested(MediaPeriod period) {
@@ -131,10 +133,10 @@ final class OptionalVideoSource extends BaseMediaSource {
             child = null;
             samples = null;
         }
-        private void fail() {
+        private void fail(String reason) {
             release();
             samples = new EmptySampleStream();
-            unavailable.run();
+            unavailable.accept(reason);
         }
 
         // A failed or stalled video request must never become a player-wide audio error.
@@ -144,12 +146,21 @@ final class OptionalVideoSource extends BaseMediaSource {
                 if (child == null) source.maybeThrowSourceInfoRefreshError();
                 else if (samples == null) child.maybeThrowPrepareError();
                 else samples.maybeThrowError();
-            } catch (IOException failed) { fail(); }
+            } catch (IOException failed) {
+                String stage = child == null ? "source" : samples == null ? "prepare" : "read";
+                // Never report exception messages, which can include signed playback URLs.
+                String code = failed instanceof HttpDataSource.InvalidResponseCodeException
+                        ? "http-" + ((HttpDataSource.InvalidResponseCodeException) failed).responseCode
+                        : failed.getClass().getSimpleName();
+                fail(stage + "-" + code);
+            }
         }
         @Override public int readData(FormatHolder holder, DecoderInputBuffer buffer, int flags) {
             if (samples == null || !samples.isReady()) {
                 maybeThrowError();
-                if (source != null && deadlineMs != 0 && SystemClock.elapsedRealtime() >= deadlineMs) fail();
+                if (source != null && deadlineMs != 0 && SystemClock.elapsedRealtime() >= deadlineMs) {
+                    fail(child == null ? "resolution-timeout" : samples == null ? "prepare-timeout" : "sample-timeout");
+                }
             }
             if (samples == null) return C.RESULT_NOTHING_READ;
             int result = samples.readData(holder, buffer, flags);
@@ -166,7 +177,7 @@ final class OptionalVideoSource extends BaseMediaSource {
         @Override public long getAdjustedSeekPositionUs(long timeUs, SeekParameters params) { return timeUs; }
         @Override public long readDiscontinuity() {
             // A retry can reset the video extractor. Never seek the audio clock back with it.
-            if (child != null && samples != null && child.readDiscontinuity() != C.TIME_UNSET) fail();
+            if (child != null && samples != null && child.readDiscontinuity() != C.TIME_UNSET) fail("discontinuity");
             return C.TIME_UNSET;
         }
         @Override public void discardBuffer(long timeUs, boolean keyframe) {
