@@ -121,6 +121,18 @@ html.tv-app {
   --blyrics-lyric-inactive-color: #777777;
   --blyrics-glow-color: transparent;
 }
+#tv-lyrics-overlay .blyrics--active .blyrics--word[data-word-state="active"] {
+  color: #fff;
+  text-shadow: 0 0 .32em rgba(185,218,255,.6);
+}
+.tv-smooth-lyrics #tv-lyrics-overlay .blyrics-container {
+  --blyrics-animate-word-wobble: 1;
+  --blyrics-wobble-duration: 550ms;
+  --blyrics-word-wobble-easing: linear;
+  --blyrics-word-wobble-transform-peak: translateY(-.14em);
+  --blyrics-word-wobble-peak-offset: .32;
+  --blyrics-word-wobble-settle-offset: 1;
+}
 .tv-smooth-lyrics #tv-lyrics-overlay .tv-lyrics-scroll { scroll-behavior: smooth; }
 .tv-smooth-lyrics #tv-lyrics-overlay .blyrics--line { position: relative; }
 .tv-smooth-lyrics #tv-lyrics-overlay .blyrics--line::before {

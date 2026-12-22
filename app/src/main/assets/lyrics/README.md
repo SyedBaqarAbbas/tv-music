@@ -84,6 +84,10 @@ website's Web Animations polyfill omits `effect.getComputedTiming`. YouTube Musi
 installs such a polyfill on this TV. Native timing APIs keep upstream behavior;
 the patch does not invent timing or alter the site's global animation objects.
 
+When `Intl.Segmenter` is missing, the TV player splits lyrics on whitespace
+and the renderer keeps each word intact. The fallback lives in the pinned
+source patch so it leaves the host website's JavaScript globals alone.
+
 The checked-in bundle was exercised in headless Firefox with all four shimmed
 built-ins removed: mounting, timed word highlights, no per-letter DOM, and an
 8-second line-seek event passed. No renderer network calls or web fonts are used.

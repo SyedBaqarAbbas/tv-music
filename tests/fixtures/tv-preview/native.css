@@ -622,8 +622,10 @@ html, body {
   padding: 3px 0;
 }
 
+.lyric-line span { display: inline-block; }
+
 .lyric-line.active {
-  color: var(--ink-primary);
+  color: var(--ink-mini);
   font-weight: 600;
   font-size: 15px;
 }
