@@ -1,8 +1,10 @@
 package dev.ytmusictv.nativeapp.provider;
 
 import dev.ytmusictv.nativeapp.model.NativeSongPage;
+import dev.ytmusictv.nativeapp.model.NativeTrack;
 import java.io.IOException;
 import java.util.Collections;
+import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -48,6 +50,7 @@ public final class NativeSongPagingTest {
                         new JSONObject().put("token", "second")))));
         NativeSongPage page = NativeMusicProvider.appendSongs(preview, section(new JSONArray()
                 .put(new JSONObject().put("musicPlaylistShelfRenderer", new JSONObject().put("contents", rows)))));
+        NativeSongPage first = page;
         check(page.tracks.size() == 25 && page.tracks.get(5).title.equals("Track 5"));
         check(preview.tracks.size() == 5 && !preview.buffered());
         while (page.buffered()) page = page.reveal();
@@ -60,6 +63,42 @@ public final class NativeSongPagingTest {
         while (page.buffered()) page = page.reveal();
         check(page.tracks.size() == 143 && !page.hasMore());
         for (int i = 0; i < 143; i++) check(page.tracks.get(i).title.equals("Track " + i));
+
+        // Play all starts with the preview, includes buffered rows and follows only song cursors.
+        NativeSongPage full = page;
+        List<NativeTrack> all = NativeMusicProvider.collectArtistSongs(preview, 200, current -> {
+            check(!current.buffered());
+            if (current == preview) return first;
+            check(current.tracks.size() == 100 && current.continuation.equals("second"));
+            return full;
+        });
+        check(all.size() == 143 && all.get(0).artist.equals("GRAHAM") && all.get(142).title.equals("Track 142"));
+        check(first.tracks.size() == 25 && preview.tracks.size() == 5);
+        check(NativeMusicProvider.collectArtistSongs(first, 50, current -> {
+            throw new AssertionError("Buffered tracks already fill the queue");
+        }).get(49).title.equals("Track 49"));
+        NativeSongPage overLimit = NativeMusicProvider.appendSongs(full, new JSONObject()
+                .put("continuationContents", new JSONObject().put("musicShelfContinuation",
+                        new JSONObject().put("contents", songs(142, 240)))));
+        List<NativeTrack> capped = NativeMusicProvider.collectArtistSongs(overLimit, 200, current -> {
+            throw new AssertionError("Unexpected request");
+        });
+        check(capped.size() == 200 && capped.get(199).title.equals("Track 199"));
+        try {
+            NativeMusicProvider.collectArtistSongs(preview, 200, current -> {
+                throw new IOException("Failed page");
+            });
+            throw new AssertionError("Play all must not queue a partial result after failure");
+        } catch (IOException expected) { check(expected.getMessage().equals("Failed page")); }
+        try {
+            NativeMusicProvider.collectArtistSongs(preview, 200, current -> current);
+            throw new AssertionError("Repeated cursor must stop");
+        } catch (IOException expected) { check(expected.getMessage().contains("refreshing")); }
+        try {
+            NativeMusicProvider.collectArtistSongs(NativeSongPage.artist(Collections.emptyList(), "", "", ""),
+                    200, current -> current);
+            throw new AssertionError("An empty artist cannot replace the queue");
+        } catch (IOException expected) { check(expected.getMessage().contains("No playable songs")); }
 
         NativeSongPage search = NativeSongPage.search(preview.tracks, "graham");
         JSONObject shelf = new JSONObject().put("title", text("Songs")).put("contents", songs(2, 10))
