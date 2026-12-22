@@ -18,6 +18,7 @@ final class PlayerRemote {
     private Bundle snapshot;
     private List<Bundle> queue;
     private String version="",current="";
+    private long savedDuration;
     private List<String> order=Collections.emptyList();
 
     private void refresh(){
@@ -34,6 +35,18 @@ final class PlayerRemote {
         String id=snapshot.getString("currentId","");
         if(changed||!current.equals(id)||!order.equals(ids))version=UUID.randomUUID().toString();
         current=id;order=ids;
+        int index=order.indexOf(current);
+        Bundle track=index<0?null:queue.get(index).getBundle("track");
+        savedDuration=track==null?0:track.getInt("durationSeconds")*1000L;
+    }
+
+    // A checkpoint restored in STATE_IDLE has no resolved Media3 duration yet.
+    private long duration(Player player){
+        if(player.getDuration()>0)return player.getDuration();
+        return player.getPlaybackState()==Player.STATE_IDLE?savedDuration:0;
+    }
+    private boolean seekable(Player player){
+        return duration(player)>0&&(player.isCurrentMediaItemSeekable()||player.getPlaybackState()==Player.STATE_IDLE);
     }
 
     JSONObject state(Phone phone,String known)throws JSONException{
@@ -41,7 +54,7 @@ final class PlayerRemote {
         Player player=engine.player;
         long left=Math.max(0,snapshot.getLong("undoExpires")-SystemClock.elapsedRealtime());
         JSONObject state=new JSONObject().put("version",version).put("current",current)
-            .put("position",player.getCurrentPosition()).put("duration",Math.max(0,player.getDuration()))
+            .put("position",player.getCurrentPosition()).put("duration",duration(player)).put("seekable",seekable(player))
             .put("playing",player.getPlayWhenReady()).put("running",player.isPlaying())
             .put("buffering",player.getPlaybackState()==Player.STATE_BUFFERING)
             .put("previous",player.hasPreviousMediaItem()).put("next",player.hasNextMediaItem())
@@ -70,7 +83,7 @@ final class PlayerRemote {
         String action=r.getString("action");
         Player player=engine.player;
         // Appends commute. Play next inserts ahead of earlier selections if the same track is still playing.
-        if(!action.equals("append")&&!action.equals("pause")&&!current.equals(r.optString("current")))
+        if(!action.equals("append")&&!current.equals(r.optString("current")))
             throw new Problem("The song changed. Check Now playing.");
         switch(action){
             case "play": if(queue.isEmpty())throw new Problem("Add a song first.");
@@ -81,10 +94,14 @@ final class PlayerRemote {
             case "next":if(player.hasNextMediaItem())player.seekToNextMediaItem();return;
             case "previous":if(player.hasPreviousMediaItem())player.seekToPreviousMediaItem();return;
             case "restart":player.seekTo(0);return;
-            case "seek":if(player.getDuration()>0&&player.isCurrentMediaItemSeekable())
-                player.seekTo(Math.min(player.getDuration(),Math.max(0,r.getLong("ms"))));return;
+            case "seek":
+                if(!seekable(player))throw new Problem("Seeking is unavailable for this song.");
+                player.seekTo(Math.min(duration(player),Math.max(0,r.getLong("ms"))));return;
             case "retry":command(RETRY,Bundle.EMPTY);return;
-            case "repeat":command(SET_REPEAT,repeatArgs(r.getInt("value")));return;
+            case "repeat":
+                int mode=r.getInt("value");
+                if(mode<0||mode>2)throw new Problem("Choose a valid repeat mode.");
+                command(SET_REPEAT,repeatArgs(mode));return;
             case "shuffle":if(snapshot.getBoolean("shuffle")!=r.getBoolean("value"))
                 command(SET_SHUFFLE,boolArgs(r.getBoolean("value")));return;
             case "playNext":case "append":case "playNow":case "replace":

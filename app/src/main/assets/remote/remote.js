@@ -154,7 +154,7 @@ function image(row,large=false){
 function clock(ms){const n=Math.floor(Math.max(ms,0)/1000);return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}
 function updateTime(){
   if(!state)return;
-  const slider=$('seek');slider.disabled=!state.duration;
+  const slider=$('seek');slider.disabled=!state.duration||state.seekable===false;
   if(!seekActive){slider.max=state.duration||1;slider.value=state.position;}
   $('elapsed').textContent=clock(seekActive?slider.value:state.position);
   $('duration').textContent=state.duration?clock(state.duration):'–';
