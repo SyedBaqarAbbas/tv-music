@@ -30,6 +30,7 @@ import dev.ytmusictv.nativeapp.model.NativeStreamResolver;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
 import dev.ytmusictv.nativeapp.model.PlaybackSource;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -51,6 +52,10 @@ public final class NativePlaybackEngine implements AutoCloseable {
     private final ThreadPoolExecutor resolutions = new ThreadPoolExecutor(1, 1, 15,
             TimeUnit.SECONDS, new ArrayBlockingQueue<>(2), new ThreadPoolExecutor.AbortPolicy());
     private final QueueCheckpoint storage;
+    private final PlaybackPreloader preloader;
+    private boolean browsing;
+    private List<NativeTrack> searchResults = Collections.emptyList();
+    private NativeTrack focusedResult;
     private final Map<String, NativeTrack> tracks = new HashMap<>();
     private final Random random = new Random();
     public final ExoPlayer player;
@@ -84,6 +89,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
         this.context = context.getApplicationContext();
         boolean debug = (context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         storage = new QueueCheckpoint(context);
+        preloader = new PlaybackPreloader(resolver, debug);
         resolutions.allowCoreThreadTimeOut(true);
         MediaSource.Factory sources = new MediaSource.Factory() {
             @Override public MediaSource.Factory setDrmSessionManagerProvider(DrmSessionManagerProvider ignored) { return this; }
@@ -107,10 +113,10 @@ public final class NativePlaybackEngine implements AutoCloseable {
                 return new ResolvingMediaSource(NativePlaybackEngine.this.context, item, resolutions,
                         () -> {
                             long start = SystemClock.elapsedRealtime();
-                            PlaybackSource source = resolver.resolve(track, false, videoQuality);
+                            PlaybackSource source = preloader.resolve(track, videoQuality);
                             if (debug) Log.d("NativePlayback", "audio-resolved ms=" + (SystemClock.elapsedRealtime() - start));
                             return source;
-                        }, picture);
+                        }, picture, preloader);
             }
         };
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this.context)
@@ -269,7 +275,9 @@ public final class NativePlaybackEngine implements AutoCloseable {
                 applyVideoSelection();
                 return snapshot(); // Presentation visibility is transient, never checkpointed.
             case NativePlaybackCommands.RESTORE: if (player.getMediaItemCount() == 0) restore(); break;
-            case NativePlaybackCommands.RETRY: error = ""; rebuildCurrent(); break;
+            case NativePlaybackCommands.RETRY:
+                preloader.invalidate(tracks.get(currentId()));
+                error = ""; rebuildCurrent(); break;
             case NativePlaybackCommands.SNAPSHOT: return snapshot();
             default: throw new IllegalArgumentException("Unsupported playback action");
         }
@@ -411,6 +419,15 @@ public final class NativePlaybackEngine implements AutoCloseable {
         // Media3 retains the selected audio stream and joins video at the running clock.
         applyVideoSelection();
     }
+    /** Activity-only hints, never persisted or exposed to remote MediaSession clients. */
+    public void setBrowsePreloads(boolean resumed, List<NativeTrack> results, NativeTrack focused) {
+        checkThread();
+        browsing = resumed;
+        searchResults = resumed ? new ArrayList<>(results.subList(0, Math.min(results.size(), 3))) : Collections.emptyList();
+        focusedResult = resumed ? focused : null;
+        updatePreload();
+    }
+
     private void updatePreload() {
         // Let Media3 own the buffered period and follow its shuffle order. Video shares
         // the resolver worker, so a requested picture takes priority over speculation.
@@ -420,6 +437,16 @@ public final class NativePlaybackEngine implements AutoCloseable {
                 && player.getNextMediaItemIndex() != player.getCurrentMediaItemIndex();
         ExoPlayer.PreloadConfiguration desired = enabled ? NEXT_AUDIO : ExoPlayer.PreloadConfiguration.DEFAULT;
         if (player.getPreloadConfiguration() != desired) player.setPreloadConfiguration(desired);
+
+        if (!foreground || !browsing) {
+            preloader.pause();
+        } else if (player.getPlaybackState() == Player.STATE_BUFFERING) {
+            // Keep a resolution in flight for the selected song, but start no further downloads.
+            preloader.update(Collections.emptyMap(), videoQuality);
+        } else {
+            preloader.update(PlaybackPreloader.targets(order(), currentId(), tracks,
+                    player.getRepeatMode() == Player.REPEAT_MODE_ALL, searchResults, focusedResult), videoQuality);
+        }
     }
     private void applyVideoSelection() {
         updatePreload();
@@ -441,6 +468,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
         String id = currentId(); long now = SystemClock.elapsedRealtime();
         boolean expired = ResolvingMediaSource.rejectedUrl(failure);
         if (expired && (!id.equals(retryEntry) || now - retryAt > 60_000)) {
+            preloader.invalidate(tracks.get(id));
             retryEntry = id; retryAt = now;
             main.post(() -> { if (!closed && id.equals(currentId())) rebuildCurrent(); });
         } else {
@@ -513,6 +541,6 @@ public final class NativePlaybackEngine implements AutoCloseable {
     }
     @Override public void close() {
         if (closed) return; checkpoint(); closed = true; main.removeCallbacksAndMessages(null);
-        player.release(); resolutions.shutdownNow(); tracks.clear();
+        preloader.close(); player.release(); resolutions.shutdownNow(); tracks.clear();
     }
 }

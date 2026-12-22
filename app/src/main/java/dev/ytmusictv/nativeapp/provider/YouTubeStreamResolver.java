@@ -28,7 +28,7 @@ public final class YouTubeStreamResolver implements NativeStreamResolver {
         if (initialized) return;
         NewPipe.init(new Downloader() {
             @Override public Response execute(Request request) throws IOException {
-                // Player scripts can exceed 2 MB. One extraction runs at a time in the service.
+                // Player scripts can exceed 2 MB. Foreground playback and speculative work each have one worker.
                 try (ProviderHttp http = new ProviderHttp()) {
                     String url = playbackRequestUrl(request.httpMethod(), request.url());
                     ProviderHttp.Reply reply = http.request(url, request.httpMethod(),

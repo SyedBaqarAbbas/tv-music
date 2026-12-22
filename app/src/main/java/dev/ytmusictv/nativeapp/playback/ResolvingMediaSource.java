@@ -50,6 +50,7 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
     private final ThreadPoolExecutor worker;
     private final Callable<PlaybackSource> resolve;
     private final MediaSource optionalVideo;
+    private final PlaybackPreloader preloader;
     private MediaSource child;
     private Future<?> pending;
     private IOException failure;
@@ -57,6 +58,12 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
 
     ResolvingMediaSource(Context context, MediaItem item, ThreadPoolExecutor worker,
             Callable<PlaybackSource> resolve, MediaSource optionalVideo) {
+        this(context, item, worker, resolve, optionalVideo, null);
+    }
+
+    ResolvingMediaSource(Context context, MediaItem item, ThreadPoolExecutor worker,
+            Callable<PlaybackSource> resolve, MediaSource optionalVideo, PlaybackPreloader preloader) {
+        this.preloader = preloader;
         this.context = context;
         this.item = item;
         this.worker = worker;
@@ -90,14 +97,15 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
                             if (optionalVideo != null && !resolved.audioUrl.isEmpty()) {
                                 // A 32 KiB check interval limits overshoot of the audio preload target.
                                 MediaSource audio = new ProgressiveMediaSource.Factory(() -> new RangeMediaDataSource(
-                                        http.createDataSource(), 64 * 1024, 256 * 1024))
+                                        http.createDataSource(), 64 * 1024, 256 * 1024, prefix(resolved)))
                                         .setContinueLoadingCheckIntervalBytes(32 * 1024)
                                         .createMediaSource(sourceItem(resolved.audioUrl, resolved.audioMimeType));
                                 child = new MergingMediaSource(true, audio, optionalVideo);
                             } else {
                                 // A muxed recording already has both tracks. Let Media3 switch video in place.
                                 DefaultMediaSourceFactory factory = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(
-                                        context, () -> new RangeMediaDataSource(http.createDataSource(), 512 * 1024, 1024 * 1024)));
+                                        context, () -> new RangeMediaDataSource(http.createDataSource(),
+                                                512 * 1024, 1024 * 1024, prefix(resolved))));
                                 if (optionalVideo == null) factory.setLoadErrorHandlingPolicy(VIDEO_LOAD_POLICY);
                                 child = factory.createMediaSource(sourceItem(resolved.videoUrl, resolved.videoMimeType));
                             }
@@ -109,6 +117,10 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
                 }
             });
         } catch (RuntimeException busy) { failure = new IOException("Source resolution is busy. Try again."); }
+    }
+
+    private RangeMediaDataSource.Prefix prefix(PlaybackSource source) {
+        return preloader == null ? null : preloader.prefix(source);
     }
 
     private MediaItem sourceItem(String url, String mime) throws IOException {

@@ -1,6 +1,6 @@
 package dev.ytmusictv.nativeapp.model;
 
-/** Blocking resolution, called only on the playback engine's bounded worker. */
+/** Blocking resolution, called on the player or preload worker. */
 public interface NativeStreamResolver {
     /** Audio requests prefer a separate stream but can return a muxed video URL if it carries the only audio. */
     PlaybackSource resolve(NativeTrack track, boolean video) throws Exception;

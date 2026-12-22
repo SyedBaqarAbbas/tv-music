@@ -1,0 +1,185 @@
+package dev.ytmusictv.nativeapp.playback;
+
+import android.net.Uri;
+import android.os.SystemClock;
+import android.util.Log;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import dev.ytmusictv.nativeapp.model.NativeStreamResolver;
+import dev.ytmusictv.nativeapp.model.NativeTrack;
+import dev.ytmusictv.nativeapp.model.PlaybackSource;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+/** One speculative request at a time. The player never queues behind unrelated tracks. */
+@android.annotation.SuppressLint("UnsafeOptInUsageError")
+final class PlaybackPreloader implements AutoCloseable {
+    private static final int MAX_ENTRIES = 12;
+    private static final long TTL_MS = 10 * 60_000L;
+    private static final class Entry {
+        final int quality;
+        final long started = SystemClock.elapsedRealtime();
+        final CompletableFuture<PlaybackSource> source = new CompletableFuture<>();
+        volatile RangeMediaDataSource.Prefix prefix;
+        volatile boolean rejected;
+
+        Entry(int quality) { this.quality = quality; }
+
+        boolean usable(int requestedQuality) {
+            PlaybackSource ready = source.getNow(null);
+            if (ready != null && ready.expiresAtMillis > 0
+                    && ready.expiresAtMillis <= System.currentTimeMillis() + 30_000) return false;
+            long ttl = rejected || (source.isDone() && ready == null) ? 30_000 : TTL_MS;
+            return quality == requestedQuality && SystemClock.elapsedRealtime() - started < ttl;
+        }
+    }
+
+    private final NativeStreamResolver resolver;
+    private final boolean debug;
+    private final ThreadPoolExecutor worker = new ThreadPoolExecutor(0, 1, 15, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(1));
+    private final Map<String, Entry> cache = new LinkedHashMap<>();
+    private Map<String, NativeTrack> wanted = Collections.emptyMap();
+    private int quality;
+    private Future<?> running;
+    private int generation;
+
+    PlaybackPreloader(NativeStreamResolver resolver, boolean debug) {
+        this.resolver = resolver;
+        this.debug = debug;
+    }
+
+    // Use traversal IDs for order, recording IDs for sharing identical bytes across lists.
+    static Map<String, NativeTrack> targets(List<String> order, String current, Map<String, NativeTrack> tracks,
+            boolean repeatAll, List<NativeTrack> search, NativeTrack focused) {
+        Map<String, NativeTrack> result = new LinkedHashMap<>();
+        int start = order.indexOf(current) + 1;
+        int count = repeatAll && start > 0 ? order.size() - 1 : order.size() - start;
+        add(result, focused);
+        if (count > 0) add(result, tracks.get(order.get(start % order.size())));
+        for (int i = 0; i < Math.min(3, search.size()); i++) add(result, search.get(i));
+        for (int i = 1; i < Math.min(count, 3); i++) add(result, tracks.get(order.get((start + i) % order.size())));
+        for (int i = Math.max(3, count - 3); i < count; i++) add(result, tracks.get(order.get((start + i) % order.size())));
+        return result;
+    }
+
+    private static void add(Map<String, NativeTrack> result, NativeTrack track) {
+        if (track != null && !track.videoId.isEmpty()) result.putIfAbsent(track.videoId, track);
+    }
+
+    synchronized void update(Map<String, NativeTrack> targets, int requestedQuality) {
+        wanted = targets;
+        quality = requestedQuality;
+        if (running == null && next() != null) {
+            int expected = generation;
+            running = worker.submit(() -> drain(expected));
+        }
+    }
+
+    private NativeTrack next() {
+        for (NativeTrack track : wanted.values()) {
+            Entry entry = cache.get(track.videoId);
+            if (entry == null || !entry.usable(quality)) return track;
+        }
+        return null;
+    }
+
+    private void drain(int expected) {
+        while (!Thread.currentThread().isInterrupted()) {
+            NativeTrack track;
+            Entry entry;
+            synchronized (this) {
+                if (expected != generation || Thread.currentThread().isInterrupted()) return;
+                track = next();
+                if (track == null) {
+                    running = null;
+                    return;
+                }
+                entry = new Entry(quality);
+                cache.put(track.videoId, entry);
+                if (cache.size() > MAX_ENTRIES) {
+                    for (String id : cache.keySet()) {
+                        if (!wanted.containsKey(id)) {
+                            cache.remove(id);
+                            break;
+                        }
+                    }
+                }
+            }
+            warm(track, entry);
+        }
+    }
+
+    private void warm(NativeTrack track, Entry entry) {
+        try {
+            PlaybackSource source = resolver.resolve(track, false, entry.quality);
+            if (source == null || Thread.currentThread().isInterrupted()) return;
+            if (source.expiresAtMillis > 0 && source.expiresAtMillis <= System.currentTimeMillis() + 30_000) return;
+            entry.source.complete(source); // Playback may take over before the first range arrives.
+            synchronized (this) {
+                if (!wanted.containsKey(track.videoId) || cache.get(track.videoId) != entry) return;
+            }
+            boolean muxed = source.audioUrl.isEmpty();
+            Uri uri = Uri.parse(muxed ? source.videoUrl : source.audioUrl);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null) return;
+            var http = new DefaultHttpDataSource.Factory().setConnectTimeoutMs(4000).setReadTimeoutMs(4000)
+                    .setDefaultRequestProperties(source.headers).createDataSource();
+            entry.prefix = RangeMediaDataSource.Prefix.fetch(http, uri, muxed ? 256 * 1024 : 64 * 1024);
+            if (debug) Log.d("NativePlayback", "preload-ready bytes=" + (entry.prefix == null ? 0 : entry.prefix.bytes.length)
+                    + " ms=" + (SystemClock.elapsedRealtime() - entry.started));
+        } catch (Exception failure) {
+            // A speculative failure must never interrupt playback or expose a signed URL.
+            entry.rejected = ResolvingMediaSource.rejectedUrl(failure);
+            if (debug) Log.d("NativePlayback", "preload-miss reason=" + failure.getClass().getSimpleName());
+        } finally {
+            entry.source.complete(null);
+        }
+    }
+
+    PlaybackSource resolve(NativeTrack track, int requestedQuality) throws Exception {
+        Entry entry;
+        synchronized (this) { entry = cache.get(track.videoId); }
+        if (entry != null && entry.usable(requestedQuality)) {
+            PlaybackSource source = entry.source.get();
+            if (source != null && !entry.rejected && entry.usable(requestedQuality)) {
+                if (debug) Log.d("NativePlayback", "preload-hit bytes=" + (entry.prefix == null ? 0 : entry.prefix.bytes.length));
+                return source;
+            }
+        }
+        return resolver.resolve(track, false, requestedQuality);
+    }
+
+    synchronized RangeMediaDataSource.Prefix prefix(PlaybackSource source) {
+        for (Entry entry : cache.values()) {
+            if (entry.source.getNow(null) == source) return entry.prefix;
+        }
+        return null;
+    }
+
+    synchronized void invalidate(NativeTrack track) {
+        if (track != null) cache.remove(track.videoId);
+    }
+
+    synchronized void pause() {
+        wanted = Collections.emptyMap();
+        if (running != null) {
+            generation++;
+            running.cancel(true);
+            running = null;
+            worker.purge();
+            cache.values().removeIf(entry -> !entry.source.isDone());
+        }
+    }
+
+    @Override public synchronized void close() {
+        pause();
+        worker.shutdownNow();
+        cache.clear();
+    }
+}
