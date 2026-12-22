@@ -42,6 +42,7 @@ import java.util.concurrent.TimeUnit;
 /** Single application-thread queue writer; Media3's live playlist is authoritative. */
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
 public final class NativePlaybackEngine implements AutoCloseable {
+    private static final ExoPlayer.PreloadConfiguration NEXT_AUDIO = new ExoPlayer.PreloadConfiguration(3_000_000L);
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
     private static final String VIDEO_UNAVAILABLE = "Video unavailable for this recording. Staying in audio mode.";
@@ -152,6 +153,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true);
         player.setHandleAudioBecomingNoisy(true);
         player.addListener(new Player.Listener() {
+            @Override public void onEvents(Player player, Player.Events events) { updatePreload(); }
             @Override public void onTimelineChanged(Timeline timeline, int reason) { signal(); }
             @Override public void onMediaItemTransition(MediaItem item, int reason) { error = ""; signal(); }
             @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition, Player.PositionInfo newPosition, int reason) { requestCheckpoint(); }
@@ -391,7 +393,18 @@ public final class NativePlaybackEngine implements AutoCloseable {
         // Media3 retains the selected audio stream and joins video at the running clock.
         applyVideoSelection();
     }
+    private void updatePreload() {
+        // Let Media3 own the buffered period and follow its shuffle order. Video shares
+        // the resolver worker, so a requested picture takes priority over speculation.
+        if (closed) return;
+        boolean enabled = foreground && !video && player.isPlaying()
+                && player.getRepeatMode() != Player.REPEAT_MODE_ONE && player.hasNextMediaItem()
+                && player.getNextMediaItemIndex() != player.getCurrentMediaItemIndex();
+        ExoPlayer.PreloadConfiguration desired = enabled ? NEXT_AUDIO : ExoPlayer.PreloadConfiguration.DEFAULT;
+        if (player.getPreloadConfiguration() != desired) player.setPreloadConfiguration(desired);
+    }
     private void applyVideoSelection() {
+        updatePreload();
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !video || !foreground || !videoVisible).build());
     }

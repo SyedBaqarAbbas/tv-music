@@ -11,11 +11,18 @@ import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.Player;
+import androidx.media3.datasource.ByteArrayDataSource;
+import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.MergingMediaSource;
+import androidx.media3.exoplayer.source.ProgressiveMediaSource;
 import androidx.media3.exoplayer.source.SilenceMediaSource;
 import androidx.media3.exoplayer.source.WrappingMediaSource;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import org.junit.Test;
@@ -91,6 +98,48 @@ public class ActivePlaybackTest {
             await(player, "Release video", () -> !loading.get() && !player.getCurrentTracks().isTypeSelected(C.TRACK_TYPE_VIDEO));
             assertTrue(player.isPlaying());
             assertFalse(interrupted[0]);
+        }
+    }
+
+    private static MediaSource audio(String id, byte[] wave, AtomicInteger opens) {
+        return new ProgressiveMediaSource.Factory(() -> new ByteArrayDataSource(uri -> {
+            opens.incrementAndGet();
+            return wave;
+        })).setContinueLoadingCheckIntervalBytes(64 * 1024)
+                .createMediaSource(new MediaItem.Builder().setMediaId(id).setUri("memory:///" + id + ".wav").build());
+    }
+
+    @Test public void preloadOnlyTheNextTrackDuringPlayback() throws Exception {
+        // Two minutes of mono PCM, longer than the active player's 20-second buffer.
+        int bytes = 120 * 16_000;
+        byte[] wave = ByteBuffer.allocate(bytes + 44).order(ByteOrder.LITTLE_ENDIAN)
+                .put("RIFF".getBytes(StandardCharsets.US_ASCII)).putInt(bytes + 36)
+                .put("WAVEfmt ".getBytes(StandardCharsets.US_ASCII)).putInt(16)
+                .putShort((short) 1).putShort((short) 1).putInt(8000).putInt(16000)
+                .putShort((short) 2).putShort((short) 16)
+                .put("data".getBytes(StandardCharsets.US_ASCII)).putInt(bytes).array();
+        try (NativePlaybackEngine engine = new NativePlaybackEngine(RuntimeEnvironment.getApplication(),
+                (track, video) -> { throw new AssertionError("Unexpected network resolution"); })) {
+            engine.handle(NativePlaybackCommands.APP_FOREGROUND, NativePlaybackCommands.boolArgs(true));
+            var player = engine.player;
+            AtomicInteger next = new AtomicInteger(), later = new AtomicInteger();
+            player.setMediaSources(List.of(audio("first", wave, new AtomicInteger()),
+                    audio("second", wave, next), audio("third", wave, later)));
+            player.prepare();
+            await(player, "Prepared while paused", () -> player.getPlaybackState() == Player.STATE_READY);
+            assertEquals(0, next.get());
+            player.setRepeatMode(Player.REPEAT_MODE_ONE);
+            player.play();
+            await(player, "Only buffer current track", () -> player.isPlaying() && !player.isLoading());
+            assertEquals(0, next.get());
+            player.setRepeatMode(Player.REPEAT_MODE_OFF);
+            await(player, "Preload while the first song is playing", () -> next.get() == 1);
+            assertEquals(0, player.getCurrentMediaItemIndex());
+            assertEquals(0, later.get());
+            player.seekToNextMediaItem();
+            await(player, "Play the prepared track", () -> player.isPlaying()
+                    && player.getCurrentMediaItemIndex() == 1 && player.getCurrentPosition() > 100);
+            assertEquals(1, next.get());
         }
     }
 }
