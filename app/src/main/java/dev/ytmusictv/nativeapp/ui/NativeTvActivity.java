@@ -83,6 +83,7 @@ public final class NativeTvActivity extends Activity {
         NativeSongPage.Filter filter(){return this==VIDEOS?NativeSongPage.Filter.VIDEO:NativeSongPage.Filter.SONG;}
     }
     private static final int REQUEST_SIGN_IN=74,REQUEST_VOICE_PERMISSION=76;
+    private static final int ARTIST_SONG_LOOKAHEAD=5;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Executor uiExecutor=command->main.post(command);
     private final ArrayDeque<NavigationState> back=new ArrayDeque<>(),forward=new ArrayDeque<>();
@@ -430,7 +431,32 @@ public final class NativeTvActivity extends Activity {
         playArtist=chip(tabs,getString(R.string.play_all),this::playArtistSongs);
         playArtist.setEnabled(false);artistSongsTab.setEnabled(false);artistReleasesTab.setSelected(true);
         page.addView(tabs,box(-1,46));
-        artistList=recycler(artistAlbumRows);page.addView(artistList,flexVertical());return page;
+        artistList=recycler(artistAlbumRows);
+        artistList.addOnScrollListener(new RecyclerView.OnScrollListener(){
+            @Override public void onScrolled(RecyclerView list,int dx,int dy){
+                if(dy>0)scheduleArtistSongs();
+            }
+        });
+        // Short previews and Back to the same rows can lay out without a scroll event.
+        artistList.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB)->scheduleArtistSongs());
+        page.addView(artistList,flexVertical());return page;
+    }
+    private boolean nearArtistEnd(){
+        if(!resumed||screen!=Screen.ARTIST||!showingArtistSongs||!artistLoaded||loadingArtistPlay
+                ||artistSongRows.loadingMore||artistSongRows.requiresManualLoad)return false;
+        NativeSongPage page=artistSongRows.page;
+        if(page==null||!page.hasMore())return false;
+        int last=((LinearLayoutManager)artistList.getLayoutManager()).findLastVisibleItemPosition();
+        return last!=RecyclerView.NO_POSITION&&page.tracks.size()-1-last<=ARTIST_SONG_LOOKAHEAD;
+    }
+    private final Runnable loadNextArtistSongs=()->{
+        if(nearArtistEnd())artistSongRows.more();
+    };
+    private void scheduleArtistSongs(){
+        if(!nearArtistEnd())return;
+        // Buffered rows arrive synchronously. Append outside RecyclerView's layout/scroll pass.
+        main.removeCallbacks(loadNextArtistSongs);
+        main.post(loadNextArtistSongs);
     }
     private void selectArtistTab(boolean songs,boolean focus){
         cancelArtistPlay();
@@ -1787,11 +1813,13 @@ public final class NativeTvActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();resumed=true;covers.setRunning(true);refreshPreloads();
+        if(screen==Screen.ARTIST)scheduleArtistSongs();
         if(screen==Screen.NOW){updateNow();updateTransport();}
         scheduleClock();resumeVoicePlayback();
     }
     @Override protected void onPause(){
         if(phones!=null)phones.close();
+        artistSongRows.stopPaging();
         cancelArtistPlay();
         cancelPlayingLink();resumed=false;refreshPreloads();scheduleClock();lyrics.stop();covers.setRunning(false);
         super.onPause();
@@ -2040,7 +2068,7 @@ public final class NativeTvActivity extends Activity {
     private final class TrackRows extends RecyclerView.Adapter<RecyclerView.ViewHolder>{
         private final List<NativeTrack> tracks;
         private NativeSongPage page;
-        private boolean loadingMore;
+        private boolean loadingMore,requiresManualLoad;
         private long request;
         TrackRows(List<NativeTrack> tracks){this.tracks=tracks;}
         void updateSaved(NativeTrack track,boolean saved){
@@ -2055,18 +2083,21 @@ public final class NativeTvActivity extends Activity {
             tracks.add(at,track);notifyItemInserted(at);
         }
         void setPage(NativeSongPage songs){
-            request++;loadingMore=false;page=songs;
+            request++;loadingMore=false;requiresManualLoad=false;page=songs;
             tracks.clear();
             if(page!=null)tracks.addAll(page.tracks);
             notifyDataSetChanged();
             if(this==searchRows)refreshPreloads();
         }
         void stopPaging(){
+            if(this==artistSongRows)main.removeCallbacks(loadNextArtistSongs);
             if(!loadingMore)return;
+            if(this==artistSongRows)provider.cancelPending();
             request++;loadingMore=false;notifyItemChanged(tracks.size());
         }
         String songCount(){
-            return tracks.size()+(this==searchRows&&searchKind==SearchKind.VIDEOS?" videos":" songs")+(page!=null&&page.hasMore()?" · Show more below":"");
+            boolean showMore=page!=null&&page.hasMore()&&(this!=artistSongRows||requiresManualLoad);
+            return tracks.size()+(this==searchRows&&searchKind==SearchKind.VIDEOS?" videos":" songs")+(showMore?" · Show more below":"");
         }
         private void more(){
             if(loadingMore||page==null||!page.hasMore())return;
@@ -2078,7 +2109,7 @@ public final class NativeTvActivity extends Activity {
             int start=tracks.size();
             long token=++request;
             loadingMore=true;notifyItemChanged(start);
-            status.setText("Loading more results…");
+            if(!artist||requiresManualLoad)status.setText("Loading more results…");
             provider.moreSongs(page,new NativeMusicProvider.Callback<NativeSongPage>(){
                 public void onSuccess(NativeSongPage next){
                     if(token!=request||destroyed||isFinishing())return;
@@ -2086,6 +2117,8 @@ public final class NativeTvActivity extends Activity {
                     boolean follow=footer!=null&&footer.itemView.hasFocus();
                     loadingMore=false;page=next;
                     int added=next.tracks.size()-start;
+                    // Duplicate-only pages may still have a cursor. Don't chase it automatically.
+                    requiresManualLoad=added==0&&next.hasMore();
                     tracks.addAll(next.tracks.subList(start,next.tracks.size()));
                     if(!artist&&start<3)refreshPreloads();
                     if(added>0)notifyItemRangeInserted(start,added);
@@ -2098,7 +2131,8 @@ public final class NativeTvActivity extends Activity {
                 }
                 public void onError(String message){
                     if(token!=request||destroyed||isFinishing())return;
-                    stopPaging();status.setText(message+" Select Show more to retry.");
+                    loadingMore=false;requiresManualLoad=true;notifyItemChanged(start);
+                    status.setText(message+" Select Show more to retry.");
                 }
             });
         }
