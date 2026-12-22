@@ -6,11 +6,15 @@ import static org.robolectric.util.ReflectionHelpers.*;
 
 import android.os.Bundle;
 import android.os.Looper;
+import android.view.KeyEvent;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
+import android.widget.TextView;
 import androidx.media3.common.Player;
+import androidx.media3.session.MediaController;
 import androidx.recyclerview.widget.RecyclerView;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
 import dev.ytmusictv.nativeapp.provider.MusicHttpShadow;
@@ -24,11 +28,50 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
+import org.robolectric.shadow.api.Shadow;
 
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 30, qualifiers = "w960dp-h540dp-land-mdpi")
 public class NowPlayingControlsTest {
+    @Implements(value = MediaController.class, isInAndroidSdk = false, callThroughByDefault = false)
+    public static class PausedController {
+        private long position = 50_000;
+        @Implementation protected long getCurrentPosition() { return position; }
+        @Implementation protected long getDuration() { return 100_000; }
+        @Implementation protected void seekTo(long ms) { position = ms; }
+    }
+
+    @Test @Config(shadows = PausedController.class)
+    public void dpadUpdatesBothRailsAndTheirTimestampsWhilePaused() {
+        var activity = Robolectric.buildActivity(NativeTvActivity.class).create();
+        var app = activity.get();
+        try {
+            var controller = Shadow.newInstanceOf(MediaController.class);
+            setField(app, "controller", controller);
+            SeekBar seek = getField(app, "seek"), full = getField(app, "fullscreenSeek");
+            TextView elapsed = getField(app, "time"), total = getField(app, "endTime");
+            assertTrue(seek.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)));
+            assertEquals(60_000, controller.getCurrentPosition());
+            assertEquals(seek.getMax() * 6 / 10, seek.getProgress());
+            assertEquals("1:00", elapsed.getText().toString());
+            assertEquals("1:40", total.getText().toString());
+
+            setField(app, "fullscreen", true);
+            setField(app, "fullscreenControlsVisible", true);
+            assertTrue(full.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)));
+            assertEquals(50_000, controller.getCurrentPosition());
+            assertEquals(full.getMax() / 2, full.getProgress());
+            TextView both = getField(app, "fullscreenTime");
+            assertEquals("0:50 / 1:40", both.getText().toString());
+        } finally {
+            setField(app, "controller", null);
+            activity.destroy();
+        }
+    }
+
     private void snapshot(NativeTvActivity app, String id, int repeat) {
         var track = new NativeTrack(id, "Open Skies", "Northline", "Golden Hour", 222, "", false);
         Bundle row = new Bundle();
