@@ -55,6 +55,20 @@ const sourcePatches = [
       ]],
     }],
   },
+  {
+    id: "whole-words-without-segmenter-v1",
+    api: "Internal letter clustering",
+    behavior: "Keep each word intact on WebViews without Intl.Segmenter. The TV theme disables per-letter animation.",
+    files: [{
+      file: "letters.js",
+      changes: [
+        ['const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });',
+          'const graphemeSegmenter = Intl.Segmenter && new Intl.Segmenter(undefined, { granularity: "grapheme" });'],
+        ["export function letterClusters(text) {",
+          "export function letterClusters(text) {\n    if (!graphemeSegmenter) return [text];"],
+      ],
+    }],
+  },
 ];
 try {
   await cp(join(assets, "build-src"), temporary, { recursive: true });
@@ -114,7 +128,7 @@ try {
     registryTarball: packageCore.resolved, registryIntegrity: packageCore.integrity,
     buildTool: "esbuild 0.25.12", javascriptSyntaxTarget: "Chrome 80",
     source: "Published npm package, verified by package-lock.json integrity during npm ci",
-    modifications: "Local built-in shims, conservative TV theme, explicit manual-scroll override and legacy website animation-effect compatibility patches",
+    modifications: "Local built-in shims, conservative TV theme, explicit manual-scroll override and compatibility patches for animation effects and word segmentation",
     patches: appliedPatches,
     files,
   };
