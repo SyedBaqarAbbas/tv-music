@@ -56,6 +56,22 @@
     check('Clear retains current',queue.children.length===1 && queue.firstElementChild===current);
     button('#undoBtn').click();
     check('Undo restores all upcoming entries',queue.children.length===4 && queue.children[2]===upcoming);
+    button('[data-screen="artist"]').click();
+    const playArtist=button('#playArtist');
+    check('Artist Play all is reachable',document.activeElement===playArtist && inside(playArtist));
+    playArtist.click();
+    check('Artist Play all replaces the queue with the artist’s songs',queue.children.length===2 &&
+      [...queue.children].every(row=>row.querySelector('.row-sub').textContent==='The Postal Service'));
+    const play=button('#npPlayBtn'), mode=button('#toggleVideoBtn');
+    check('Artist starts on the first song',active()==='screen-now-playing' && play.getAttribute('aria-label')==='Pause' &&
+      queue.firstElementChild.textContent.includes('Air Mail') && +seek.getAttribute('aria-valuenow')===0);
+    seek.focus();key('ArrowRight');
+    mode.click();mode.click();
+    check('Mode switches preserve playback and position',play.getAttribute('aria-label')==='Pause' && +seek.getAttribute('aria-valuenow')===10);
+    play.click();mode.click();
+    check('Changing mode while paused stays paused',play.getAttribute('aria-label')==='Play');
+    key('Escape');
+    check('Back returns to Artist Play all',active()==='screen-artist' && document.activeElement===playArtist);
     check('All cover art is local',Array.from(document.images).every(image=>image.src.startsWith(location.origin+'/tests/fixtures/tv-preview/covers/')));
     check('No script errors',!window.__previewErrors.length);
   } catch(error) {results.push({name:'native preview error',pass:false,detail:error.stack});}

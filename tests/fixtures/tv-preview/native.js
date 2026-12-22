@@ -155,6 +155,7 @@ const album = $$('#screen-album .list-row').map(row => ({
   artist:row.querySelector('.row-sub').textContent.split(' · ')[0],
   cover:row.querySelector('img').src
 }));
+const artistSongs = album.filter(track => track.artist === $('#screen-artist h1').textContent);
 const demo = {...album[0],cover:$('.np-art-wrap img').src};
 let selection = demo, removed;
 function openTrackActions(title, artist) {
@@ -196,8 +197,8 @@ function queueAlbum(next) {
   addToQueue(album,next);
   showToast(next ? 'Album will play next' : 'Album added to queue');
 }
-function playAlbum() {
-  queue.replaceChildren(...album.map(makeRow));
+function playCollection(tracks) {
+  queue.replaceChildren(...tracks.map(makeRow));
   removed = null;
   selectQueue(queue.firstElementChild);
 }
