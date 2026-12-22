@@ -45,6 +45,16 @@ public final class NativeQueueTest {
             check(shuffled.subList(0, 2).equals(List.of("history", "A")) && new HashSet<>(shuffled).size() == 5);
         }
         equal(List.of("A", "B", "C"), original);
+        List<String> withHistory = List.of("past", "now", "A", "B", "A2", "C");
+        List<String> reversed = QueueOrder.reverseUpcoming(withHistory, "now");
+        equal(List.of("past", "now", "C", "A2", "B", "A"), reversed);
+        equal(withHistory, QueueOrder.reverseUpcoming(reversed, "now"));
+        equal(List.of("A", "C", "B"), QueueOrder.reverseUpcoming(original, "A"));
+        equal(original, QueueOrder.reverseUpcoming(original, "B"));
+        equal(original, QueueOrder.reverseUpcoming(original, "C"));
+        equal(List.of(), QueueOrder.reverseUpcoming(List.of(), ""));
+        rejects(() -> QueueOrder.reverseUpcoming(original, "missing"));
+        rejects(() -> QueueOrder.reverseUpcoming(List.of("A", "B", "B"), "A"));
         equal(List.of("A"), QueueOrder.clearUpcoming(original, "A"));
         equal(List.of("A", "B"), QueueOrder.clearUpcoming(original, "B"));
         equal(original, QueueOrder.clearUpcoming(original, "C"));

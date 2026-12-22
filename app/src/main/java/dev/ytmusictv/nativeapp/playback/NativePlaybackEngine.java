@@ -214,6 +214,9 @@ public final class NativePlaybackEngine implements AutoCloseable {
                 break;
             case NativePlaybackCommands.MOVE: move(args.getString("entryId", ""), args.getString("beforeEntryId", "")); break;
             case NativePlaybackCommands.REMOVE: remove(args.getString("entryId", "")); break;
+            case NativePlaybackCommands.REVERSE_UPCOMING:
+                if (!reverseUpcoming()) return snapshot();
+                break;
             case NativePlaybackCommands.CLEAR_UPCOMING: clearUpcoming(); break;
             case NativePlaybackCommands.UNDO: undo(); break;
             case NativePlaybackCommands.SET_VIDEO: setVideo(args.getBoolean("value")); break;
@@ -323,6 +326,19 @@ public final class NativePlaybackEngine implements AutoCloseable {
     private Bundle undoEntry(String id, NativeTrack track, String before) {
         Bundle row = new Bundle(); row.putString("entryId", id); row.putBundle("track", track.toBundle());
         row.putString("before", before); return row;
+    }
+    private boolean reverseUpcoming() {
+        List<String> before = order(), desired = QueueOrder.reverseUpcoming(before, currentId());
+        if (desired.equals(before)) return false;
+        if (!shuffle) {
+            // Replace the upcoming range in one edit, leaving the live source and history intact.
+            int first = player.getCurrentMediaItemIndex() + 1;
+            ArrayList<MediaItem> upcoming = new ArrayList<>(desired.size() - first);
+            for (String id : desired.subList(first, desired.size())) upcoming.add(item(id, tracks.get(id)));
+            player.replaceMediaItems(first, desired.size(), upcoming);
+        }
+        applyTraversal(desired);
+        return true;
     }
     private void clearUpcoming() {
         List<String> before = order(), keep = QueueOrder.clearUpcoming(before, currentId());
