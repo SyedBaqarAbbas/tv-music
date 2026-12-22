@@ -51,6 +51,7 @@ function reset(message){
   clearTimeout(timer);refreshId++;discovery++;libraryView++;
   session='';searching=false;source='local';forgetCovers();sessionStorage.removeItem('remote');state=null;queue=[];selected=[];connected=false;
   for(const id of ['results','library','selection','mini','upcoming','pinned','cover','choices','tools','title','artist','toast'])$(id).replaceChildren();
+  $('selection').hidden=$('toast').hidden=true;seekActive=false;
   $('app').hidden=$('leave').hidden=$('code').hidden=document.querySelector('footer').hidden=true;
   $('pair').hidden=$('join').hidden=false;$('instructions').textContent=message;
   $('tv').textContent='Music for TV';$('sheet').close();status('Approval required');
@@ -64,7 +65,7 @@ async function api(data,timeout=22000){
     if(!r.ok)throw Error();
     const result=await r.json();
     if(session!==key)throw Error();
-    if(result.disconnected){reset('Session ended. '+landing);throw Error();}
+    if(result.disconnected){reset('Disconnected. '+landing);throw Error('This TV session ended.');}
     if(result.error)throw new Error(result.error);
     return result;
   }catch(e){
@@ -82,14 +83,29 @@ $('join').onsubmit=async e=>{
   finally{b.disabled=false;}
 };
 $('leave').onclick=async()=>{try{await api({op:'bye'},2500);}catch(e){}reset('Disconnected. '+landing);};
+function clearLists(){
+  libraryView++;$('library').replaceChildren();$('sheet').close();$('choices').replaceChildren();
+  $('toast').hidden=true;$('toast').textContent='';selected=[];showSelection();
+}
+function suspend(){
+  clearTimeout(timer);refreshId++;connected=false;seekActive=false;
+  $('app').inert=true;document.querySelector('footer').inert=true;
+  $('sheet').close();
+  if(state?.rights&2){
+    // Clear confidential results even when the TV has closed its listener.
+    clearLists();forgetCovers();state.account='';state.rightsVersion=-1;
+  }
+}
+let misses=0;
 async function poll(){
   clearTimeout(timer);
   const n=++refreshId;
   if(!session||document.hidden)return;
-  let delay=720;
+  const delay=720;
   try{
     const s=await api({op:'state',known:state?.version||'',rightsVersion:state?.rightsVersion??-1},4500);
     if(n!==refreshId)return;
+    misses=0;
     if(s.waiting){
       $('code').textContent=s.waiting;$('code').hidden=$('leave').hidden=false;$('join').hidden=true;
       $('instructions').textContent='Match this code on your TV and choose Allow within two minutes.';
@@ -97,8 +113,8 @@ async function poll(){
     }
     const first=!state,updated=first||state.version!==s.version,access=first||state.rightsVersion!==s.rightsVersion;
     if(access&&!first){
-      selected=[];forgetCovers();$('sheet').close();$('library').replaceChildren();
-      $('results').replaceChildren();searching=false;discovery++;showSelection();libraryView++;source='local';$('choices').replaceChildren();$('toast').hidden=true;
+      clearLists();forgetCovers();$('results').replaceChildren();searching=false;discovery++;
+      if(source===cloud&&!(s.rights&2))source='local';
     }
     const old=state;state=s;if(s.queue)queue=s.queue;
     connected=true;nextCover();$('tv').textContent=s.tv||'Music for TV';status('Connected',true);
@@ -113,13 +129,14 @@ async function poll(){
     updateTime();
   }catch(e){
     if(n!==refreshId)return;
-    connected=false;delay=2000;status('Reconnecting…');$('app').inert=true;document.querySelector('footer').inert=true;
-    $('sheet').close();if(!state)$('instructions').textContent=e.message+' '+landing;
+    misses++;suspend();status(misses>=3?'Disconnected':'Reconnecting…');
+    if(!state)$('instructions').textContent=e.message+' '+landing;
+    if(session&&!document.hidden)timer=setTimeout(poll,misses>=3?5000:1800);
   }finally{if(session&&n===refreshId&&!document.hidden)timer=setTimeout(poll,delay);}
 }
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){clearTimeout(timer);refreshId++;connected=false;$('app').inert=true;document.querySelector('footer').inert=true;}
-  else poll();
+  if(document.hidden)suspend();
+  else if(session){status('Reconnecting…');poll();}
 });
 window.addEventListener('pageshow',e=>{if(e.persisted)poll();});
 async function write(data){
@@ -135,11 +152,11 @@ async function write(data){
 async function control(action,extra={}){
   await write({op:'control',action,current:state.current,version:state.version,...extra});
 }
-function go(target){
+function go(target,fetchLists=true){
   tab=target;
   for(const id of ['now','search','queue','lists'])$(id).hidden=id!==tab;
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===tab?'page':'false');
-  if(tab==='lists')showLibrary();
+  if(tab==='lists'&&fetchLists)showLibrary();
   render();window.scrollTo(0,0);
 }
 for(const [id,title] of Object.entries({now:'Playing',search:'Search',queue:'Queue',lists:'Playlists'})){
@@ -473,7 +490,11 @@ function saveDestination(rows){
 async function chooseList(where,rows){
   const view=++libraryView;
   sheet(destination(where),el('p','Opening playlists…'));
-  const data=await lists(where);
+  let data;
+  try{data=await lists(where);}catch(e){
+    if(view===libraryView&&$('sheet').open)sheet('Could not open playlists',el('p',e.message),btn('Retry',()=>chooseList(where,rows)));
+    return;
+  }
   if(view!==libraryView||!$('sheet').open)return;
   const options=data.lists.filter(l=>editable(where,l)).map(l=>btn(l.title+' · '+count(l.count),async()=>{
     const list=await openList(where,l.id);
@@ -517,8 +538,8 @@ async function changeList(where,list,action,change={}){
   source=where;
   if(action==='delete'){toast('Deleted the TV copy.');showLibrary();return;}
   selected=[];showSelection();
-  if(tab!=='lists')go('lists');libraryView++;listTabs();displayList(where,result);
-  toast(result.notice||'Saved · '+destination(where));
+  go('lists',false);libraryView++;listTabs();displayList(where,result);
+  if(!result.notice)toast('Saved · '+destination(where));
 }
 filters();
 if(session)poll();

@@ -100,7 +100,7 @@ public final class Phones {
         if(attempts.size()>=12)throw new Problem("Too many requests. Wait a minute.");
         if(devices.size()>=LIMIT)throw new Problem("Four phones are connected or waiting. Disconnect one on the TV.");
         attempts.addLast(now);
-        String label=name.replaceAll("[\\p{Cntrl}\\p{Cf}]","").trim();
+        String label=name.replaceAll("[\\p{Cntrl}\\p{Cf}\\p{Zl}\\p{Zp}]","").trim();
         if(label.isEmpty()||label.length()>32)throw new Problem("Enter a short phone name.");
         String code;
         do {code=Integer.toString(100000+random.nextInt(900000));} while(hasCode(code));

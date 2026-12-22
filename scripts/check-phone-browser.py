@@ -15,7 +15,7 @@ songs = [dict(id=f'video{i:06d}', title=f'Song {i} · A very long song title', a
 def exercise(browser, engine, width):
     page = browser.new_page(viewport={'width': width, 'height': 650}, is_mobile=True, has_touch=True)
     page.set_default_timeout(5000)
-    errors, writes = [], []
+    errors, writes, offline = [], [], False
     page.on('pageerror', lambda error: errors.append(str(error)))
     live = dict(tv='Living room television', version='1', current='entry1', queue=songs, rights=7,
                 rightsVersion=1, playing=False, running=False, next=True, previous=False, position=27000,
@@ -32,6 +32,9 @@ def exercise(browser, engine, width):
         data = req.post_data_json
         op = data['op']
         assert req.headers['x-tv-remote'] == '1'
+        if offline:
+            route.abort()
+            return
         if op != 'pair':
             assert req.headers['x-session'] == 'test'
         if 'seq' in data:
@@ -108,6 +111,13 @@ def exercise(browser, engine, width):
     page.wait_for_function('!writing')
     assert writes[-1]['action'] == 'add' and writes[-1]['ids'] == [songs[1]['id']]
     inspect('lists')
+    offline = True
+    expect(page.locator('#connection')).to_contain_text('Reconnecting')
+    assert 'Demo channel' not in page.locator('body').text_content()
+    assert page.locator('#app').evaluate('(node)=>node.inert')
+    offline = False
+    expect(page.locator('#connection')).to_contain_text('Connected')
+    expect(page.locator('#library')).to_contain_text('Demo channel')
     live.update(rights=0, rightsVersion=2, account='')
     expect(page.locator('#library')).to_contain_text('Choose Access')
     assert 'Demo channel' not in page.locator('body').text_content()

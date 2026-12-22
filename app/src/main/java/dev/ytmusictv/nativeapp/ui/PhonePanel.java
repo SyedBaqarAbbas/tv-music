@@ -110,8 +110,11 @@ final class PhonePanel implements RemoteHost.Listener {
         }
         for(Phone phone:host.devices()){
             LinearLayout row=box(true);
-            TextView name=NativeUi.text(tv,phone.name+"\n"+(phone.allowed()?access(phone):"Code  "+phone.code),12,NativeUi.INK);
-            name.setMaxLines(2);add(row,name,0,42);
+            // A long device name must never wrap over the approval code.
+            LinearLayout identity=box(false);
+            label(identity,phone.name,12,20).setSingleLine();
+            label(identity,phone.allowed()?access(phone):"Code  "+phone.code,12,20).setSingleLine();
+            add(row,identity,0,42);
             if(phone.allowed()){
                 action(row,"Access",80,()->permissions(phone));
                 action(row,"Remove",80,()->host.remove(phone));
