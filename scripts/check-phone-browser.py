@@ -17,7 +17,7 @@ def exercise(browser, engine, width):
     page.set_default_timeout(5000)
     errors, writes, offline = [], [], False
     page.on('pageerror', lambda error: errors.append(str(error)))
-    live = dict(tv='Living room television', version='1', current='entry1', queue=songs, rights=7,
+    live = dict(video=False, tv='Living room television', version='1', current='entry1', queue=songs, rights=7,
                 rightsVersion=1, playing=False, running=False, next=True, previous=False, position=27000,
                 duration=182000, repeat=0, shuffle=False, slots=196, undo=0, account='Demo channel')
     playlist = dict(title='Friday', tracks=songs[:2], id='demo', count=2, version='1', owner=True)
@@ -43,6 +43,15 @@ def exercise(browser, engine, width):
         if op == 'control' and data['action'] == 'reverse':
             assert data['current'] == live['current'] and data['version'] == live['version']
             live.update(queue=[songs[0], *songs[:0:-1]], version='2')
+        if op == 'control' and data['action'] == 'video':
+            live.update(video=data['value'])
+        if op == 'search' and data['kind'] == 'VIDEO':
+            assert data['q'] == 'a song'
+            route.fulfill(json={'tracks': [dict(songs[0], id='music_video', type='MUSIC_VIDEO', duration=230)], 'more': True})
+            return
+        if op == 'more':
+            route.fulfill(json={'tracks':[dict(songs[2],type='UPLOAD')], 'more':False})
+            return
         if op == 'art':
             assert data['key'] in {song['art'] for song in songs}
             route.fulfill(json={'image': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='})
@@ -102,6 +111,16 @@ def exercise(browser, engine, width):
     click('Play next')
     expect(page.locator('#selection')).to_be_hidden()
     assert writes[-1]['ids'] == [songs[i]['id'] for i in (2, 0)]
+    click('Videos', '#filters')
+    expect(page.locator('#results')).to_contain_text('Music video · 3:50')
+    click('Load more videos')
+    expect(page.locator('#results')).to_contain_text('Upload')
+    page.locator('#results .info').first.click()
+    click('Play now')
+    page.wait_for_function('!writing')
+    assert writes[-1]['ids'] == ['music_video']
+    click('Songs', '#filters')
+    expect(page.locator('#results .info')).to_have_count(len(songs))
     page.fill('#query', 'https://music.youtube.com/playlist?list=PL1234567890')
     click('Go')
     expect(page.get_by_text('2 unavailable.', exact=False)).to_be_visible()
@@ -131,6 +150,9 @@ def exercise(browser, engine, width):
     expect(page.locator('#library')).to_contain_text('Choose Access')
     assert 'Demo channel' not in page.locator('body').text_content()
     click('Playing', 'nav')
+    click('Use video')
+    expect(page.get_by_role('button', name='Use audio', exact=True)).to_be_visible()
+    assert writes[-1]['action'] == 'video' and writes[-1]['value']
     live.update(playing=True, running=True, problem='')
     click('Pause', '#transport')
     page.wait_for_function('!writing')

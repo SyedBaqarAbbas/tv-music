@@ -58,6 +58,8 @@ final class PlayerRemote {
             .put("playing",player.getPlayWhenReady()).put("running",player.isPlaying())
             .put("buffering",player.getPlaybackState()==Player.STATE_BUFFERING)
             .put("previous",player.hasPreviousMediaItem()).put("next",player.hasNextMediaItem())
+            .put("video",snapshot.getBoolean("video"))
+            .put("notice",player.getPlayerError()==null?snapshot.getString("error",""):"")
             .put("shuffle",snapshot.getBoolean("shuffle")).put("repeat",snapshot.getInt("repeat"))
             // The TV snapshot also carries nonfatal notices such as a switch to audio.
             .put("problem",player.getPlayerError()==null?"":"Playback interrupted. Retry or skip this song.")
@@ -103,6 +105,8 @@ final class PlayerRemote {
                 int mode=r.getInt("value");
                 if(mode<0||mode>2)throw new Problem("Choose a valid repeat mode.");
                 command(SET_REPEAT,repeatArgs(mode));return;
+            case "video":
+                command(SET_VIDEO,boolArgs(r.getBoolean("value")));return;
             case "shuffle":if(snapshot.getBoolean("shuffle")!=r.getBoolean("value"))
                 command(SET_SHUFFLE,boolArgs(r.getBoolean("value")));return;
             case "playNext":case "append":case "playNow":case "replace":

@@ -17,6 +17,35 @@ import org.robolectric.util.ReflectionHelpers;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 30, manifest = Config.NONE)
 public class PlayerRemoteTest {
+    @Test public void videoModeIsSharedWithoutChangingTheRecordingOrQueueVersion() throws Exception {
+        var service = Robolectric.buildService(NativePlaybackService.class).create();
+        Phones phones = new Phones();
+        try {
+            phones.panel(true);
+            var first = phones.request("One", 0);
+            var second = phones.request("Two", 0);
+            phones.allow(first, 0);
+            phones.allow(second, 0);
+            var engine = NativePlaybackService.foregroundPlayer();
+            var track = new NativeTrack("song_id_100", "Title", "Artist", "", 123, "", NativeTrack.Type.MUSIC_VIDEO);
+            engine.handle(NativePlaybackCommands.ADD_END, NativePlaybackCommands.trackArgs(track));
+            engine.player.seekTo(12500);
+            var remote = new PlayerRemote();
+            var initial = remote.state(first, "");
+            var change = new JSONObject().put("action","video").put("value",true);
+            assertThrows(Problem.class, () -> remote.apply(first, change));
+            remote.apply(first, change.put("current",initial.getString("current")));
+            var update = remote.state(second,initial.getString("version"));
+            assertTrue(update.getBoolean("video"));
+            assertEquals(12500, update.getLong("position"));
+            assertFalse(update.has("queue"));
+            assertEquals("MUSIC_VIDEO",remote.state(second,"").getJSONArray("queue").getJSONObject(0).getString("type"));
+        } finally {
+            phones.clear();
+            service.destroy();
+        }
+    }
+
     @Test public void reverseUsesTheDisplayedQueueVersion() throws Exception {
         var service = Robolectric.buildService(NativePlaybackService.class).create();
         Phones phones = new Phones();
