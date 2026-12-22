@@ -1,0 +1,64 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="234dp" android:height="164dp" android:viewportWidth="234" android:viewportHeight="164">
+    <!-- Cropped vinyl on the right of the profile banner. No bitmap or animation. -->
+    <clip-path android:pathData="M0,0 H220 Q234,0 234,14 V150 Q234,164 220,164 H0 Z"/>
+    <group android:translateX="155" android:translateY="82">
+        <path android:pathData="M-145 0a145 145 0 1,0 290,0a145 145 0 1,0 -290,0">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="radial" android:centerX="0" android:centerY="0" android:gradientRadius="145"
+                    android:startColor="#4787FF" android:endColor="#004787FF"/>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M-120 0a120 120 0 1,0 240,0a120 120 0 1,0 -240,0"
+            android:strokeColor="#557299DE" android:strokeWidth="1">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="sweep" android:centerX="0" android:centerY="0">
+                    <item android:offset="0" android:color="#111529"/>
+                    <item android:offset=".12" android:color="#0A0C19"/>
+                    <item android:offset=".18" android:color="#495783"/>
+                    <item android:offset=".25" android:color="#191E35"/>
+                    <item android:offset=".44" android:color="#0B0C17"/>
+                    <item android:offset=".56" android:color="#1B2547"/>
+                    <item android:offset=".65" android:color="#536693"/>
+                    <item android:offset=".72" android:color="#1B2343"/>
+                    <item android:offset=".85" android:color="#0C1020"/>
+                    <item android:offset="1" android:color="#111529"/>
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:strokeColor="#34101121" android:strokeWidth="2" android:pathData="
+            M-116,0a116,116 0 1,0 232,0a116,116 0 1,0 -232,0
+            M-112,0a112,112 0 1,0 224,0a112,112 0 1,0 -224,0
+            M-108,0a108,108 0 1,0 216,0a108,108 0 1,0 -216,0
+            M-104,0a104,104 0 1,0 208,0a104,104 0 1,0 -208,0
+            M-100,0a100,100 0 1,0 200,0a100,100 0 1,0 -200,0
+            M-96,0a96,96 0 1,0 192,0a96,96 0 1,0 -192,0
+            M-92,0a92,92 0 1,0 184,0a92,92 0 1,0 -184,0
+            M-88,0a88,88 0 1,0 176,0a88,88 0 1,0 -176,0
+            M-84,0a84,84 0 1,0 168,0a84,84 0 1,0 -168,0
+            M-80,0a80,80 0 1,0 160,0a80,80 0 1,0 -160,0
+            M-76,0a76,76 0 1,0 152,0a76,76 0 1,0 -152,0
+            M-72,0a72,72 0 1,0 144,0a72,72 0 1,0 -144,0
+            M-68,0a68,68 0 1,0 136,0a68,68 0 1,0 -136,0
+            M-64,0a64,64 0 1,0 128,0a64,64 0 1,0 -128,0
+            M-60,0a60,60 0 1,0 120,0a60,60 0 1,0 -120,0
+            M-56,0a56,56 0 1,0 112,0a56,56 0 1,0 -112,0"/>
+        <path android:strokeColor="#27769FFC" android:strokeWidth=".72" android:pathData="
+            M-114,0a114,114 0 1,0 228,0a114,114 0 1,0 -228,0
+            M-94,0a94,94 0 1,0 188,0a94,94 0 1,0 -188,0
+            M-78,0a78,78 0 1,0 156,0a78,78 0 1,0 -156,0
+            M-62,0a62,62 0 1,0 124,0a62,62 0 1,0 -124,0
+            M-52,0a52,52 0 1,0 104,0a52,52 0 1,0 -104,0"/>
+        <path android:pathData="M-43 0a43 43 0 1,0 86,0a43 43 0 1,0 -86,0">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="-32" android:startY="-32" android:endX="30" android:endY="36"
+                    android:startColor="#81C9FF" android:centerColor="#3679F0" android:endColor="#4133A9"/>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M-38 0a38 38 0 1,0 76,0a38 38 0 1,0 -76,0"
+            android:strokeColor="#66FFFFFF" android:strokeWidth=".75"/>
+        <path android:fillColor="#111429" android:pathData="M-5 0a5 5 0 1,0 10,0a5 5 0 1,0 -10,0"/>
+        <path android:fillColor="#E6FFFFFF" android:pathData="M-7 -21h2v7h-2zM-3 -26h2v12h-2zM1 -23h2v9h-2zM5 -19h2v5h-2z"/>
+    </group>
+</vector>
