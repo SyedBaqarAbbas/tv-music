@@ -363,7 +363,7 @@ public final class NativeTvActivity extends Activity {
         LinearLayout tabs=row();
         artistSongsTab=chip(tabs,"Songs",()->selectArtistTab(true,true));
         artistReleasesTab=chip(tabs,"Releases",()->selectArtistTab(false,true));
-        playArtist=chip(tabs,"Play all",this::playArtistSongs);
+        playArtist=chip(tabs,getString(R.string.play_all),this::playArtistSongs);
         playArtist.setEnabled(false);artistSongsTab.setEnabled(false);artistReleasesTab.setSelected(true);
         page.addView(tabs,box(-1,46));
         artistList=recycler(artistAlbumRows);page.addView(artistList,flexVertical());return page;
@@ -386,29 +386,33 @@ public final class NativeTvActivity extends Activity {
             if(rows.getItemCount()>0)focusRow(artistList,0,true,0);
         }
     }
+    private void setArtistPlayLoading(boolean loading){
+        loadingArtistPlay=loading;
+        playArtist.setText(loading?R.string.loading:R.string.play_all);
+    }
     private void cancelArtistPlay(){
         if(!loadingArtistPlay)return;
         provider.cancelPending();
-        loadingArtistPlay=false;playArtist.setText("Play all");
+        setArtistPlayLoading(false);
         status.setText(artistStatus());
     }
     private void playArtistSongs(){
         if(loadingArtistPlay||!artistLoaded||artistSongRows.page==null)return;
-        if(controller==null){status.setText("Player is connecting. Try again shortly.");return;}
+        if(controller==null){status.setText(R.string.player_connecting);return;}
         artistSongRows.stopPaging();
-        loadingArtistPlay=true;playArtist.setText("Loading…");
-        status.setText("Loading songs by "+selectedArtist.title+"…");
+        setArtistPlayLoading(true);
+        status.setText(getString(R.string.loading_artist_songs,selectedArtist.title));
         provider.allArtistSongs(artistSongRows.page,NativePlaybackCommands.QUEUE_LIMIT,new NativeMusicProvider.Callback<List<NativeTrack>>(){
             public void onSuccess(List<NativeTrack> songs){
-                loadingArtistPlay=false;playArtist.setText("Play all");
+                setArtistPlayLoading(false);
                 if(destroyed||isFinishing()||!foreground||screen!=Screen.ARTIST)return;
                 String message=songs.size()==NativePlaybackCommands.QUEUE_LIMIT
-                        ?"Playing the first "+songs.size()+" songs · Queue limit reached":"Playing "+selectedArtist.title;
+                        ?getString(R.string.playing_queue_limit,songs.size()):getString(R.string.playing_artist,selectedArtist.title);
                 send(NativePlaybackCommands.PLAY_COLLECTION,NativePlaybackCommands.collectionArgs(songs),message);
                 show(Screen.NOW,true);
             }
             public void onError(String message){
-                loadingArtistPlay=false;playArtist.setText("Play all");status.setText(message);
+                setArtistPlayLoading(false);status.setText(message);
             }
         });
     }
@@ -826,7 +830,7 @@ public final class NativeTvActivity extends Activity {
                 :"Play all replaces the queue. Next and Add keep your current track.");
     }
     private void queueAlbum(String action){
-        if(controller==null){status.setText("Player is connecting. Try again shortly.");return;}
+        if(controller==null){status.setText(R.string.player_connecting);return;}
         if(!albumLoaded||albumTracks.isEmpty()){status.setText("Wait for the album to load, then try again.");return;}
         try{
             Bundle args=NativePlaybackCommands.collectionArgs(new ArrayList<>(albumTracks));
@@ -860,7 +864,7 @@ public final class NativeTvActivity extends Activity {
     }
     private void queueTrack(NativeTrack track,String action){
         cancelArtistPlay();
-        if(controller==null){status.setText("Player is connecting. Try again shortly.");return;}
+        if(controller==null){status.setText(R.string.player_connecting);return;}
         send(action,NativePlaybackCommands.trackArgs(track),action.equals(NativePlaybackCommands.PLAY_NEXT)?"Playing next: "+track.title
                 :action.equals(NativePlaybackCommands.ADD_END)?"Added to queue: "+track.title:"");
         if(action.equals(NativePlaybackCommands.PLAY_NOW))show(Screen.NOW,true);
