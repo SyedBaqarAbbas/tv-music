@@ -20,7 +20,7 @@ final class Library {
     }
     static String title(JSONObject r)throws JSONException{
         String value=r.getString("title").trim();
-        if(value.isEmpty()||value.length()>100||value.matches(".*[\\p{Cntrl}].*"))throw new Problem("Choose a name of 1–100 characters.");
+        if(value.isEmpty()||value.length()>100||value.matches("(?s).*[\\p{Cntrl}\\p{Cf}].*"))throw new Problem("Choose a name of 1–100 characters.");
         return value;
     }
     private JSONObject read(String id)throws Exception{
