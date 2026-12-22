@@ -9,6 +9,7 @@ import androidx.media3.datasource.HttpUtil;
 import androidx.media3.datasource.TransferListener;
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.util.List;
 import java.util.Map;
 
@@ -20,19 +21,75 @@ import java.util.Map;
 final class RangeMediaDataSource implements DataSource {
     private final HttpDataSource http;
     private final int firstBytes, chunkBytes;
+    private final Prefix prefix;
+    private boolean readingPrefix;
     private DataSpec range;
     private long consumed, remaining;
 
     RangeMediaDataSource(HttpDataSource http, int firstBytes, int chunkBytes) {
+        this(http, firstBytes, chunkBytes, null);
+    }
+
+    RangeMediaDataSource(HttpDataSource http, int firstBytes, int chunkBytes, Prefix prefix) {
+        this.prefix = prefix;
         this.http = http;
         this.firstBytes = firstBytes;
         this.chunkBytes = chunkBytes;
     }
 
+    /** A verified first range of one exact stream, with its original seekable length. */
+    static final class Prefix {
+        final Uri uri;
+        final byte[] bytes;
+        final long total;
+
+        private Prefix(Uri uri, byte[] bytes, long total) {
+            this.uri = uri;
+            this.bytes = bytes;
+            this.total = total;
+        }
+
+        static Prefix fetch(HttpDataSource http, Uri uri, int limit) throws IOException {
+            try {
+                http.open(new DataSpec(uri).subrange(0, limit));
+                long total = rangeLength(http, 0);
+                if (total <= 0) return null; // Never fall back to a full download during speculation.
+                byte[] bytes = new byte[(int) Math.min(total, limit)];
+                for (int offset = 0; offset < bytes.length;) {
+                    if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+                    int read = http.read(bytes, offset, bytes.length - offset);
+                    if (read <= 0) return null;
+                    offset += read;
+                }
+                return new Prefix(uri, bytes, total);
+            } finally {
+                http.close();
+            }
+        }
+    }
+
+    private static long rangeLength(HttpDataSource http, long start) {
+        if (http.getResponseCode() != 206) return C.LENGTH_UNSET;
+        for (Map.Entry<String, List<String>> header : http.getResponseHeaders().entrySet()) {
+            if (!"Content-Range".equalsIgnoreCase(header.getKey()) || header.getValue().isEmpty()) continue;
+            String value = header.getValue().get(0);
+            if (value.startsWith("bytes " + start + "-")) return HttpUtil.getDocumentSize(value);
+        }
+        return C.LENGTH_UNSET;
+    }
+
     @Override public long open(DataSpec spec) throws IOException {
+        readingPrefix = false;
         range = null;
         if (spec.length != C.LENGTH_UNSET || spec.httpMethod != DataSpec.HTTP_METHOD_GET) {
             return http.open(spec);
+        }
+        if (prefix != null && spec.uri.equals(prefix.uri) && spec.position < prefix.bytes.length) {
+            readingPrefix = true;
+            range = spec;
+            consumed = 0;
+            remaining = prefix.total - spec.position;
+            return remaining;
         }
         return openRange(spec, firstBytes);
     }
@@ -41,18 +98,12 @@ final class RangeMediaDataSource implements DataSource {
         range = null;
         try {
             http.open(spec.subrange(0, size));
-            if (http.getResponseCode() == 206) {
-                for (Map.Entry<String, List<String>> header : http.getResponseHeaders().entrySet()) {
-                    if (!"Content-Range".equalsIgnoreCase(header.getKey()) || header.getValue().isEmpty()) continue;
-                    String value = header.getValue().get(0);
-                    long total = HttpUtil.getDocumentSize(value);
-                    if (total > spec.position && value.startsWith("bytes " + spec.position + "-")) {
-                        range = spec;
-                        consumed = 0;
-                        remaining = total - spec.position;
-                        return remaining;
-                    }
-                }
+            long total = rangeLength(http, spec.position);
+            if (total > spec.position) {
+                range = spec;
+                consumed = 0;
+                remaining = total - spec.position;
+                return remaining;
             }
         } catch (HttpDataSource.InvalidResponseCodeException e) {
             if (e.responseCode != 400 && e.responseCode != 403 && e.responseCode != 416) throw e;
@@ -65,6 +116,18 @@ final class RangeMediaDataSource implements DataSource {
     @Override public int read(byte[] buffer, int offset, int length) throws IOException {
         if (length == 0) return 0;
         if (range != null && remaining == 0) return C.RESULT_END_OF_INPUT;
+        if (readingPrefix) {
+            int start = (int) (range.position + consumed);
+            int copied = Math.min(length, prefix.bytes.length - start);
+            if (copied > 0) {
+                System.arraycopy(prefix.bytes, start, buffer, offset, copied);
+                consumed += copied;
+                remaining -= copied;
+                return copied;
+            }
+            readingPrefix = false;
+            openRange(range.subrange(consumed), Math.min(chunkBytes, remaining));
+        }
         int count = http.read(buffer, offset, length);
         if (range != null && count == C.RESULT_END_OF_INPUT) {
             if (consumed == 0) throw new EOFException("Empty media range");
@@ -81,9 +144,10 @@ final class RangeMediaDataSource implements DataSource {
     }
 
     @Override public void addTransferListener(TransferListener listener) { http.addTransferListener(listener); }
-    @Override public Uri getUri() { return http.getUri(); }
+    @Override public Uri getUri() { return readingPrefix ? prefix.uri : http.getUri(); }
     @Override public Map<String, List<String>> getResponseHeaders() { return http.getResponseHeaders(); }
     @Override public void close() throws IOException {
+        readingPrefix = false;
         range = null;
         http.close();
     }

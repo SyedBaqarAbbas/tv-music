@@ -89,4 +89,39 @@ public class RangeMediaDataSourceTest {
             }
         }
     }
+
+    @Test public void cachedStartIsSeekableAndContinuesWithoutRequestingTheSameBytes() throws Exception {
+        byte[] song = new byte[90_000];
+        new Random(2).nextBytes(song);
+        try (var server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            server.setSoTimeout(5000);
+            var requests = new FutureTask<>(() -> List.of(serve(server.accept(), song), serve(server.accept(), song),
+                    serve(server.accept(), song), serve(server.accept(), song)));
+            new Thread(requests).start();
+            String base = "http://127.0.0.1:" + server.getLocalPort();
+            Uri uri = Uri.parse(base + "/range");
+            var factory = new DefaultHttpDataSource.Factory();
+            var prefix = RangeMediaDataSource.Prefix.fetch(factory.createDataSource(), uri, 65536);
+            assertNotNull(prefix);
+            var source = new RangeMediaDataSource(factory.createDataSource(), 65536, 81920, prefix);
+            try {
+                assertEquals(song.length, source.open(new DataSpec(uri)));
+                assertEquals(uri, source.getUri());
+                assertArrayEquals(Arrays.copyOf(song, 65536), DataSourceUtil.readExactly(source, 65536));
+                source.close();
+                assertEquals(song.length - 123, source.open(new DataSpec(uri).subrange(123)));
+                assertArrayEquals(Arrays.copyOfRange(song, 123, song.length), DataSourceUtil.readToEnd(source));
+                source.close();
+                // Another URL must never inherit the first response.
+                source.open(new DataSpec(Uri.parse(base + "/different")));
+                assertArrayEquals(Arrays.copyOf(song, 10), DataSourceUtil.readExactly(source, 10));
+                source.close();
+                assertNull(RangeMediaDataSource.Prefix.fetch(factory.createDataSource(), Uri.parse(base + "/ignore"), 65536));
+                assertEquals(List.of("bytes=0-65535", "bytes=65536-89999", "bytes=0-65535", "bytes=0-65535"),
+                        requests.get(5, TimeUnit.SECONDS));
+            } finally {
+                source.close();
+            }
+        }
+    }
 }
