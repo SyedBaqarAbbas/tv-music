@@ -137,7 +137,7 @@ public final class NativeTvActivity extends Activity {
     private final QueueRows queueRows=new QueueRows();
     private Screen screen=Screen.HOME;
     private NativeTrack playing;
-    private boolean foreground,resumed,videoMode,lyricsShown,shuffle,background,snapshotInFlight;
+    private boolean foreground,resumed,videoMode,lyricsShown,shuffle,background,snapshotInFlight,snapshotPending;
     private int repeat;
     private long searchGeneration,libraryGeneration;
     private String moving="",moveCurrent="",lastError="",actionError="";
@@ -155,6 +155,7 @@ public final class NativeTvActivity extends Activity {
     private final Player.Listener playerListener=new Player.Listener(){
         @Override public void onEvents(Player player,Player.Events events){
             if(!foreground||destroyed)return;
+            if(events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)&&lyricsShown)updateLyrics();
             updateTransport();requestSnapshot();scheduleClock();
         }
     };
@@ -916,11 +917,14 @@ public final class NativeTvActivity extends Activity {
         if(action.equals(NativePlaybackCommands.PLAY_NOW))show(Screen.NOW,true);
     }
     private void requestSnapshot(){
-        if(!foreground||destroyed||controller==null||snapshotInFlight)return;snapshotInFlight=true;
+        if(!foreground||destroyed||controller==null)return;
+        if(snapshotInFlight){snapshotPending=true;return;}
+        snapshotInFlight=true;snapshotPending=false;
         ListenableFuture<SessionResult> future=controller.sendCustomCommand(NativePlaybackCommands.command(NativePlaybackCommands.SNAPSHOT),Bundle.EMPTY);
         future.addListener(()->{
             snapshotInFlight=false;if(!foreground||destroyed||controller==null||isFinishing())return;
             try{applySnapshot(future.get().extras);}catch(Exception ignored){}
+            if(snapshotPending)requestSnapshot();
         },uiExecutor);
     }
     private void applySnapshot(Bundle snapshot){
@@ -987,7 +991,7 @@ public final class NativeTvActivity extends Activity {
         int width=lyricsShown&&!fullscreen?dp(280):ViewGroup.LayoutParams.MATCH_PARENT;
         if(nowIdentity.getLayoutParams().width!=width){nowIdentity.getLayoutParams().width=width;nowIdentity.requestLayout();}
         sizeMediaFrame();
-        lyrics.showTrack(playing,screen==Screen.NOW&&lyricsShown&&resumed&&foreground&&!fullscreen);
+        updateLyrics();
         artwork.setVisibility(videoMode?View.GONE:View.VISIBLE);video.setVisibility(videoMode?View.VISIBLE:View.GONE);
         if(screen==Screen.NOW&&foreground&&!videoMode)artwork.load(playing==null?"":playing.thumbnailUrl);
         else if(videoMode)artwork.stopLoading();
@@ -1000,6 +1004,16 @@ public final class NativeTvActivity extends Activity {
         int height=videoMode?mediaStage.getHeight():width;
         FrameLayout.LayoutParams bounds=(FrameLayout.LayoutParams)artFrame.getLayoutParams();
         if(bounds.width!=width||bounds.height!=height){bounds.width=width;bounds.height=height;bounds.gravity=Gravity.CENTER;artFrame.setLayoutParams(bounds);}
+    }
+    private void updateLyrics(){
+        boolean visible=screen==Screen.NOW&&lyricsShown&&resumed&&foreground&&!fullscreen;
+        NativeTrack selected=playing;
+        if(visible&&controller!=null){
+            // Session snapshots and Media3 timeline events can arrive in either order.
+            var item=controller.getCurrentMediaItem();
+            if(item==null||!item.mediaId.equals(currentEntryId()))selected=null;
+        }
+        lyrics.showTrack(selected,visible);
     }
     private void updateTransport(){
         video.setKeepScreenOn(fullscreen&&foreground&&controller!=null&&controller.isPlaying());

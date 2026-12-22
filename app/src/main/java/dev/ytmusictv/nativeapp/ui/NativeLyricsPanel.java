@@ -92,12 +92,13 @@ public final class NativeLyricsPanel extends LinearLayout {
     }
     private String lookupKey(){
         if(track==null)return "";
-        int duration=track.durationSeconds>0?track.durationSeconds:(int)Math.round(clock.duration()/1000d);
+        long actual=clock.duration();
+        int duration=actual>0?(int)Math.round(actual/1000d):lookupDuration>0?lookupDuration:track.durationSeconds;
         if(duration<1||duration>3600)duration=0;
         // Unknown → known is a new recording signature. Ignore tiny container
         // duration corrections rather than repeating network work every tick.
-        if(duration>0&&(lookupDuration==0||Math.abs(duration-lookupDuration)>2))lookupDuration=duration;
-        return track.videoId+"\n"+track.title+"\n"+track.artist+"\n"+track.album+"\n"+lookupDuration;
+        if(duration>0&&(lookupDuration==0||Math.abs(duration-lookupDuration)>1))lookupDuration=duration;
+        return track.videoId+"\n"+track.type+"\n"+track.title+"\n"+track.artist+"\n"+track.album+"\n"+lookupDuration;
     }
     private void load(boolean force){
         if(!visible||track==null)return;
@@ -110,6 +111,7 @@ public final class NativeLyricsPanel extends LinearLayout {
         try{
             metadata.put("trackId",id);metadata.put("title",track.title);metadata.put("artist",track.artist);
             metadata.put("album",track.album);metadata.put("duration",lookupDuration);
+            metadata.put("recordingType",track.type.name());metadata.put("videoRecording",track.isVideoSource);
             metadata.put("retryNonce",force?retry:0);
         }catch(Exception ignored){}
         repository.request(metadata,payload->{

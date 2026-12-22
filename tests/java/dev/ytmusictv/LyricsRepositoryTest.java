@@ -17,12 +17,12 @@ public final class LyricsRepositoryTest {
     private static final String COMPLETE = "[00:02]" + FULL_TEXT.replace("\n", "\n[00:20]");
 
     public static void main(String[] args) throws Exception {
-        Method usable = method("usableRecord", JSONObject.class, String.class, String.class, int.class, int.class);
-        Method select = method("select", JSONArray.class, String.class, String.class, String.class, int.class);
+        Method usable = method("usableRecord", JSONObject.class, String.class, String.class, String.class, int.class, boolean.class, int.class);
+        Method select = method("select", JSONArray.class, String.class, String.class, String.class, int.class, boolean.class);
         Method fallback = method("fullerFallback", JSONObject.class, JSONObject.class);
         try (LyricsRepository repository = new LyricsRepository(null)) {
             JSONObject partial = record(223, "[00:02]Opening fragment", FULL_TEXT);
-            JSONObject plain = (JSONObject) usable.invoke(repository, partial, "Synthetic song", "Synthetic artist", 223, 200);
+            JSONObject plain = (JSONObject) usable.invoke(repository, partial, "Synthetic song", "Synthetic artist", "Exact album", 223, false, 200);
             check("plain".equals(plain.getString("status")));
             check(plain.getString("syncedLyrics").isEmpty());
             check(FULL_TEXT.equals(plain.getString("plainLyrics")));
@@ -33,22 +33,35 @@ public final class LyricsRepositoryTest {
             JSONObject otherRecording = record(204, COMPLETE, FULL_TEXT);
             JSONObject chosen = (JSONObject) select.invoke(repository,
                     new JSONArray().put(partial).put(otherRecording).put(complete),
-                    "Synthetic song", "Synthetic artist", "Exact album", 223);
+                    "Synthetic song", "Synthetic artist", "Exact album", 223, false);
             check(chosen == complete); // complete compatible timing beats the exact but partial record
-            JSONObject timed = (JSONObject) usable.invoke(repository, chosen, "Synthetic song", "Synthetic artist", 223, 200);
+            JSONObject timed = (JSONObject) usable.invoke(repository, chosen, "Synthetic song", "Synthetic artist", "Exact album", 223, false, 200);
             check("synced".equals(timed.getString("status")));
             JSONObject untimed = (JSONObject) usable.invoke(repository, otherRecording,
-                    "Synthetic song", "Synthetic artist", 223, 200);
+                    "Synthetic song", "Synthetic artist", "Exact album", 223, false, 200);
             check("plain".equals(untimed.getString("status")) && !untimed.getBoolean("timingMatched"));
             check(fallback.invoke(null, plain, untimed) == plain);
 
+            JSONObject video = (JSONObject) usable.invoke(repository, record(223, COMPLETE, ""),
+                    "Synthetic song", "Synthetic artist", "", 223, true, 200);
+            check(!video.getBoolean("timingMatched") && video.getString("syncedLyrics").isEmpty());
+            check(video.getString("plainLyrics").equals(FULL_TEXT));
+            JSONObject sameRelease = (JSONObject) usable.invoke(repository, record(223, COMPLETE, FULL_TEXT),
+                    "Synthetic song", "Synthetic artist", "Exact album", 223, true, 200);
+            check(sameRelease.getBoolean("timingMatched"));
+            JSONObject concert = (JSONObject) usable.invoke(repository, record(223, COMPLETE, FULL_TEXT),
+                    "Synthetic song", "Synthetic artist", "Live in London", 223, false, 200);
+            check(!concert.getBoolean("timingMatched"));
+            check(usable.invoke(repository, complete, "Synthetic song (Remix)", "Synthetic artist",
+                    "Exact album", 223, false, 200) == null);
+
             JSONObject instrumental = (JSONObject) usable.invoke(repository,
-                    record(223, "", "").put("instrumental", true), "Synthetic song", "Synthetic artist", 223, 200);
+                    record(223, "", "").put("instrumental", true), "Synthetic song", "Synthetic artist", "Exact album", 223, false, 200);
             check("instrumental".equals(instrumental.getString("status")));
             check(fallback.invoke(null, plain, instrumental) == plain); // conflicting flag cannot erase vocal text
             JSONObject interlude = (JSONObject) usable.invoke(repository,
                     record(223, "[00:02]One vocal phrase", "One vocal phrase"),
-                    "Synthetic song", "Synthetic artist", 223, 200);
+                    "Synthetic song", "Synthetic artist", "Exact album", 223, false, 200);
             check("synced".equals(interlude.getString("status"))); // duration alone does not reject sparse vocals
         }
         System.out.println("Lyrics provider policy checks passed: " + checks);

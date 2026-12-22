@@ -52,14 +52,15 @@ public final class LyricsRepository implements AutoCloseable {
         final String album = field(metadata, "album");
         final int duration = (int) Math.round(metadata.optDouble("duration", 0));
         final int retryNonce = Math.max(0, metadata.optInt("retryNonce", 0));
-        final String key = title + "\n" + artist + "\n" + album + "\n" + duration;
+        final boolean video = metadata.optBoolean("videoRecording");
+        final String key = trackId + "\n" + field(metadata, "recordingType") + "\n" + video + "\n" + title + "\n" + artist + "\n" + album + "\n" + duration;
         final long token = generation.incrementAndGet();
         try {
             worker.execute(() -> {
                 if (cancelled(token)) return;
                 JSONObject result = retryNonce > 0 ? null : cache.get(key);
                 if (result == null) {
-                    result = fetch(title, artist, album, duration, token);
+                    result = fetch(title, artist, album, duration, video, token);
                     if (!cancelled(token) && !"error".equals(result.optString("status"))) cache.put(key, result);
                 }
                 if (cancelled(token)) return;
@@ -77,12 +78,12 @@ public final class LyricsRepository implements AutoCloseable {
         }
     }
 
-    private JSONObject fetch(String title, String artist, String album, int duration, long token) {
+    private JSONObject fetch(String title, String artist, String album, int duration, boolean video, long token) {
         if (title.isEmpty() || artist.isEmpty()) return status("missing", "Play a song to load lyrics.", 0);
         try {
             Response exact = lookup("exact", signature(title, artist, album, duration), false, token);
             if (exact.failure != null) return exact.failure;
-            JSONObject found = usableRecord(exact.record, title, artist, duration, exact.code);
+            JSONObject found = usableRecord(exact.record, title, artist, album, duration, video, exact.code);
             if (found != null && !found.optBoolean("syncedIncomplete")) return found;
             JSONObject fallback = found;
             String cleanedTitle = LyricsMatcher.cleanTitle(title, artist);
@@ -93,7 +94,7 @@ public final class LyricsRepository implements AutoCloseable {
                     || !title.equals(cleanedTitle) || !artist.equals(cleanedArtist)) {
                 Response cleaned = lookup("normalized", signature(cleanedTitle, cleanedArtist, "", 0), false, token);
                 if (cleaned.failure != null) return fallback != null ? fallback : cleaned.failure;
-                found = usableRecord(cleaned.record, title, artist, duration, cleaned.code);
+                found = usableRecord(cleaned.record, title, artist, album, duration, video, cleaned.code);
                 if (found != null && "synced".equals(found.optString("status"))) return found;
                 if (fallback == null && found != null && !found.optBoolean("syncedIncomplete")) return found;
                 fallback = fullerFallback(fallback, found);
@@ -102,8 +103,8 @@ public final class LyricsRepository implements AutoCloseable {
             Response searched = lookup("search", "/search?track_name=" + encode(cleanedTitle)
                     + "&artist_name=" + encode(cleanedArtist), true, token);
             if (searched.failure != null) return fallback != null ? fallback : searched.failure;
-            found = usableRecord(select(searched.records, title, artist, album, duration),
-                    title, artist, duration, searched.code);
+            found = usableRecord(select(searched.records, title, artist, album, duration, video),
+                    title, artist, album, duration, video, searched.code);
             if (found != null && "synced".equals(found.optString("status"))) return found;
             fallback = fullerFallback(fallback, found);
             return fallback != null ? fallback : status("missing", "No matching lyrics found for this recording.", searched.code);
@@ -185,7 +186,23 @@ public final class LyricsRepository implements AutoCloseable {
         }
     }
 
-    private JSONObject select(JSONArray records, String title, String artist, String album, int duration) {
+    private static boolean compatibleTiming(JSONObject record, String album, int duration, boolean video) {
+        double seconds = record.optDouble("duration", 0);
+        if (!LyricsMatcher.timingMatches(duration, seconds)) return false;
+        String release = LyricsMatcher.normalize(album);
+        String candidate = LyricsMatcher.normalize(field(record, "albumName"));
+        boolean sameRelease = !release.isEmpty() && release.equals(candidate);
+        // A video can have dialogue or an intro even at a similar total length.
+        // Only apply cues when the release and the runtime independently agree.
+        if (video) return sameRelease && Math.abs(duration - seconds) <= 1;
+        if (sameRelease || release.isEmpty() || candidate.isEmpty()) return true;
+        // Ordinary reissues can share a master. Be stricter across releases,
+        // especially when a different performance is identified only in the album.
+        return Math.abs(duration - seconds) <= 1
+                && !(release + " " + candidate).matches(".*\\b(live|acoustic|remix|cover|instrumental|sped up|slowed)\\b.*");
+    }
+
+    private JSONObject select(JSONArray records, String title, String artist, String album, int duration, boolean video) {
         JSONObject best = null;
         double bestScore = -Double.MAX_VALUE;
         int count = records == null ? 0 : Math.min(records.length(), MAX_SEARCH_RESULTS);
@@ -193,7 +210,7 @@ public final class LyricsRepository implements AutoCloseable {
             JSONObject record = records.optJSONObject(index);
             if (record == null || !matches(record, title, artist) || !hasLyrics(record)) continue;
             double candidateDuration = record.optDouble("duration", 0);
-            boolean timed = LyricsMatcher.timingMatches(duration, candidateDuration);
+            boolean timed = compatibleTiming(record, album, duration, video);
             double distance = Double.isFinite(candidateDuration) && candidateDuration > 0 && duration > 0
                     ? Math.min(Math.abs(duration - candidateDuration), 600) : 600;
             String synced = text(record, "syncedLyrics"), plain = text(record, "plainLyrics");
@@ -207,9 +224,9 @@ public final class LyricsRepository implements AutoCloseable {
         return best;
     }
 
-    private JSONObject usableRecord(JSONObject record, String title, String artist, int duration, int code) throws Exception {
+    private JSONObject usableRecord(JSONObject record, String title, String artist, String album, int duration, boolean video, int code) throws Exception {
         if (record == null || !matches(record, title, artist) || !hasLyrics(record)) return null;
-        boolean timed = LyricsMatcher.timingMatches(duration, record.optDouble("duration", 0));
+        boolean timed = compatibleTiming(record, album, duration, video);
         if (record.optBoolean("instrumental") && timed) return status("instrumental", "Instrumental track", code);
         String synced = text(record, "syncedLyrics");
         String plain = text(record, "plainLyrics");
@@ -221,7 +238,7 @@ public final class LyricsRepository implements AutoCloseable {
             synced = "";
         }
         JSONObject payload = status(!synced.isEmpty() ? "synced" : "plain", timed
-                ? "Lyrics loaded." : "Untimed lyrics for another recording. The video timing does not match.", code);
+                ? "Lyrics loaded." : "Showing untimed lyrics because the recording could not be matched.", code);
         payload.put("syncedLyrics", synced);
         payload.put("plainLyrics", plain);
         payload.put("timingMatched", timed);
