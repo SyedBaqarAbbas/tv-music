@@ -59,7 +59,8 @@ final class PlayerRemote {
             .put("buffering",player.getPlaybackState()==Player.STATE_BUFFERING)
             .put("previous",player.hasPreviousMediaItem()).put("next",player.hasNextMediaItem())
             .put("shuffle",snapshot.getBoolean("shuffle")).put("repeat",snapshot.getInt("repeat"))
-            .put("problem",snapshot.getString("error","").isEmpty()&&player.getPlayerError()==null?"":"Playback interrupted. Retry or skip this song.")
+            // The TV snapshot also carries nonfatal notices such as a switch to audio.
+            .put("problem",player.getPlayerError()==null?"":"Playback interrupted. Retry or skip this song.")
             .put("slots",200-queue.size()).put("undo",left>0?snapshot.getLong("undoNumber"):0)
             .put("undoMs",left).put("undoCount",snapshot.getInt("undoCount"));
         if(!version.equals(known)){

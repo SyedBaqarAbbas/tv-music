@@ -1,0 +1,48 @@
+package dev.ytmusictv.nativeapp.remote;
+
+import static org.junit.Assert.*;
+
+import dev.ytmusictv.nativeapp.model.NativeTrack;
+import dev.ytmusictv.nativeapp.playback.NativePlaybackCommands;
+import dev.ytmusictv.nativeapp.playback.NativePlaybackEngine;
+import dev.ytmusictv.nativeapp.playback.NativePlaybackService;
+import org.json.JSONObject;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 30, manifest = Config.NONE)
+public class PlayerRemoteTest {
+    @Test public void audioFallbackKeepsPhoneTransportAvailable() throws Exception {
+        var service = Robolectric.buildService(NativePlaybackService.class).create();
+        Phones phones = new Phones();
+        try {
+            phones.panel(true);
+            Phones.Phone phone = phones.request("Test phone", 0);
+            phones.allow(phone, 0);
+            NativePlaybackEngine engine = NativePlaybackService.foregroundPlayer();
+            NativeTrack track = new NativeTrack("song_id_100", "Song", "Artist", "", 60, "", false);
+            engine.handle(NativePlaybackCommands.ADD_END, NativePlaybackCommands.trackArgs(track));
+            engine.player.setPlayWhenReady(true);
+            // Simulate the video resolver's notice without loading a network source.
+            ReflectionHelpers.setField(engine, "error", "Video is unavailable for this recording. Audio is playing.");
+            assertFalse(engine.snapshot().getString("error", "").isEmpty());
+            assertNull(engine.player.getPlayerError());
+
+            PlayerRemote remote = new PlayerRemote();
+            JSONObject state = remote.state(phone, "");
+            assertTrue(state.getBoolean("playing"));
+            assertEquals("", state.getString("problem"));
+            remote.apply(phone, new JSONObject().put("action", "pause").put("current", state.getString("current")));
+            assertFalse(engine.player.getPlayWhenReady());
+            assertEquals("", remote.state(phone, state.getString("version")).getString("problem"));
+        } finally {
+            phones.clear();
+            service.destroy();
+        }
+    }
+}

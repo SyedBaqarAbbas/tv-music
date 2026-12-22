@@ -121,6 +121,15 @@ def exercise(browser, engine, width):
     live.update(rights=0, rightsVersion=2, account='')
     expect(page.locator('#library')).to_contain_text('Choose Access')
     assert 'Demo channel' not in page.locator('body').text_content()
+    click('Playing', 'nav')
+    live.update(playing=True, running=True, problem='')
+    click('Pause', '#transport')
+    page.wait_for_function('!writing')
+    assert writes[-1]['action'] == 'pause'
+    live.update(playing=False, running=False, problem='Playback interrupted.')
+    click('Retry playback', '#transport')
+    page.wait_for_function('!writing')
+    assert writes[-1]['action'] == 'retry'
     click('Disconnect')
     expect(page.locator('#join')).to_be_visible()
     assert not errors, errors
