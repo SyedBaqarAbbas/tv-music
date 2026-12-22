@@ -48,6 +48,19 @@ public final class NativeStreamSelectionTest {
                 () -> { throw new AssertionError("Unexpected video-only lookup"); });
         equal(audio.getContent(), standalone.audioUrl);
         equal(false, standalone.hasVideo());
+        PlaybackSource warm = YouTubeStreamResolver.selectForPreload(List.of(audio), 720, () -> muxed, () -> separate);
+        equal(audio.getContent(), warm.audioUrl);
+        equal(only720.getContent(), warm.videoUrl);
+        PlaybackSource warmMux = YouTubeStreamResolver.selectForPreload(List.of(audio), 360, () -> muxed, () -> separate);
+        equal(audio.getContent(), warmMux.audioUrl);
+        equal(mux360.getContent(), warmMux.videoUrl);
+        PlaybackSource noPicture = YouTubeStreamResolver.selectForPreload(List.of(audio), 720,
+                () -> { throw new IOException("Unavailable"); }, List::of);
+        equal(audio.getContent(), noPicture.audioUrl);
+        equal(false, noPicture.hasVideo());
+        PlaybackSource muxOnly = YouTubeStreamResolver.selectForPreload(List.of(), 720, () -> muxed, List::of);
+        equal("", muxOnly.audioUrl);
+        equal(mux360.getContent(), muxOnly.videoUrl);
         for (boolean video : new boolean[]{false, true}) {
             PlaybackSource combined = YouTubeStreamResolver.selectSource(List.of(), video, 720, () -> muxed,
                     () -> { throw new AssertionError("Video-only streams cannot supply audio"); });

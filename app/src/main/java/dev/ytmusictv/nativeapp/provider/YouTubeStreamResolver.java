@@ -55,12 +55,41 @@ public final class YouTubeStreamResolver implements NativeStreamResolver {
         return resolve(track, video, 0);
     }
 
-    @Override public PlaybackSource resolve(NativeTrack track, boolean video, int maximumVideoHeight) throws Exception {
+    private StreamExtractor extract(NativeTrack track) throws Exception {
         if (track == null || !track.videoId.matches("[A-Za-z0-9_-]{11}")) throw new IOException("Invalid track identity.");
         StreamExtractor extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=" + track.videoId);
         extractor.fetchPage();
+        return extractor;
+    }
+
+    @Override public PlaybackSource resolve(NativeTrack track, boolean video, int maximumVideoHeight) throws Exception {
+        StreamExtractor extractor = extract(track);
         return selectSource(extractor.getAudioStreams(), video, maximumVideoHeight,
                 extractor::getVideoStreams, extractor::getVideoOnlyStreams);
+    }
+
+    @Override public PlaybackSource resolveForPreload(NativeTrack track, boolean video, int maximumVideoHeight) throws Exception {
+        if (!video) return resolve(track, false, maximumVideoHeight);
+        StreamExtractor extractor = extract(track);
+        return selectForPreload(extractor.getAudioStreams(), maximumVideoHeight,
+                extractor::getVideoStreams, extractor::getVideoOnlyStreams);
+    }
+
+    static PlaybackSource selectForPreload(List<AudioStream> streams, int height,
+            Callable<List<VideoStream>> muxed, Callable<List<VideoStream>> videoOnly) throws Exception {
+        PlaybackSource sound = selectSource(streams, false, height, muxed, videoOnly);
+        if (sound.audioUrl.isEmpty()) return sound; // Only a muxed recording has sound.
+        try {
+            PlaybackSource picture = selectSource(streams, true, height, muxed, videoOnly);
+            if (!picture.audioUrl.isEmpty()) return picture;
+            // OptionalVideoSource selects only the picture from this combined stream.
+            return new PlaybackSource(sound.audioUrl, picture.videoUrl, sound.audioMimeType,
+                    picture.videoMimeType, sound.headers, Math.min(sound.expiresAtMillis, picture.expiresAtMillis));
+        } catch (InterruptedException cancelled) {
+            throw cancelled;
+        } catch (Exception unavailable) {
+            return sound;
+        }
     }
 
     static PlaybackSource selectSource(List<AudioStream> audioStreams, boolean video, int maximumVideoHeight,
