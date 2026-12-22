@@ -16,6 +16,14 @@ import org.schabi.newpipe.extractor.stream.VideoStream;
 public final class NativeStreamSelectionTest {
     private static int checks;
     public static void main(String[] args) throws Exception {
+        String next = "https://www.youtube.com/youtubei/v1/next?prettyPrint=false";
+        equal(next + "&fields=responseContext", YouTubeStreamResolver.playbackRequestUrl("POST", next));
+        equal(next, YouTubeStreamResolver.playbackRequestUrl("GET", next));
+        for (String url : List.of(next.replace("/next?", "/player?"), next + "&fields=contents",
+                next.replace("www.youtube.com", "music.youtube.com"))) {
+            equal(url, YouTubeStreamResolver.playbackRequestUrl("POST", url));
+        }
+
         VideoStream mux360 = stream(360,30,"avc1.42001E",MediaFormat.MPEG_4,false);
         VideoStream only480 = stream(480,30,"avc1.4d401f",MediaFormat.MPEG_4,true);
         VideoStream only720 = stream(720,30,"avc1.64001F",MediaFormat.MPEG_4,true);

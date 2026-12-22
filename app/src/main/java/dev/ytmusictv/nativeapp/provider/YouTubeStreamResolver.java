@@ -30,13 +30,23 @@ public final class YouTubeStreamResolver implements NativeStreamResolver {
             @Override public Response execute(Request request) throws IOException {
                 // Player scripts can exceed 2 MB. One extraction runs at a time in the service.
                 try (ProviderHttp http = new ProviderHttp()) {
-                    ProviderHttp.Reply reply = http.request(request.url(), request.httpMethod(),
+                    String url = playbackRequestUrl(request.httpMethod(), request.url());
+                    ProviderHttp.Reply reply = http.request(url, request.httpMethod(),
                             request.headers(), request.dataToSend(), 8 * 1024 * 1024);
                     return new Response(reply.code, reply.message, reply.headers, reply.body, reply.url);
                 }
             }
         }, new Localization("en", "US"), new ContentCountry("US"));
         initialized = true;
+    }
+
+    // NewPipe 0.27.1 also requests watch-page recommendations. This resolver only
+    // uses streams from the separate player response, so omit the related items.
+    static String playbackRequestUrl(String method, String url) {
+        if ("POST".equals(method) && "https://www.youtube.com/youtubei/v1/next?prettyPrint=false".equals(url)) {
+            return url + "&fields=responseContext";
+        }
+        return url;
     }
 
     public YouTubeStreamResolver() { initialize(); }
