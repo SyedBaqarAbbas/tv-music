@@ -4,7 +4,9 @@ import static dev.ytmusictv.nativeapp.ui.AccountPage.State.*;
 import static org.junit.Assert.*;
 
 import android.app.Activity;
+import android.os.Looper;
 import android.view.FocusFinder;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -19,6 +21,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.android.controller.ActivityController;
 
@@ -108,6 +111,24 @@ public class AccountPageTest {
         page.bind(UNAVAILABLE, new AccountProfile("", "", ""), List.of());
         assertNull(find(page.root, "Switch account"));
         label("Connection issue");
+    }
+
+    @Test public void longPressRepeatOpensActionsWithoutPlayingOnRelease() {
+        page.bind(CONNECTED, channel, List.of(song));
+        layout(698);
+        View liked = control("Open Skies");
+        int ok = KeyEvent.KEYCODE_DPAD_CENTER;
+        liked.requestFocus();
+        KeyEvent down = new KeyEvent(KeyEvent.ACTION_DOWN, ok);
+        liked.dispatchKeyEvent(down);
+        liked.dispatchKeyEvent(KeyEvent.changeTimeRepeat(down, down.getEventTime(), 1, KeyEvent.FLAG_LONG_PRESS));
+        liked.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, ok));
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(1, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals(List.of(song.videoId), actions);
+        liked.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, ok));
+        liked.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, ok));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(List.of(song.videoId, song), actions);
     }
 
     @Test public void dpadReachesProfileSongsAndTvControlsWithEitherRailWidth() {

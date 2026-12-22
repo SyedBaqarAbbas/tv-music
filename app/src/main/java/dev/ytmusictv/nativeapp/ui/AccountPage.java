@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -201,6 +202,16 @@ final class AccountPage {
             view.addView(icon(R.drawable.ic_play), box(15, 15));
             view.setOnClickListener(v -> { if (track != null) play.accept(track); });
             view.setOnLongClickListener(v -> { if (track != null) options.accept(track); return true; });
+            // Some remotes deliver a flagged repeat before Android's long-click timer fires.
+            // Clear the pending click so releasing OK cannot start playback as well.
+            view.setOnKeyListener((v, key, event) -> {
+                if ((key != KeyEvent.KEYCODE_DPAD_CENTER && key != KeyEvent.KEYCODE_ENTER)
+                        || event.getAction() != KeyEvent.ACTION_DOWN || !event.isLongPress()
+                        || !v.isPressed()) return false;
+                v.cancelLongPress();
+                v.setPressed(false);
+                return v.performLongClick();
+            });
         }
         void bind(NativeTrack value) {
             track = value;
