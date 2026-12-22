@@ -17,6 +17,7 @@ import androidx.media3.exoplayer.source.MergingMediaSource;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
 import androidx.media3.exoplayer.source.SilenceMediaSource;
 import androidx.media3.exoplayer.source.WrappingMediaSource;
+import java.io.FileNotFoundException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -109,15 +110,43 @@ public class ActivePlaybackTest {
                 .createMediaSource(new MediaItem.Builder().setMediaId(id).setUri("memory:///" + id + ".wav").build());
     }
 
-    @Test public void preloadOnlyTheNextTrackDuringPlayback() throws Exception {
+    private static byte[] silentWave() {
         // Two minutes of mono PCM, longer than the active player's 20-second buffer.
         int bytes = 120 * 16_000;
-        byte[] wave = ByteBuffer.allocate(bytes + 44).order(ByteOrder.LITTLE_ENDIAN)
+        return ByteBuffer.allocate(bytes + 44).order(ByteOrder.LITTLE_ENDIAN)
                 .put("RIFF".getBytes(StandardCharsets.US_ASCII)).putInt(bytes + 36)
                 .put("WAVEfmt ".getBytes(StandardCharsets.US_ASCII)).putInt(16)
                 .putShort((short) 1).putShort((short) 1).putInt(8000).putInt(16000)
                 .putShort((short) 2).putShort((short) 16)
                 .put("data".getBytes(StandardCharsets.US_ASCII)).putInt(bytes).array();
+    }
+
+    @Test public void successfulPlayRetryClearsTheFailureOnTheSameItem() throws Exception {
+        try (NativePlaybackEngine engine = new NativePlaybackEngine(RuntimeEnvironment.getApplication(),
+                (track, video) -> { throw new AssertionError("Unexpected network resolution"); })) {
+            var player = engine.player;
+            var missing = new AtomicBoolean(true);
+            player.setMediaSource(new ProgressiveMediaSource.Factory(() -> new ByteArrayDataSource(uri -> {
+                if (missing.get()) throw new FileNotFoundException();
+                return silentWave();
+            })).createMediaSource(MediaItem.fromUri("memory:///retry.wav")));
+            player.prepare();
+            for (int i = 0; i < 250 && player.getPlayerError() == null; i++) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20));
+                Thread.sleep(10);
+            }
+            assertNotNull(player.getPlayerError());
+            assertFalse(engine.snapshot().getString("error").isEmpty());
+            missing.set(false);
+            player.prepare();
+            player.play();
+            await(player, "Resume the same recording", player::isPlaying);
+            assertEquals("", engine.snapshot().getString("error"));
+        }
+    }
+
+    @Test public void preloadOnlyTheNextTrackDuringPlayback() throws Exception {
+        byte[] wave = silentWave();
         try (NativePlaybackEngine engine = new NativePlaybackEngine(RuntimeEnvironment.getApplication(),
                 (track, video) -> { throw new AssertionError("Unexpected network resolution"); })) {
             engine.handle(NativePlaybackCommands.APP_FOREGROUND, NativePlaybackCommands.boolArgs(true));
