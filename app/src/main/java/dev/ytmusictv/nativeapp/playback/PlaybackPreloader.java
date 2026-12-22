@@ -21,6 +21,9 @@ import java.util.concurrent.TimeUnit;
 /** One speculative request at a time. The player never queues behind unrelated tracks. */
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
 final class PlaybackPreloader implements AutoCloseable {
+    // The TCL exhausted a 256 KiB video start in under a second on a busy scene.
+    // 12 starts x (64 + 768) KiB keeps cached payloads below 10 MiB.
+    private static final int AUDIO_KIB = 64, VIDEO_KIB = 768;
     private static final int MAX_ENTRIES = 12;
     private static final long TTL_MS = 10 * 60_000L;
     private static final class Entry {
@@ -49,6 +52,7 @@ final class PlaybackPreloader implements AutoCloseable {
             new ArrayBlockingQueue<>(1));
     private final Map<String, Entry> cache = new LinkedHashMap<>();
     private Map<String, NativeTrack> wanted = Collections.emptyMap();
+    private final Map<String, NativeTrack> pending = new LinkedHashMap<>();
     private int quality;
     private boolean video;
     private Future<?> running;
@@ -81,18 +85,18 @@ final class PlaybackPreloader implements AutoCloseable {
         wanted = targets;
         quality = requestedQuality;
         video = includeVideo;
-        if (running == null && next() != null) {
+        // A slow or failed pass must terminate even if earlier entries expire during it.
+        pending.clear();
+        for (NativeTrack track : targets.values()) {
+            Entry entry = cache.get(track.videoId);
+            if (entry == null || !entry.usable(quality) || (video && !entry.video)) {
+                pending.put(track.videoId, track);
+            }
+        }
+        if (running == null && !pending.isEmpty()) {
             int expected = generation;
             running = worker.submit(() -> drain(expected));
         }
-    }
-
-    private NativeTrack next() {
-        for (NativeTrack track : wanted.values()) {
-            Entry entry = cache.get(track.videoId);
-            if (entry == null || !entry.usable(quality) || (video && !entry.video)) return track;
-        }
-        return null;
     }
 
     private void drain(int expected) {
@@ -101,11 +105,12 @@ final class PlaybackPreloader implements AutoCloseable {
             Entry entry;
             synchronized (this) {
                 if (expected != generation || Thread.currentThread().isInterrupted()) return;
-                track = next();
-                if (track == null) {
+                if (pending.isEmpty()) {
                     running = null;
                     return;
                 }
+                track = pending.values().iterator().next();
+                pending.remove(track.videoId);
                 entry = new Entry(quality, video);
                 cache.put(track.videoId, entry);
                 if (cache.size() > MAX_ENTRIES) {
@@ -131,13 +136,13 @@ final class PlaybackPreloader implements AutoCloseable {
                 if (!wanted.containsKey(track.videoId) || cache.get(track.videoId) != entry) return;
             }
             boolean muxed = source.audioUrl.isEmpty();
-            entry.prefix = fetch(source, muxed ? source.videoUrl : source.audioUrl, muxed ? 256 : 64);
+            entry.prefix = fetch(source, muxed ? source.videoUrl : source.audioUrl, muxed ? VIDEO_KIB : AUDIO_KIB);
             if (!muxed && entry.video && source.hasVideo() && !Thread.currentThread().isInterrupted()) {
                 synchronized (this) {
                     if (!video || !wanted.containsKey(track.videoId) || cache.get(track.videoId) != entry) return;
                 }
                 try {
-                    entry.picture = fetch(source, source.videoUrl, 256);
+                    entry.picture = fetch(source, source.videoUrl, VIDEO_KIB);
                 } catch (IOException failure) {
                     // Leave audio usable. A rejected picture must resolve afresh on selection.
                     if (ResolvingMediaSource.rejectedUrl(failure)) {
@@ -208,6 +213,7 @@ final class PlaybackPreloader implements AutoCloseable {
 
     synchronized void pause() {
         wanted = Collections.emptyMap();
+        pending.clear();
         if (running != null) {
             generation++;
             running.cancel(true);
