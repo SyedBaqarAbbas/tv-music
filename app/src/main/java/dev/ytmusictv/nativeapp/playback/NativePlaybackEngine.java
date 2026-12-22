@@ -28,6 +28,7 @@ import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
 import dev.ytmusictv.nativeapp.model.NativeStreamResolver;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
+import dev.ytmusictv.nativeapp.model.PlaybackSource;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -104,7 +105,12 @@ public final class NativePlaybackEngine implements AutoCloseable {
                             signal();
                         }));
                 return new ResolvingMediaSource(NativePlaybackEngine.this.context, item, resolutions,
-                        () -> resolver.resolve(track, false, videoQuality), picture);
+                        () -> {
+                            long start = SystemClock.elapsedRealtime();
+                            PlaybackSource source = resolver.resolve(track, false, videoQuality);
+                            if (debug) Log.d("NativePlayback", "audio-resolved ms=" + (SystemClock.elapsedRealtime() - start));
+                            return source;
+                        }, picture);
             }
         };
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this.context)
@@ -120,16 +126,23 @@ public final class NativePlaybackEngine implements AutoCloseable {
                     }
                     return hardware;
                 });
-        // Encoded sample-buffer target: 32 MiB, 10-20 s; start after 1.5 s, rebuffer after 3 s.
+        // Encoded sample-buffer target: 32 MiB, 10-20 s; start after 0.5 s, rebuffer after 3 s.
         // This excludes codec surfaces/native decoder buffers and is not a total app memory cap.
         DefaultLoadControl buffering = new DefaultLoadControl.Builder()
-                .setTargetBufferBytes(32 * 1024 * 1024).setBufferDurationsMs(10_000, 20_000, 1500, 3000)
+                .setTargetBufferBytes(32 * 1024 * 1024).setBufferDurationsMs(10_000, 20_000, 500, 3000)
                 .setPrioritizeTimeOverSizeThresholds(false).build();
         player = new ExoPlayer.Builder(this.context, renderers).setMediaSourceFactory(sources).setLoadControl(buffering)
                 .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build();
         if (debug) {
             player.addAnalyticsListener(new AnalyticsListener() {
                 private int decoderStarts, firstFrames, decoderStops;
+                private long bufferingStart = C.TIME_UNSET;
+                @Override public void onPlaybackStateChanged(AnalyticsListener.EventTime time, int state) {
+                    if (state == Player.STATE_READY && bufferingStart != C.TIME_UNSET) {
+                        Log.d("NativePlayback", "buffering ms=" + (time.realtimeMs - bufferingStart));
+                    }
+                    bufferingStart = state == Player.STATE_BUFFERING ? time.realtimeMs : C.TIME_UNSET;
+                }
                 @Override public void onVideoDecoderInitialized(AnalyticsListener.EventTime time,
                         String name, long initializedAtMs, long initializationDurationMs) {
                     // Only a codec identifier and numeric diagnostics; no source or track data.
