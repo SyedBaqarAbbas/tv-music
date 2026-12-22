@@ -19,5 +19,8 @@ cleanup() { python3 -c 'import shutil, sys; shutil.rmtree(sys.argv[1])' "$classe
 trap cleanup EXIT
 javac -J-Xmx256m --release 17 -d "$classes_dir" \
     app/src/main/java/dev/ytmusictv/LyricsMatcher.java \
+    app/src/main/java/dev/ytmusictv/nativeapp/ui/LyricWords.java \
+    tests/nativeapp/ui/LyricWordsTest.java \
     tests/java/dev/ytmusictv/LyricsMatcherTest.java
 java -Xmx64m -cp "$classes_dir" dev.ytmusictv.LyricsMatcherTest
+java -Xmx64m -cp "$classes_dir" dev.ytmusictv.nativeapp.ui.LyricWordsTest

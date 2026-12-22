@@ -9,6 +9,7 @@ import java.util.List;
 /** Queue actions are explicit session commands; standard transport remains MediaController. */
 public final class NativePlaybackCommands {
     private NativePlaybackCommands() { }
+    public static final int QUEUE_LIMIT = QueueCheckpoint.MAX_ENTRIES;
     public static final String PLAY_NOW = "native.play_now", PLAY_NEXT = "native.play_next", ADD_END = "native.add_end";
     public static final String PLAY_COLLECTION = "native.play_collection";
     public static final String PLAY_NEXT_COLLECTION = "native.play_next_collection", ADD_COLLECTION = "native.add_collection";

@@ -200,6 +200,7 @@
                   <p class="screen-subtitle">Alternative · 4 releases</p>
                 </div>
               </div>
+              <button class="btn btn-primary" id="playArtist" data-focusable onclick="playCollection(artistSongs)">Play all</button>
             </div>
 
             <div class="section-label">Releases</div>
@@ -250,7 +251,7 @@
                 </div>
               </div>
               <div class="action-row">
-                <button class="btn btn-primary" data-focusable onclick="playAlbum()">Play all</button>
+                <button class="btn btn-primary" data-focusable onclick="playCollection(album)">Play all</button>
                 <button class="btn" data-focusable onclick="queueAlbum(true)">Play next</button>
                 <button class="btn" data-focusable onclick="queueAlbum(false)">Add all to queue</button>
               </div>
@@ -338,7 +339,7 @@
                 </div>
                 <div class="lyrics-box">
                   <div class="lyric-line">Open skies above the quiet town</div>
-                  <div class="lyric-line active">Signals drifting as the sun goes down</div>
+                  <div class="lyric-line">Signals drifting as the sun goes down</div>
                   <div class="lyric-line">Every frequency is crystal clear</div>
                   <div class="lyric-line">Nothing left to hold us down from here</div>
                   <div class="lyric-line">Five-way steady in the living room</div>

@@ -83,20 +83,61 @@ function filterSearch() {
     ? 'Search by text or voice' : 'No matches. Try a different name or filter.';
 }
 
-function time(value) { return Math.floor(value / 60) + ':' + String(value % 60).padStart(2, '0'); }
+// Repeat the six original demo lines at five-second intervals.
+const lyricLines = $$('.lyric-line');
+let currentLine, wordAnimations = [], clockStart;
+function updateLyrics(visible) {
+  const line = visible && lyricLines[Math.floor(position / 5) % lyricLines.length];
+  if (line !== currentLine) {
+    for (const animation of wordAnimations) animation.cancel();
+    wordAnimations = [];
+    if (currentLine) currentLine.classList.remove('active');
+    currentLine = line;
+    if (!line) return;
+    line.classList.add('active');
+    if (follow) line.scrollIntoView({block:'nearest'});
+    const tokens = line.textContent.split(' ');
+    const weights = tokens.map(token => 2 + Math.min(8, token.length));
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let delay = 0;
+    line.replaceChildren();
+    tokens.forEach((token, i) => {
+      const word = document.createElement('span');
+      word.textContent = token;
+      if (i) line.append(' ');
+      line.append(word);
+      const duration = 5000 * weights[i] / total;
+      const frames = reduced ? [{color:'#eee'}, {color:'#eee'}] : [
+        {color:'#999', transform:'translateY(0)'},
+        {color:'#fff', transform:'translateY(-.14em)', textShadow:'0 0 .32em rgba(185,218,255,.6)', offset:.32},
+        {color:'#eee', transform:'translateY(0)'}
+      ];
+      wordAnimations.push(word.animate(frames, {duration, delay, fill:'forwards'}));
+      delay += duration;
+    });
+  }
+  for (const animation of wordAnimations) {
+    if (playing) animation.play(); else animation.pause();
+    animation.currentTime = (position % 5) * 1000;
+  }
+}
+function time(value) { return Math.floor(value / 60) + ':' + String(Math.floor(value % 60)).padStart(2, '0'); }
 function updateClock() {
   clearTimeout(timer);
   const rail = $('.seek-track');
-  rail.setAttribute('aria-valuenow', position);
+  rail.setAttribute('aria-valuenow', Math.floor(position));
   rail.setAttribute('aria-valuemax', duration);
   rail.previousElementSibling.textContent = time(position);
   $('.seek-fill').style.width = (position / duration * 100) + '%';
-  if (follow) {
-    const lines = $$('.lyric-line');
-    lines.forEach((line,i) => line.classList.toggle('active', i === Math.floor(position * lines.length / duration)));
-  }
-  if (playing && !document.hidden && currentScreen === 'now-playing') {
-    timer = setTimeout(() => { position = (position + 1) % duration; updateClock(); }, 1000);
+  const visible = !document.hidden && currentScreen === 'now-playing';
+  updateLyrics(visible && !$('.fullscreen'));
+  clockStart = performance.now();
+  if (playing && visible) {
+    timer = setTimeout(() => {
+      position = (position + (performance.now() - clockStart) / 1000) % duration;
+      updateClock();
+    }, 1000 - (position % 1) * 1000);
   }
 }
 document.addEventListener('visibilitychange', updateClock);
@@ -109,6 +150,7 @@ function seekTo(event) {
 const playMark = $('#npPlayBtn').innerHTML;
 const pauseMark = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M5 4h5v16H5ZM14 4h5v16h-5Z"/></svg>';
 function togglePlay() {
+  if (playing && currentScreen === 'now-playing') position = (position + (performance.now() - clockStart) / 1000) % duration;
   playing = !playing;
   $('#npPlayBtn').innerHTML = playing ? pauseMark : playMark;
   $('.mini-controls .play-circle').innerHTML = playing ? pauseMark : playMark;
@@ -126,6 +168,7 @@ function toggleFullscreen() {
   const full = $('#screen-now-playing').classList.toggle('fullscreen');
   $('#toggleVideoBtn').nextElementSibling.textContent = full ? 'Exit full screen' : 'Fullscreen Video';
   $('#npPlayBtn').focus();
+  updateClock();
 }
 let quality = 0;
 function cycleQuality() {
@@ -155,6 +198,7 @@ const album = $$('#screen-album .list-row').map(row => ({
   artist:row.querySelector('.row-sub').textContent.split(' · ')[0],
   cover:row.querySelector('img').src
 }));
+const artistSongs = album.filter(track => track.artist === $('#screen-artist h1').textContent);
 const demo = {...album[0],cover:$('.np-art-wrap img').src};
 let selection = demo, removed;
 function openTrackActions(title, artist) {
@@ -196,8 +240,8 @@ function queueAlbum(next) {
   addToQueue(album,next);
   showToast(next ? 'Album will play next' : 'Album added to queue');
 }
-function playAlbum() {
-  queue.replaceChildren(...album.map(makeRow));
+function playCollection(tracks) {
+  queue.replaceChildren(...tracks.map(makeRow));
   removed = null;
   selectQueue(queue.firstElementChild);
 }

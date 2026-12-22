@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 
 /** Recycled native lines. The activity supplies clock events; there is no hidden polling loop. */
 public final class NativeLyricsPanel extends LinearLayout {
-    public interface Clock { long position(); long duration(); void seek(long position); }
+    public interface Clock { long position(); long duration(); boolean playing(); void seek(long position); }
     private static final Pattern TIME=Pattern.compile("\\[(\\d{1,3}):([0-5]\\d)(?:[.:](\\d{1,3}))?\\]");
     private static final Pattern OFFSET=Pattern.compile("(?im)^\\[offset:([+-]?\\d+)\\]");
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -40,6 +40,8 @@ public final class NativeLyricsPanel extends LinearLayout {
     private long generation;
     private String loadedKey="";
     private final List<Line> lines=new ArrayList<>();
+    private final Runnable frame=this::advance;
+    private LyricHighlight highlight;
 
     public NativeLyricsPanel(Context context,Clock clock){
         super(context);this.clock=clock;setOrientation(VERTICAL);
@@ -74,16 +76,20 @@ public final class NativeLyricsPanel extends LinearLayout {
         String previous=track==null?"":track.videoId;
         track=selected;visible=shown;
         if(track==null||!previous.equals(track.videoId))lookupDuration=0;
-        if(!shown){if(list!=null)list.stopScroll();generation++;if(loading){loading=false;loadedKey="";}if(repository!=null){repository.close();repository=null;}return;}
+        if(!shown){stop();return;}
         if(track==null){
-            loadedKey="";active=-1;lines.clear();adapter.notifyDataSetChanged();
+            loadedKey="";clearLines();
             title.setText("Lyrics");status.setText("Choose a track to see lyrics.");
             follow.setVisibility(GONE);again.setVisibility(GONE);return;
         }
         if(!previous.equals(track.videoId)||!loadedKey.equals(lookupKey()))load(false);
         updateClock();
     }
-    public void stop(){visible=false;list.stopScroll();generation++;if(loading){loading=false;loadedKey="";}if(repository!=null){repository.close();repository=null;}}
+    public void stop(){visible=false;removeCallbacks(frame);list.stopScroll();generation++;if(loading){loading=false;loadedKey="";}if(repository!=null){repository.close();repository=null;}}
+    private void clearLines(){
+        removeCallbacks(frame);
+        active=-1;highlight=null;lines.clear();adapter.notifyDataSetChanged();
+    }
     private String lookupKey(){
         if(track==null)return "";
         int duration=track.durationSeconds>0?track.durationSeconds:(int)Math.round(clock.duration()/1000d);
@@ -96,7 +102,7 @@ public final class NativeLyricsPanel extends LinearLayout {
     private void load(boolean force){
         if(!visible||track==null)return;
         long request=++generation;String id=track.videoId;loading=true;
-        loadedKey=lookupKey();setFollowing(true);active=-1;lines.clear();adapter.notifyDataSetChanged();
+        loadedKey=lookupKey();setFollowing(true);clearLines();
         title.setText("Lyrics");follow.setVisibility(GONE);again.setVisibility(GONE);
         status.setText("Looking for lyrics…");
         if(repository==null)repository=new LyricsRepository(main);
@@ -138,11 +144,40 @@ public final class NativeLyricsPanel extends LinearLayout {
         lines.sort(Comparator.comparingLong(line->line.start));
     }
     public void updateClock(){
-        if(!visible||lines.isEmpty()||lines.get(0).start<0)return;long at=clock.position();int next=-1;
-        for(int i=0;i<lines.size();i++){if(lines.get(i).start<0)continue;if(lines.get(i).start>at)break;next=i;}
-        if(next==active)return;int previous=active;active=next;
-        if(previous>=0)adapter.notifyItemChanged(previous,Boolean.TRUE);if(next>=0)adapter.notifyItemChanged(next,Boolean.TRUE);
-        if(following&&next>=0)centerActive(previous>=0);
+        removeCallbacks(frame);
+        advance();
+    }
+    private void advance(){
+        if(!visible||lines.isEmpty()||lines.get(0).start<0)return;
+        long at=clock.position();
+        int next=active;
+        if(next>=0&&at<lines.get(next).start)next=-1;
+        while(next+1<lines.size()&&lines.get(next+1).start<=at)next++;
+        long boundary=next+1<lines.size()?lines.get(next+1).start:Long.MAX_VALUE;
+        if(next!=active){
+            int previous=active;active=next;
+            highlight=null;
+            if(active>=0){
+                Line line=lines.get(active);
+                long end=boundary==Long.MAX_VALUE?clock.duration():boundary;
+                highlight=new LyricHighlight(line.text,end-line.start);
+            }
+            if(previous>=0)adapter.notifyItemChanged(previous,Boolean.TRUE);
+            if(active>=0)adapter.notifyItemChanged(active,Boolean.TRUE);
+            if(following&&active>=0)centerActive(previous>=0);
+        }
+        if(highlight!=null){
+            boolean changed=highlight.update(at-lines.get(active).start,ValueAnimator.areAnimatorsEnabled());
+            RecyclerView.ViewHolder holder=list.findViewHolderForAdapterPosition(active);
+            if(changed&&holder!=null)holder.itemView.invalidate();
+            if(highlight.animating()&&(holder!=null||following)&&clock.playing()){
+                postOnAnimation(frame);
+                return;
+            }
+        }
+        // The regular transport tick is 500ms apart. Wake precisely at a nearby cue
+        // even after the last word has settled, without animating through silence.
+        if(boundary-at<500&&clock.playing())postDelayed(frame,boundary-at);
     }
     private void centerActive(boolean animate){
         if(active<0||!(list.getLayoutManager() instanceof LinearLayoutManager))return;
@@ -180,7 +215,7 @@ public final class NativeLyricsPanel extends LinearLayout {
             return holder;
         }
         @Override public void onBindViewHolder(LineHolder holder,int position){
-            holder.text.setText(lines.get(position).text);
+            holder.text.setText(position==active&&highlight!=null?highlight.text:lines.get(position).text);
             emphasis(holder,position);
         }
         private void emphasis(LineHolder holder,int position){

@@ -193,6 +193,30 @@ public final class NativeMusicProvider implements AutoCloseable {
         else submit(callback, () -> loadMoreSongs(page));
     }
 
+    public void allArtistSongs(NativeSongPage first, int limit, Callback<List<NativeTrack>> callback) {
+        submit(callback, () -> collectArtistSongs(first, limit, this::loadMoreSongs));
+    }
+
+    interface SongLoader { NativeSongPage load(NativeSongPage page) throws Exception; }
+
+    // Work on a separate immutable page so Back keeps the user's place in Songs.
+    static List<NativeTrack> collectArtistSongs(NativeSongPage page, int limit, SongLoader loader) throws Exception {
+        Set<String> requested = new HashSet<>();
+        while (page.tracks.size() < limit && page.hasMore()) {
+            if (page.buffered()) {
+                page = page.reveal();
+                continue;
+            }
+            // Bound network work even for broken cursors that cycle or keep returning duplicates.
+            if (requested.size() >= 10 || !requested.add(page.continuation)) {
+                throw new IOException("Could not load the full song list. Try refreshing the artist.");
+            }
+            page = loader.load(page);
+        }
+        if (page.tracks.isEmpty()) throw new IOException("No playable songs found for this artist.");
+        return page.tracks.subList(0, Math.min(limit, page.tracks.size()));
+    }
+
     public NativeSongPage loadMoreSongs(NativeSongPage page) throws Exception {
         if (!page.hasMore()) return page;
         if (page.buffered()) return page.reveal();
@@ -597,12 +621,17 @@ public final class NativeMusicProvider implements AutoCloseable {
         });
     }
 
-    private <T> void submit(Callback<T> callback, Callable<T> operation) {
-        if (closed) return;
-        long token = generation.incrementAndGet();
+    public void cancelPending() {
+        generation.incrementAndGet();
         worker.getQueue().clear();
         ProviderHttp previous = active;
         if (previous != null) previous.close();
+    }
+
+    private <T> void submit(Callback<T> callback, Callable<T> operation) {
+        if (closed) return;
+        cancelPending();
+        long token = generation.get();
         try {
             worker.execute(() -> {
                 if (closed || generation.get() != token) return;

@@ -1,18 +1,21 @@
 package dev.ytmusictv.nativeapp.provider;
 
+import dev.ytmusictv.nativeapp.model.PlaybackSource;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import org.schabi.newpipe.extractor.MediaFormat;
 import org.schabi.newpipe.extractor.services.youtube.ItagItem;
+import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.DeliveryMethod;
 import org.schabi.newpipe.extractor.stream.VideoStream;
 
 /** Offline representation choices using the pinned extractor's real stream objects. */
 public final class NativeStreamSelectionTest {
     private static int checks;
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         VideoStream mux360 = stream(360,30,"avc1.42001E",MediaFormat.MPEG_4,false);
         VideoStream only480 = stream(480,30,"avc1.4d401f",MediaFormat.MPEG_4,true);
         VideoStream only720 = stream(720,30,"avc1.64001F",MediaFormat.MPEG_4,true);
@@ -29,6 +32,27 @@ public final class NativeStreamSelectionTest {
         equal(mux360,choose(muxed,separate,1080,false));
         equal(null,choose(List.of(),separate,1080,false));
         equal(null,choose(List.of(),List.of(only720),480,true));
+
+        AudioStream audio = new AudioStream.Builder().setId("audio").setContent("https://example.com/audio", true)
+                .setMediaFormat(MediaFormat.M4A).setAverageBitrate(128).build();
+        PlaybackSource standalone = YouTubeStreamResolver.selectSource(List.of(audio), false, 720,
+                () -> { throw new AssertionError("Unexpected muxed lookup"); },
+                () -> { throw new AssertionError("Unexpected video-only lookup"); });
+        equal(audio.getContent(), standalone.audioUrl);
+        equal(false, standalone.hasVideo());
+        for (boolean video : new boolean[]{false, true}) {
+            PlaybackSource combined = YouTubeStreamResolver.selectSource(List.of(), video, 720, () -> muxed,
+                    () -> { throw new AssertionError("Video-only streams cannot supply audio"); });
+            equal("", combined.audioUrl);
+            equal(mux360.getContent(), combined.videoUrl);
+            equal("video/mp4", combined.videoMimeType);
+        }
+        try {
+            YouTubeStreamResolver.selectSource(List.of(), false, 720, List::of, () -> separate);
+            throw new AssertionError("A silent stream cannot supply audio");
+        } catch (IOException expected) {
+            equal(true, expected.getMessage().contains("audio"));
+        }
 
         VideoStream mux720=stream(720,25,"avc1.64001F, mp4a.40.2",MediaFormat.MPEG_4,false);
         equal(mux720,choose(List.of(mux360,mux720),List.of(only720),720,true));
