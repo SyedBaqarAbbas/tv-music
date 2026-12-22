@@ -1,5 +1,11 @@
 # Third-party software
 
+## Interface resources
+
+The app and the offline TV preview use a Latin subset of [Inter](https://github.com/google/fonts/tree/main/ofl/inter), copyright 2020 The Inter Project Authors. The variable font is limited to weights 400–700 and the default optical size. The [SIL Open Font License 1.1](app/src/main/assets/Inter-OFL.txt) is included in the APK. Android supplies fallback fonts for other scripts.
+
+Juice generated the screen designs, interface icons and example cover images for this redesign. The preview images in `tests/fixtures/tv-preview/covers/` stay outside the APK. The app uses the catalogue artwork when available.
+
 ## Native preview runtime
 
 The native preview is an independently implemented TV interface and player. It does not copy Cliamp, Metrolist, SimpMusic, InnerTubeX, or the Better Lyrics Chrome extension. Its native dependencies are pinned in `app/build.gradle`:
