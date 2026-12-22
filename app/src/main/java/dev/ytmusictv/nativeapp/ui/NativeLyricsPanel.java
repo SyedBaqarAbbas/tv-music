@@ -6,7 +6,6 @@ import android.provider.Settings;
 import androidx.recyclerview.widget.LinearSmoothScroller;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -29,7 +28,8 @@ public final class NativeLyricsPanel extends LinearLayout {
     private static final Pattern TIME=Pattern.compile("\\[(\\d{1,3}):([0-5]\\d)(?:[.:](\\d{1,3}))?\\]");
     private static final Pattern OFFSET=Pattern.compile("(?im)^\\[offset:([+-]?\\d+)\\]");
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final TextView status;
+    private final TextView status,title;
+    private final Button follow,again;
     private RecyclerView list;
     private final Lines adapter=new Lines();
     private final Clock clock;
@@ -44,24 +44,42 @@ public final class NativeLyricsPanel extends LinearLayout {
     public NativeLyricsPanel(Context context,Clock clock){
         super(context);this.clock=clock;setOrientation(VERTICAL);
         LinearLayout controls=new LinearLayout(context);
-        status=NativeUi.text(context,"Play a track, then open lyrics.",13,NativeUi.MUTED);
-        controls.addView(status,new LayoutParams(0,NativeUi.dp(context,42),1));
-        Button follow=NativeUi.button(context,"Follow song",()->{following=true;updateClock();if(active>=0)centerActive(true);});
-        controls.addView(follow,new LayoutParams(-2,NativeUi.dp(context,38)));
-        Button again=NativeUi.button(context,"Retry",()->{retry++;load(true);});
-        LayoutParams action=new LayoutParams(-2,NativeUi.dp(context,38));action.setMarginStart(NativeUi.dp(context,8));
-        controls.addView(again,action);addView(controls,new LayoutParams(-1,NativeUi.dp(context,44)));
+        controls.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        title=NativeUi.line(context,"Lyrics",14,NativeUi.SCREEN);NativeUi.heading(title);
+        controls.addView(title,new LayoutParams(0,-1,1));
+        follow=NativeUi.button(context,"Follow on",()->{
+            setFollowing(!following);
+            if(following){updateClock();if(active>=0)centerActive(true);}
+        });
+        NativeUi.chip(follow);controls.addView(follow,new LayoutParams(-2,dp(28)));
+        again=NativeUi.button(context,"Retry",()->{retry++;load(true);});NativeUi.chip(again);
+        LayoutParams action=new LayoutParams(-2,dp(28));action.setMarginStart(dp(8));
+        controls.addView(again,action);addView(controls,new LayoutParams(-1,dp(40)));
         list=new RecyclerView(context);list.setLayoutManager(new LinearLayoutManager(context));
-        list.setAdapter(adapter);list.setItemAnimator(null);list.setClipToPadding(false);
-        list.setPadding(NativeUi.dp(context,8),NativeUi.dp(context,24),NativeUi.dp(context,16),NativeUi.dp(context,64));
+        list.setAdapter(adapter);list.setItemAnimator(null);
+        list.setPadding(dp(12),dp(12),dp(12),dp(12));
+        list.setBackground(NativeUi.shape(context,NativeUi.PANEL,12,NativeUi.LINE));
         addView(list,new LayoutParams(-1,0,1));
+        status=NativeUi.text(context,"Play a track to see lyrics.",12,NativeUi.MUTED);status.setMaxLines(3);
+        addView(status,new LayoutParams(-1,dp(56)));
+        setFollowing(true);
+    }
+    private int dp(int value){return NativeUi.dp(getContext(),value);}
+    private void setFollowing(boolean value){
+        following=value;
+        follow.setText(value?"Follow on":"Follow off");
+        follow.setSelected(value);
     }
     public void showTrack(NativeTrack selected,boolean shown){
         String previous=track==null?"":track.videoId;
         track=selected;visible=shown;
         if(track==null||!previous.equals(track.videoId))lookupDuration=0;
         if(!shown){if(list!=null)list.stopScroll();generation++;if(loading){loading=false;loadedKey="";}if(repository!=null){repository.close();repository=null;}return;}
-        if(track==null){status.setText("Choose a track to see lyrics.");return;}
+        if(track==null){
+            loadedKey="";active=-1;lines.clear();adapter.notifyDataSetChanged();
+            title.setText("Lyrics");status.setText("Choose a track to see lyrics.");
+            follow.setVisibility(GONE);again.setVisibility(GONE);return;
+        }
         if(!previous.equals(track.videoId)||!loadedKey.equals(lookupKey()))load(false);
         updateClock();
     }
@@ -78,7 +96,8 @@ public final class NativeLyricsPanel extends LinearLayout {
     private void load(boolean force){
         if(!visible||track==null)return;
         long request=++generation;String id=track.videoId;loading=true;
-        loadedKey=lookupKey();following=true;active=-1;lines.clear();adapter.notifyDataSetChanged();
+        loadedKey=lookupKey();setFollowing(true);active=-1;lines.clear();adapter.notifyDataSetChanged();
+        title.setText("Lyrics");follow.setVisibility(GONE);again.setVisibility(GONE);
         status.setText("Looking for lyrics…");
         if(repository==null)repository=new LyricsRepository(main);
         JSONObject metadata=new JSONObject();
@@ -97,6 +116,9 @@ public final class NativeLyricsPanel extends LinearLayout {
             if(lines.isEmpty())status.setText(payload.optString("message","No lyrics found."));
             else status.setText("synced".equals(state)?"Lyrics by LRCLIB · Synchronized"
                     :payload.optBoolean("timingMatched",true)?"Lyrics by LRCLIB · Untimed":"Lyrics by LRCLIB · Untimed: different recording");
+            boolean timed=!lines.isEmpty()&&lines.get(0).start>=0;
+            title.setText(timed?"Synced Lyrics":"Lyrics");
+            follow.setVisibility(timed?VISIBLE:GONE);again.setVisibility(VISIBLE);
             adapter.notifyDataSetChanged();updateClock();
         });
     }
@@ -116,7 +138,7 @@ public final class NativeLyricsPanel extends LinearLayout {
         lines.sort(Comparator.comparingLong(line->line.start));
     }
     public void updateClock(){
-        if(!visible||lines.isEmpty())return;long at=clock.position();int next=-1;
+        if(!visible||lines.isEmpty()||lines.get(0).start<0)return;long at=clock.position();int next=-1;
         for(int i=0;i<lines.size();i++){if(lines.get(i).start<0)continue;if(lines.get(i).start>at)break;next=i;}
         if(next==active)return;int previous=active;active=next;
         if(previous>=0)adapter.notifyItemChanged(previous,Boolean.TRUE);if(next>=0)adapter.notifyItemChanged(next,Boolean.TRUE);
@@ -127,7 +149,7 @@ public final class NativeLyricsPanel extends LinearLayout {
         LinearLayoutManager layout=(LinearLayoutManager)list.getLayoutManager();
         float scale=Settings.Global.getFloat(getContext().getContentResolver(),Settings.Global.ANIMATOR_DURATION_SCALE,1f);
         if(!animate||!ValueAnimator.areAnimatorsEnabled()||scale<=0){
-            layout.scrollToPositionWithOffset(active,Math.max(0,list.getHeight()/2-NativeUi.dp(getContext(),34)));return;
+            layout.scrollToPositionWithOffset(active,Math.max(0,list.getHeight()/2-dp(29)));return;
         }
         LinearSmoothScroller scroller=new LinearSmoothScroller(getContext()){
             @Override public int calculateDyToMakeVisible(View view,int preference){
@@ -140,31 +162,33 @@ public final class NativeLyricsPanel extends LinearLayout {
     private static final class Line {final long start;final String text;Line(long s,String t){start=s;text=t;}}
     private final class Lines extends RecyclerView.Adapter<LineHolder>{
         @Override public LineHolder onCreateViewHolder(ViewGroup parent,int type){
-            TextView text=NativeUi.text(getContext(),"",23,NativeUi.MUTED);
-            text.setPadding(NativeUi.dp(getContext(),18),NativeUi.dp(getContext(),14),NativeUi.dp(getContext(),18),NativeUi.dp(getContext(),14));
-            text.setFocusable(true);text.setDefaultFocusHighlightEnabled(false);
-            text.setLayoutParams(new RecyclerView.LayoutParams(-1,-2));return new LineHolder(text);
+            TextView text=NativeUi.text(getContext(),"",15,NativeUi.MUTED);
+            text.setPadding(dp(7),dp(7),dp(7),dp(7));
+            NativeUi.focusable(text,0,NativeUi.TINT,6,0);
+            text.setLayoutParams(new RecyclerView.LayoutParams(-1,-2));
+            LineHolder holder=new LineHolder(text);
+            text.setOnFocusChangeListener((v,focused)->{
+                if(focused)setFollowing(false);
+                emphasis(holder,holder.getBindingAdapterPosition());
+            });
+            text.setOnClickListener(v->{
+                int position=holder.getBindingAdapterPosition();
+                if(position==RecyclerView.NO_POSITION)return;
+                long start=lines.get(position).start;
+                if(start>=0){setFollowing(false);clock.seek(start);}
+            });
+            return holder;
         }
         @Override public void onBindViewHolder(LineHolder holder,int position){
-            Line line=lines.get(position);TextView text=holder.text;text.setText(line.text);
-            emphasis(holder,position,false);
-            text.setBackground(NativeUi.fill(getContext(),text.hasFocus()||position==active?NativeUi.CARD:NativeUi.BG,text.hasFocus()));
-            text.setOnFocusChangeListener((v,focused)->{if(focused)following=false;int index=holder.getBindingAdapterPosition();emphasis(holder,index,false);text.setBackground(NativeUi.fill(getContext(),focused||index==active?NativeUi.CARD:NativeUi.BG,focused));});
-            text.setOnKeyListener((v,key,event)->{if(event.getAction()==KeyEvent.ACTION_DOWN&&(key==19||key==20))following=false;return false;});
-            text.setOnClickListener(v->{following=false;if(line.start>=0)clock.seek(line.start);});
+            holder.text.setText(lines.get(position).text);
+            emphasis(holder,position);
         }
-        @Override public void onBindViewHolder(LineHolder holder,int position,List<Object> payloads){
-            if(payloads.isEmpty()){onBindViewHolder(holder,position);return;}
-            emphasis(holder,position,true);
-            holder.text.setBackground(NativeUi.fill(getContext(),holder.text.hasFocus()||position==active?NativeUi.CARD:NativeUi.BG,holder.text.hasFocus()));
-        }
-        private void emphasis(LineHolder holder,int position,boolean animate){
-            TextView text=holder.text;boolean selected=position==active;
-            text.setTextColor(selected?NativeUi.INK:NativeUi.MUTED);
-            float alpha=selected||text.hasFocus()?1f:.78f,scale=selected?1.025f:1f;
-            text.animate().cancel();
-            if(animate&&ValueAnimator.areAnimatorsEnabled())text.animate().alpha(alpha).scaleX(scale).scaleY(scale).setDuration(220).start();
-            else{text.setAlpha(alpha);text.setScaleX(scale);text.setScaleY(scale);}
+        private void emphasis(LineHolder holder,int position){
+            boolean selected=position==active&&position>=0;
+            TextView text=holder.text;
+            text.setTextColor(selected||text.hasFocus()?NativeUi.INK:NativeUi.MUTED);
+            NativeUi.weight(text,selected?600:400);
+            NativeUi.size(text,selected?15:14);
         }
         @Override public int getItemCount(){return lines.size();}
     }

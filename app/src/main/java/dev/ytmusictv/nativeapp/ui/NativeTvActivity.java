@@ -7,7 +7,8 @@ import android.content.Intent;
 import android.Manifest;
 import android.content.pm.PackageManager;
 import android.speech.SpeechRecognizer;
-import android.graphics.Typeface;
+import dev.ytmusictv.R;
+import androidx.recyclerview.widget.GridLayoutManager;
 import android.graphics.Bitmap;
 import android.view.PixelCopy;
 import android.util.Log;
@@ -30,12 +31,12 @@ import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.ProgressBar;
 import android.widget.TextView;
-import android.widget.Toast;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
@@ -45,6 +46,7 @@ import androidx.media3.session.SessionCommand;
 import com.google.common.util.concurrent.Futures;
 import java.util.EnumMap;
 import androidx.media3.session.SessionToken;
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.common.util.concurrent.ListenableFuture;
@@ -67,7 +69,7 @@ import java.util.concurrent.Executor;
 /** Real native catalogue, session controls and recycled lyrics. No Music website is loaded. */
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
 public final class NativeTvActivity extends Activity {
-    private enum Screen { HOME, SEARCH, ARTIST, ALBUM, NOW, QUEUE }
+    private enum Screen { HOME, SEARCH, ARTIST, ALBUM, NOW, QUEUE, ACCOUNT, PREFERENCES, GUIDE }
     private enum SearchKind { SONGS, ARTISTS, ALBUMS }
     private static final int REQUEST_SIGN_IN=74,REQUEST_VOICE_PERMISSION=76;
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -84,12 +86,11 @@ public final class NativeTvActivity extends Activity {
     private NativeMusicProvider provider;
     private MediaController controller;
     private ListenableFuture<MediaController> connection;
-    private LinearLayout root,nav,mini,nowIdentity,nowControls,nowProgress;
-    private FrameLayout content,artFrame,header,mediaStage;
+    private LinearLayout root,nav,mini,header,nowHeader,nowIdentity,nowControls,nowProgress;
+    private FrameLayout content,artFrame,mediaStage;
     private Button controlsHandle;
     private boolean chromeExpanded;
-    private View homePage,searchPage,artistPage,albumPage,nowPage,queuePage;
-    private TextView status,miniTitle,time,nowTitle,nowArtist,nowEyebrow,queueHint,playbackState;
+    private TextView status,miniTitle,time,nowTitle,queueHint,playbackState;
     private EditText search;
     private TextView searchHint,artistTitle,artistSubtitle,albumTitle,albumSubtitle,albumNotice;
     private Button songsFilter,artistsFilter,albumsFilter,playAlbum,nextAlbum,addAlbum,voiceButton;
@@ -127,7 +128,7 @@ public final class NativeTvActivity extends Activity {
     private final QueueRows queueRows=new QueueRows();
     private Screen screen=Screen.HOME;
     private NativeTrack playing;
-    private boolean foreground,videoMode,lyricsShown,shuffle,background,snapshotInFlight,dragging,connected;
+    private boolean foreground,resumed,videoMode,lyricsShown,shuffle,background,snapshotInFlight;
     private int repeat;
     private long searchGeneration,libraryGeneration;
     private String moving="",moveCurrent="",lastError="",actionError="";
@@ -138,7 +139,8 @@ public final class NativeTvActivity extends Activity {
     private String pendingArtworkRepair="";
     private long artworkRepairGeneration;
     private final Runnable tick=new Runnable(){@Override public void run(){
-        if(!foreground||(fullscreen&&!fullscreenControlsVisible))return;updateTransport();if(screen==Screen.NOW&&lyricsShown&&!fullscreen)lyrics.updateClock();
+        if(!foreground||!resumed||screen!=Screen.NOW||(fullscreen&&!fullscreenControlsVisible))return;
+        updateTransport();
         if(controller!=null&&controller.isPlaying())main.postDelayed(this,500);
     }};
     private final Player.Listener playerListener=new Player.Listener(){
@@ -154,7 +156,7 @@ public final class NativeTvActivity extends Activity {
             String cookies=CookieManager.getInstance().getCookie("https://music.youtube.com");
             return cookies==null?"":cookies;
         },(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0);
-        buildUi();chromeExpanded=getPreferences(MODE_PRIVATE).getBoolean("nativeChromeExpanded",false);setChrome(chromeExpanded,false);
+        buildUi();chromeExpanded=getPreferences(MODE_PRIVATE).getBoolean("nativeChromeExpanded",true);setChrome(chromeExpanded,false);
         if(state!=null){
             search.setText(state.getString("query",""));lyricsShown=state.getBoolean("lyrics");
             try{searchKind=SearchKind.valueOf(state.getString("searchKind","SONGS"));}catch(IllegalArgumentException ignored){}
@@ -162,50 +164,170 @@ public final class NativeTvActivity extends Activity {
         }
         show(Screen.HOME,false);loadLibrary();
     }
+    private final NativeArtworkView.Loader covers=new NativeArtworkView.Loader();
+    private final EnumMap<Screen,View> pages=new EnumMap<>(Screen.class);
+    private final EnumMap<Screen,Button> destinations=new EnumMap<>(Screen.class);
+    private final EnumMap<Screen,View> firstFocus=new EnumMap<>(Screen.class);
+    private NativeArtworkView heroArt,miniArt,artistArt,albumArt;
+    private TextView heroTitle,heroArtist,miniArtist,libraryHint,accountHint,backgroundValue,endTime;
+    private Button heroPlay,heroActions,accountButton;
+    private NativeTrack featured;
+    private String libraryMessage="Loading your liked songs…";
+
     private void buildUi(){
-        root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(NativeUi.BG);
-        root.setPadding(dp(24),dp(14),dp(24),dp(14));setContentView(root);
-        nav=new LinearLayout(this);nav.setGravity(Gravity.CENTER_VERTICAL);
-        TextView brand=NativeUi.text(this,"MUSIC / TV",20,NativeUi.INK);NativeUi.heading(brand);
-        nav.addView(brand,new LinearLayout.LayoutParams(0,dp(46),1));
-        add(nav,"Home",()->show(Screen.HOME,true));add(nav,"Search",()->{show(Screen.SEARCH,true);search.requestFocus();});
-        add(nav,"Now playing",()->show(Screen.NOW,true));add(nav,"Queue",()->show(Screen.QUEUE,true));
-        add(nav,"Account",this::account);add(nav,"More",this::settings);
-        add(nav,"Hide ↑",()->setChrome(false,true));
-        header=new FrameLayout(this);header.addView(nav,new FrameLayout.LayoutParams(-1,dp(48)));
-        controlsHandle=NativeUi.button(this,"☰  Controls",()->setChrome(true,true));
-        header.addView(controlsHandle,new FrameLayout.LayoutParams(-2,dp(34),Gravity.LEFT|Gravity.TOP));
-        root.addView(header,new LinearLayout.LayoutParams(-1,dp(48)));
+        root=vertical();root.setBackgroundColor(NativeUi.BG);setContentView(root);
+        header=row();header.setBackgroundColor(NativeUi.PANEL);
+        header.setPadding(dp(20),0,dp(20),0);
+        TextView brand=NativeUi.line(this,"Music for TV",16,NativeUi.INK);NativeUi.heading(brand);
+        NativeUi.icon(brand,R.drawable.ic_music,22,10);
+        header.addView(brand,box(-2,44));
         status=NativeUi.text(this,"Getting ready…",12,NativeUi.MUTED);
-        root.addView(status,new LinearLayout.LayoutParams(-1,dp(29)));
-        content=new FrameLayout(this);root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
-        homePage=createHome();searchPage=createSearch();artistPage=createArtist();albumPage=createAlbum();nowPage=createNow();queuePage=createQueue();
-        mini=new LinearLayout(this);mini.setGravity(Gravity.CENTER_VERTICAL);
-        mini.setPadding(dp(12),dp(8),dp(8),dp(8));mini.setBackground(NativeUi.fill(this,NativeUi.CARD,false));
-        miniTitle=NativeUi.text(this,"Choose your next listen",14,NativeUi.INK);miniTitle.setSingleLine(true);
-        mini.addView(miniTitle,new LinearLayout.LayoutParams(0,dp(42),1));
-        add(mini,"Previous",this::previous);miniPlay=add(mini,"Play",this::togglePlay);add(mini,"Next",this::next);
-        add(mini,"Lyrics",()->{lyricsShown=true;show(Screen.NOW,true);updateNow();});
-        add(mini,"Queue",()->show(Screen.QUEUE,true));
-        LinearLayout.LayoutParams miniLayout=new LinearLayout.LayoutParams(-1,dp(58));miniLayout.topMargin=dp(12);root.addView(mini,miniLayout);
+        status.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);status.setMaxLines(2);
+        status.setPadding(dp(15),0,0,0);
+        header.addView(status,flex(44));
+        accountButton=chip(header,"Account",()->show(Screen.ACCOUNT,true));
+        NativeUi.icon(accountButton,R.drawable.ic_account,13,6);
+        root.addView(header,box(-1,44));
+
+        LinearLayout body=row();root.addView(body,flexVertical());
+        nav=vertical();nav.setBackgroundColor(NativeUi.PANEL);
+        body.addView(nav,box(210,-1));
+        destination(Screen.HOME,"Home",R.drawable.ic_home);
+        destination(Screen.SEARCH,"Search",R.drawable.ic_search);
+        destination(Screen.NOW,"Now Playing",R.drawable.ic_now);
+        destination(Screen.QUEUE,"Queue",R.drawable.ic_queue);
+        destination(Screen.ARTIST,"Artist",R.drawable.ic_artist);
+        destination(Screen.ALBUM,"Album",R.drawable.ic_album);
+        nav.addView(new View(this),flexVertical());
+        destination(Screen.PREFERENCES,"Preferences",R.drawable.ic_preferences);
+        destination(Screen.GUIDE,"Remote Guide",R.drawable.ic_remote);
+        controlsHandle=NativeUi.button(this,"Collapse",()->setChrome(!chromeExpanded,false));
+        nav.addView(controlsHandle,box(-1,40));
+
+        content=new FrameLayout(this);content.setPadding(dp(26),dp(20),dp(26),0);
+        body.addView(content,flex(-1));
+        pages.put(Screen.HOME,createHome());pages.put(Screen.SEARCH,createSearch());
+        pages.put(Screen.ARTIST,createArtist());pages.put(Screen.ALBUM,createAlbum());
+        pages.put(Screen.NOW,createNow());pages.put(Screen.QUEUE,createQueue());
+        pages.put(Screen.ACCOUNT,createAccount());pages.put(Screen.PREFERENCES,createPreferences());
+        pages.put(Screen.GUIDE,createGuide());
+
+        mini=row();mini.setBackgroundColor(NativeUi.PANEL);mini.setPadding(dp(20),0,dp(20),0);
+        LinearLayout identity=row();
+        NativeUi.focusable(identity,0,NativeUi.CARD,8,0);
+        identity.setPadding(dp(8),0,dp(8),0);identity.setOnClickListener(v->show(Screen.NOW,true));
+        miniArt=cover(identity,36,96);
+        miniTitle=NativeUi.line(this,"Choose your next listen",13,NativeUi.SCREEN);
+        miniArtist=NativeUi.line(this,"",11,NativeUi.MUTED);
+        labels(identity,miniTitle,miniArtist);
+        mini.addView(identity,flex(46));
+        transport(mini,"Previous",R.drawable.ic_previous,32,this::previous);
+        miniPlay=transport(mini,"Play",R.drawable.ic_play,30,this::togglePlay);
+        transport(mini,"Next",R.drawable.ic_next,32,this::next);
+        chip(mini,"Lyrics",()->{lyricsShown=true;show(Screen.NOW,true);});
+        chip(mini,"Queue",()->show(Screen.QUEUE,true));
+        root.addView(mini,box(-1,58));
+    }
+    private void destination(Screen target,String label,int icon){
+        Button button=NativeUi.button(this,label,()->{
+            if(target==Screen.ARTIST&&selectedArtist==null){browse(SearchKind.ARTISTS);return;}
+            if(target==Screen.ALBUM&&selectedAlbum==null){browse(SearchKind.ALBUMS);return;}
+            show(target,true);
+            if(target==Screen.ARTIST&&!artistLoaded)loadArtist();
+            if(target==Screen.ALBUM&&!albumLoaded)loadAlbum();
+        });
+        button.setContentDescription(label);button.setTag(icon);destinations.put(target,button);
+        LinearLayout.LayoutParams params=box(-1,40);params.bottomMargin=dp(4);nav.addView(button,params);
+    }
+    private void browse(SearchKind kind){
+        show(Screen.SEARCH,true);selectSearchKind(kind,false);search.requestFocus();
+        if(!search.getText().toString().trim().isEmpty())runSearch();else openKeyboard();
+    }
+    private void findMusic(){show(Screen.SEARCH,true);search.requestFocus();openKeyboard();}
+    private void restoreQueue(){send(NativePlaybackCommands.RESTORE,Bundle.EMPTY,"Saved queue restored. Press Play when ready.");}
+    private void retryPlayback(){send(NativePlaybackCommands.RETRY,Bundle.EMPTY,"Retrying playback…");}
+    private LinearLayout.LayoutParams box(int width,int height){
+        return new LinearLayout.LayoutParams(width<0?width:dp(width),height<0?height:dp(height));
+    }
+    private LinearLayout.LayoutParams flex(int height){return new LinearLayout.LayoutParams(0,height<0?height:dp(height),1);}
+    private LinearLayout.LayoutParams flexVertical(){return new LinearLayout.LayoutParams(-1,0,1);}
+    private LinearLayout vertical(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
+    private LinearLayout row(){LinearLayout v=new LinearLayout(this);v.setGravity(Gravity.CENTER_VERTICAL);v.setBaselineAligned(false);return v;}
+    private NativeArtworkView cover(LinearLayout row,int size,int pixels){
+        NativeArtworkView v=new NativeArtworkView(this,covers,pixels,size<=42?5:8);
+        LinearLayout.LayoutParams p=box(size,size);p.setMarginEnd(dp(size<=42?10:14));row.addView(v,p);return v;
+    }
+    private void labels(LinearLayout parent,TextView title,TextView subtitle){
+        LinearLayout lines=vertical();lines.setGravity(Gravity.CENTER_VERTICAL);
+        lines.addView(title,box(-1,-2));subtitle.setPadding(0,dp(3),0,0);
+        lines.addView(subtitle,box(-1,-2));parent.addView(lines,flex(-1));
+    }
+    private TextView title(String value){
+        TextView v=NativeUi.line(this,value,22,NativeUi.INK);NativeUi.heading(v);return v;
+    }
+    private TextView subtitle(String value){return NativeUi.line(this,value,12,NativeUi.MUTED);}
+    private LinearLayout pageHeader(LinearLayout page,String name,TextView sub){
+        LinearLayout heading=row();labels(heading,title(name),sub);
+        LinearLayout.LayoutParams bounds=box(-1,44);bounds.bottomMargin=dp(14);
+        page.addView(heading,bounds);return heading;
+    }
+    private void section(LinearLayout page,String text){
+        TextView section=NativeUi.line(this,text,14,NativeUi.SCREEN);NativeUi.heading(section);
+        page.addView(section,box(-1,40));
+    }
+    private LinearLayout banner(LinearLayout page,int height){
+        LinearLayout banner=row();banner.setPadding(dp(14),dp(14),dp(14),dp(14));
+        banner.setBackground(NativeUi.shape(this,NativeUi.PANEL,12,NativeUi.LINE));
+        page.addView(banner,box(-1,height));return banner;
     }
     private View createHome(){
-        LinearLayout page=vertical();TextView title=NativeUi.text(this,"A little space for your music.",30,NativeUi.INK);NativeUi.heading(title);
-        page.addView(title,new LinearLayout.LayoutParams(-1,dp(56)));
-        TextView hint=NativeUi.text(this,"Search for something new, or choose from your liked songs.",15,NativeUi.MUTED);
-        page.addView(hint,new LinearLayout.LayoutParams(-1,dp(36)));
-        LinearLayout actions=new LinearLayout(this);add(actions,"Find music",()->{show(Screen.SEARCH,true);search.requestFocus();openKeyboard();});
-        add(actions,"Refresh liked songs",this::loadLibrary);add(actions,"Sign in",this::signIn);
-        add(actions,"Resume saved queue",()->send(NativePlaybackCommands.RESTORE,Bundle.EMPTY,"Saved queue restored. Press Play when ready."));
-        page.addView(actions,new LinearLayout.LayoutParams(-1,dp(48)));
-        libraryList=recycler(libraryRows);page.addView(libraryList,new LinearLayout.LayoutParams(-1,0,1));return page;
+        LinearLayout page=vertical();
+        LinearLayout actions=pageHeader(page,"Home",subtitle("Your music on this TV"));
+        Button find=add(actions,"Find music",this::findMusic);NativeUi.icon(find,R.drawable.ic_search,15,8);
+        firstFocus.put(Screen.HOME,find);
+        NativeUi.icon(add(actions,"Refresh",this::loadLibrary),R.drawable.ic_refresh,15,8);
+        add(actions,"Resume saved queue",this::restoreQueue);
+        LinearLayout banner=banner(page,124);
+        heroArt=cover(banner,96,224);
+        LinearLayout info=vertical();info.setGravity(Gravity.CENTER_VERTICAL);
+        heroTitle=NativeUi.line(this,"",18,NativeUi.SCREEN);NativeUi.heading(heroTitle);
+        heroArtist=subtitle("");info.addView(heroTitle,box(-1,25));info.addView(heroArtist,box(-1,24));
+        LinearLayout choices=row();
+        heroPlay=add(choices,"Play now",()->{
+            if(featured==null)findMusic();
+            else if(featured==playing){show(Screen.NOW,true);if(controller!=null)controller.play();}
+            else queueTrack(featured,NativePlaybackCommands.PLAY_NOW);
+        });
+        NativeUi.focusable(heroPlay,0xff000000,0xff000000,10,NativeUi.BORDER);
+        heroActions=add(choices,"Track actions",()->{if(featured!=null)trackActions(featured);else signIn();});
+        info.addView(choices,box(-1,44));banner.addView(info,flex(-1));
+        section(page,"Liked Songs");
+        libraryHint=NativeUi.text(this,"",14,NativeUi.MUTED);libraryHint.setMaxLines(3);
+        page.addView(libraryHint,box(-1,66));
+        libraryList=recycler(libraryRows);libraryList.setLayoutManager(new GridLayoutManager(this,4));
+        page.addView(libraryList,flexVertical());updateHome();return page;
+    }
+    private void updateHome(){
+        featured=playing!=null?playing:library.isEmpty()?null:library.get(0);
+        heroArt.load(featured==null?"":featured.thumbnailUrl);
+        textChanged(heroTitle,featured==null?"Find your next listen":featured.title);
+        textChanged(heroArtist,featured==null?"Search for a song, artist or album.":featured.artist+
+                (featured.album.isEmpty()?"":" · "+featured.album));
+        textChanged(heroPlay,featured==null?"Search":featured==playing&&controller!=null&&controller.isPlaying()?"Now playing":"Play now");
+        textChanged(heroActions,featured==null?"Sign in":"Track actions");
+        textChanged(libraryHint,libraryMessage);
+        libraryHint.setVisibility(library.isEmpty()?View.VISIBLE:View.GONE);
+        if(accountHint!=null)textChanged(accountHint,libraryMessage);
     }
     private View createSearch(){
-        LinearLayout page=vertical();LinearLayout field=new LinearLayout(this);field.setGravity(Gravity.CENTER_VERTICAL);
-        search=new EditText(this);search.setSingleLine(true);search.setTextSize(19);search.setTextColor(NativeUi.INK);
-        search.setHintTextColor(NativeUi.MUTED);search.setHint("Song, artist or album");
+        LinearLayout page=vertical();
+        searchHint=subtitle("");pageHeader(page,"Search",searchHint);
+        LinearLayout field=row();
+        search=new EditText(this);search.setSingleLine(true);NativeUi.size(search,14);search.setTextColor(NativeUi.INK);
+        search.setHintTextColor(NativeUi.MUTED);search.setHint("Search songs, artists, albums…");
         search.setInputType(InputType.TYPE_CLASS_TEXT);search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        search.setPadding(dp(16),0,dp(16),0);search.setBackground(NativeUi.fill(this,NativeUi.CARD,false));
+        search.setPadding(dp(12),0,dp(12),0);NativeUi.icon(search,R.drawable.ic_search,16,10);
+        NativeUi.focusable(search,NativeUi.PANEL,NativeUi.PANEL,8,NativeUi.BORDER);
         search.setOnEditorActionListener((view,action,event)->{
             if(event!=null&&event.getKeyCode()==KeyEvent.KEYCODE_ENTER){
                 if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0)runSearch();
@@ -214,90 +336,87 @@ public final class NativeTvActivity extends Activity {
             if(action==EditorInfo.IME_ACTION_SEARCH){runSearch();return true;}
             return false;
         });
-        field.addView(search,new LinearLayout.LayoutParams(0,dp(48),1));add(field,"Search",this::runSearch);
-        voiceButton=add(field,"Voice",this::startVoiceSearch);
-        page.addView(field,new LinearLayout.LayoutParams(-1,dp(54)));
-        LinearLayout filters=new LinearLayout(this);
+        firstFocus.put(Screen.SEARCH,search);
+        field.addView(search,flex(38));add(field,"Search",this::runSearch);
+        voiceButton=add(field,"Voice",this::startVoiceSearch);NativeUi.icon(voiceButton,R.drawable.ic_voice,15,8);
+        page.addView(field,box(-1,40));
+        LinearLayout filters=row();
         songsFilter=add(filters,"Songs",()->selectSearchKind(SearchKind.SONGS,true));
         artistsFilter=add(filters,"Artists",()->selectSearchKind(SearchKind.ARTISTS,true));
         albumsFilter=add(filters,"Albums",()->selectSearchKind(SearchKind.ALBUMS,true));
-        for(Button filter:new Button[]{songsFilter,artistsFilter,albumsFilter})filter.setOnFocusChangeListener((v,f)->styleSearchFilters());
-        page.addView(filters,new LinearLayout.LayoutParams(-1,dp(46)));
-        searchHint=NativeUi.text(this,"OK plays a result. Actions offers Play next and Add to queue.",13,NativeUi.MUTED);
-        page.addView(searchHint,new LinearLayout.LayoutParams(-1,dp(30)));
-        styleSearchFilters();
-        resultList=recycler(searchRows);page.addView(resultList,new LinearLayout.LayoutParams(-1,0,1));return page;
+        for(Button b:new Button[]{songsFilter,artistsFilter,albumsFilter}){
+            NativeUi.focusable(b,0,0xff333333,32,NativeUi.BORDER);b.getLayoutParams().height=dp(30);
+        }
+        page.addView(filters,box(-1,60));styleSearchFilters();
+        resultList=recycler(searchRows);page.addView(resultList,flexVertical());return page;
     }
     private View createArtist(){
-        LinearLayout page=vertical(),heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);
-        artistTitle=NativeUi.text(this,"Artist",28,NativeUi.INK);NativeUi.heading(artistTitle);
-        heading.addView(artistTitle,new LinearLayout.LayoutParams(0,dp(48),1));
+        LinearLayout page=vertical(),heading=row();
+        artistArt=cover(heading,64,160);
+        artistTitle=title("Artist");artistSubtitle=subtitle("");labels(heading,artistTitle,artistSubtitle);
         add(heading,"Back",this::onBackPressed);add(heading,"Refresh",this::loadArtist);
-        page.addView(heading,new LinearLayout.LayoutParams(-1,dp(50)));
-        artistSubtitle=NativeUi.text(this,"",14,NativeUi.MUTED);page.addView(artistSubtitle,new LinearLayout.LayoutParams(-1,dp(30)));
-        TextView section=NativeUi.text(this,"ALBUMS & RELEASES",12,NativeUi.GOLD);page.addView(section,new LinearLayout.LayoutParams(-1,dp(28)));
-        artistList=recycler(artistAlbumRows);page.addView(artistList,new LinearLayout.LayoutParams(-1,0,1));return page;
+        page.addView(heading,box(-1,66));section(page,"Releases");
+        artistList=recycler(artistAlbumRows);page.addView(artistList,flexVertical());return page;
+    }
+    private void updateArtistPage(){
+        artistTitle.setText(selectedArtist.title);artistSubtitle.setText(selectedArtist.subtitle);
+        artistArt.load(selectedArtist.thumbnailUrl);
     }
     private View createAlbum(){
-        LinearLayout page=vertical(),heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);
-        albumTitle=NativeUi.text(this,"Album",28,NativeUi.INK);NativeUi.heading(albumTitle);albumTitle.setSingleLine(true);
-        heading.addView(albumTitle,new LinearLayout.LayoutParams(0,dp(48),1));add(heading,"Back",this::onBackPressed);
-        page.addView(heading,new LinearLayout.LayoutParams(-1,dp(50)));
-        albumSubtitle=NativeUi.text(this,"",14,NativeUi.MUTED);page.addView(albumSubtitle,new LinearLayout.LayoutParams(-1,dp(30)));
-        LinearLayout actions=new LinearLayout(this);
-        playAlbum=add(actions,"Play all",()->queueAlbum(NativePlaybackCommands.PLAY_COLLECTION));
-        nextAlbum=add(actions,"Play next",()->queueAlbum(NativePlaybackCommands.PLAY_NEXT_COLLECTION));
-        addAlbum=add(actions,"Add all to queue",()->queueAlbum(NativePlaybackCommands.ADD_COLLECTION));
-        add(actions,"Refresh",this::loadAlbum);page.addView(actions,new LinearLayout.LayoutParams(-1,dp(46)));
-        albumNotice=NativeUi.text(this,"Play all replaces the queue. Next and Add keep your current track.",12,NativeUi.MUTED);
-        page.addView(albumNotice,new LinearLayout.LayoutParams(-1,dp(32)));
-        albumList=recycler(albumRows);page.addView(albumList,new LinearLayout.LayoutParams(-1,0,1));updateAlbumPage();return page;
+        LinearLayout page=vertical(),heading=row();
+        albumArt=cover(heading,76,192);
+        albumTitle=title("Album");albumSubtitle=subtitle("");labels(heading,albumTitle,albumSubtitle);
+        playAlbum=add(heading,"Play all",()->queueAlbum(NativePlaybackCommands.PLAY_COLLECTION));
+        NativeUi.focusable(playAlbum,0xff000000,0xff000000,10,NativeUi.BORDER);
+        nextAlbum=add(heading,"Play next",()->queueAlbum(NativePlaybackCommands.PLAY_NEXT_COLLECTION));
+        addAlbum=add(heading,"Add all to queue",()->queueAlbum(NativePlaybackCommands.ADD_COLLECTION));
+        page.addView(heading,box(-1,76));
+        LinearLayout details=row();albumNotice=subtitle("");details.addView(albumNotice,flex(40));
+        chip(details,"Back",this::onBackPressed);chip(details,"Refresh",this::loadAlbum);
+        page.addView(details,box(-1,44));
+        albumList=recycler(albumRows);page.addView(albumList,flexVertical());updateAlbumPage();return page;
     }
     private View createNow(){
-        LinearLayout page=vertical();LinearLayout room=new LinearLayout(this);room.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout identity=nowIdentity=vertical();identity.setPadding(dp(10),dp(14),dp(26),dp(14));
-        nowEyebrow=NativeUi.text(this,"NOW PLAYING",11,NativeUi.GOLD);identity.addView(nowEyebrow,new LinearLayout.LayoutParams(-1,dp(28)));
-        nowTitle=NativeUi.text(this,"Nothing playing yet",26,NativeUi.INK);NativeUi.heading(nowTitle);nowTitle.setMaxLines(2);
-        identity.addView(nowTitle,new LinearLayout.LayoutParams(-1,-2));
-        nowArtist=NativeUi.text(this,"Find a song and make it yours.",18,NativeUi.MUTED);nowArtist.setMaxLines(1);
-        identity.addView(nowArtist,new LinearLayout.LayoutParams(-1,dp(42)));
-        artFrame=new FrameLayout(this);artFrame.setBackground(NativeUi.fill(this,NativeUi.CARD,false));
-        artwork=new NativeArtworkView(this);
+        LinearLayout page=vertical(),room=row();room.setGravity(Gravity.CENTER_HORIZONTAL);
+        nowTitle=subtitle("Nothing playing yet");
+        nowHeader=pageHeader(page,"Now Playing",nowTitle);
+        lyricsButton=chip(nowHeader,"Lyrics",()->{lyricsShown=!lyricsShown;updateNow();});
+        modeButton=chip(nowHeader,"Video",()->send(NativePlaybackCommands.SET_VIDEO,NativePlaybackCommands.boolArgs(!videoMode),""));
+        fullScreenButton=chip(nowHeader,"Full screen",this::enterFullscreen);
+        qualityButton=chip(nowHeader,"Quality",this::showVideoQuality);
+        chip(nowHeader,"Queue",()->show(Screen.QUEUE,true));
+        chip(nowHeader,"•••",()->dialog("Playback",new String[]{"Restart","Retry playback"},which->{
+            if(which==0){if(controller!=null)controller.seekTo(0);}else retryPlayback();
+        })).setContentDescription("More playback options");
+        nowIdentity=vertical();nowIdentity.setGravity(Gravity.CENTER_HORIZONTAL);
+        artFrame=new FrameLayout(this);artFrame.setBackground(NativeUi.shape(this,NativeUi.PANEL,12,NativeUi.LINE));
+        artwork=new NativeArtworkView(this,covers,640,12);
         artFrame.addView(artwork,new FrameLayout.LayoutParams(-1,-1));
         video=new SurfaceView(this);video.setVisibility(View.GONE);artFrame.addView(video,new FrameLayout.LayoutParams(-1,-1));
         artFrame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,oright,ob)->fitVideoFrame());
         mediaStage=new FrameLayout(this);
         mediaStage.addView(artFrame,new FrameLayout.LayoutParams(dp(200),dp(200),Gravity.CENTER));
         mediaStage.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,oright,ob)->sizeMediaFrame());
-        identity.addView(mediaStage,new LinearLayout.LayoutParams(-1,0,1));
-        playbackState=NativeUi.text(this,"",13,NativeUi.MUTED);identity.addView(playbackState,new LinearLayout.LayoutParams(-1,dp(32)));
-        room.addView(identity,new LinearLayout.LayoutParams(0,-1,2));
-        lyrics=new NativeLyricsPanel(this,new NativeLyricsPanel.Clock(){
-            public long position(){return controller==null?0:controller.getCurrentPosition();}
-            public long duration(){return durationMs();}
-            public void seek(long position){if(controller!=null){controller.seekTo(position);updateTransport();lyrics.updateClock();}}
-        });
-        room.addView(lyrics,new LinearLayout.LayoutParams(0,-1,3));page.addView(room,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout controls=nowControls=new LinearLayout(this);controls.setGravity(Gravity.CENTER_VERTICAL);
-        add(controls,"Previous",this::previous);play=add(controls,"Play",this::togglePlay);add(controls,"Next",this::next);
-        lyricsButton=add(controls,"Lyrics",()->{lyricsShown=!lyricsShown;updateNow();});
-        add(controls,"Queue",()->show(Screen.QUEUE,true));
-        modeButton=add(controls,"Video",()->send(NativePlaybackCommands.SET_VIDEO,NativePlaybackCommands.boolArgs(!videoMode),""));
-        fullScreenButton=add(controls,"Full screen",this::enterFullscreen);fullScreenButton.setVisibility(View.GONE);
-        qualityButton=add(controls,"Quality",this::showVideoQuality);qualityButton.setVisibility(View.GONE);
-        add(controls,"Restart",()->{if(controller!=null)controller.seekTo(0);});
-        add(controls,"Retry",()->send(NativePlaybackCommands.RETRY,Bundle.EMPTY,"Retrying playback…"));
-        page.addView(controls,new LinearLayout.LayoutParams(-1,dp(48)));
-        LinearLayout progress=nowProgress=new LinearLayout(this);progress.setGravity(Gravity.CENTER_VERTICAL);progress.setBaselineAligned(false);
-        time=NativeUi.text(this,"0:00 / —",13,NativeUi.MUTED);
-        time.setSingleLine(true);time.setHorizontallyScrolling(false);time.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        time.setTextDirection(View.TEXT_DIRECTION_LTR);time.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
-        progress.addView(time,new LinearLayout.LayoutParams(dp(115),dp(38)));
-        seek=new SeekBar(this);seek.setMax(1000);seek.setProgressTintList(android.content.res.ColorStateList.valueOf(NativeUi.GOLD));
-        seek.setThumbTintList(android.content.res.ColorStateList.valueOf(NativeUi.GOLD));
+        nowIdentity.addView(mediaStage,flexVertical());
+        playbackState=NativeUi.line(this,"",11,NativeUi.MUTED);playbackState.setGravity(Gravity.CENTER);
+        nowIdentity.addView(playbackState,box(-1,24));
+        LinearLayout controls=nowControls=row();controls.setGravity(Gravity.CENTER);
+        controls.setBackground(NativeUi.shape(this,NativeUi.PANEL,10,NativeUi.LINE));
+        skip(controls,-10);
+        transport(controls,"Previous",R.drawable.ic_previous,34,this::previous);
+        play=transport(controls,"Play",R.drawable.ic_play,34,this::togglePlay);
+        firstFocus.put(Screen.NOW,play);
+        transport(controls,"Next",R.drawable.ic_next,34,this::next);
+        skip(controls,10);
+        nowIdentity.addView(controls,box(280,56));
+        LinearLayout progress=nowProgress=row();
+        time=NativeUi.line(this,"0:00",11,NativeUi.SCREEN);endTime=NativeUi.line(this,"—",11,NativeUi.SCREEN);
+        endTime.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);progress.addView(time,box(-2,36));
+        seek=new SeekBar(this);styleSeek(seek);
         seek.setOnKeyListener((view,key,event)->{
             if(key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT){
-                if(event.getAction()==KeyEvent.ACTION_DOWN)seekRelative(key==21?-10_000:10_000);return true;
+                if(event.getAction()==KeyEvent.ACTION_DOWN)seekRelative(key==KeyEvent.KEYCODE_DPAD_LEFT?-10_000:10_000);
+                return true;
             }return false;
         });
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
@@ -305,36 +424,136 @@ public final class NativeTvActivity extends Activity {
             public void onStopTrackingTouch(SeekBar bar){seeking=false;if(controller!=null&&durationMs()>0)controller.seekTo(durationMs()*bar.getProgress()/1000);}
             public void onProgressChanged(SeekBar bar,int value,boolean fromUser){}
         });
-        progress.addView(seek,new LinearLayout.LayoutParams(0,dp(38),1));page.addView(progress,new LinearLayout.LayoutParams(-1,dp(38)));
+        progress.addView(seek,flex(36));progress.addView(endTime,box(-2,36));nowIdentity.addView(progress,box(280,36));
+        // Across the artwork, Android's nearest focus candidate can be in the rail.
+        for(int i=0;i<controls.getChildCount();i++){
+            View button=controls.getChildAt(i);
+            button.setNextFocusUpId(lyricsButton.getId());
+            button.setNextFocusDownId(seek.getId());
+        }
+        seek.setNextFocusUpId(play.getId());
+        room.addView(nowIdentity,box(280,-1));
+        lyrics=new NativeLyricsPanel(this,new NativeLyricsPanel.Clock(){
+            public long position(){return controller==null?0:controller.getCurrentPosition();}
+            public long duration(){return durationMs();}
+            public void seek(long position){if(controller!=null){controller.seekTo(position);updateTransport();lyrics.updateClock();}}
+        });
+        LinearLayout.LayoutParams lyricBounds=flex(-1);lyricBounds.setMarginStart(dp(24));
+        room.addView(lyrics,lyricBounds);page.addView(room,flexVertical());
         createFullscreenOverlay();return page;
     }
-    private View createQueue(){
-        LinearLayout page=vertical();LinearLayout tools=new LinearLayout(this);tools.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title=NativeUi.text(this,"Up next",28,NativeUi.INK);NativeUi.heading(title);
-        tools.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
-        undoButton=add(tools,"Undo remove",()->send(NativePlaybackCommands.UNDO,Bundle.EMPTY,"Removal undone."));
-        shuffleButton=add(tools,"Shuffle off",()->send(NativePlaybackCommands.SET_SHUFFLE,NativePlaybackCommands.boolArgs(!shuffle),""));
-        repeatButton=add(tools,"Repeat off",()->send(NativePlaybackCommands.SET_REPEAT,NativePlaybackCommands.repeatArgs((repeat+1)%3),""));
-        add(tools,"Clear upcoming",this::clearUpcoming);page.addView(tools,new LinearLayout.LayoutParams(-1,dp(50)));
-        queueHint=NativeUi.text(this,"Your current track stays pinned while you arrange what follows.",13,NativeUi.MUTED);
-        page.addView(queueHint,new LinearLayout.LayoutParams(-1,dp(34)));
-        queueList=recycler(queueRows);page.addView(queueList,new LinearLayout.LayoutParams(-1,0,1));return page;
+    private void styleSeek(SeekBar bar){
+        bar.setId(View.generateViewId());bar.setMax(1000);bar.setContentDescription("Seek by 10 seconds");
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
+        bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(NativeUi.BORDER));
+        bar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
+        NativeUi.focusable(bar,0,NativeUi.TINT,8,0);
     }
-    private LinearLayout vertical(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
+    private void skip(LinearLayout row,int seconds){
+        Button b=add(row,seconds<0?"−10":"+10",()->{seekRelative(seconds*1000L);updateTransport();});
+        b.setContentDescription(seconds<0?"Rewind 10 seconds":"Forward 10 seconds");
+        b.setPadding(0,0,0,0);b.getLayoutParams().width=dp(36);
+        NativeUi.focusable(b,0,NativeUi.CARD,6,0);
+    }
+    private View createQueue(){
+        LinearLayout page=vertical();
+        queueHint=subtitle("Current and upcoming tracks");
+        LinearLayout tools=pageHeader(page,"Queue",queueHint);
+        shuffleButton=chip(tools,"Shuffle off",()->send(NativePlaybackCommands.SET_SHUFFLE,NativePlaybackCommands.boolArgs(!shuffle),""));
+        repeatButton=chip(tools,"Repeat off",()->send(NativePlaybackCommands.SET_REPEAT,NativePlaybackCommands.repeatArgs((repeat+1)%3),""));
+        chip(tools,"Clear",this::clearUpcoming);
+        undoButton=chip(tools,"Undo",()->send(NativePlaybackCommands.UNDO,Bundle.EMPTY,"Removal undone."));
+        undoButton.setEnabled(false);
+        queueList=recycler(queueRows);page.addView(queueList,flexVertical());return page;
+    }
+    private View createAccount(){
+        LinearLayout page=vertical();
+        pageHeader(page,"Account",subtitle("Manage sign-in and liked songs on this TV"));
+        LinearLayout card=banner(page,162),info=vertical();
+        TextView name=NativeUi.line(this,"Your Music account",18,NativeUi.INK);NativeUi.heading(name);
+        info.addView(name,box(-1,30));
+        accountHint=NativeUi.text(this,libraryMessage,13,NativeUi.MUTED);accountHint.setMaxLines(2);
+        info.addView(accountHint,box(-1,46));
+        LinearLayout actions=row();
+        Button signIn=add(actions,"Sign in or switch account",this::signIn);
+        NativeUi.focusable(signIn,0xff000000,0xff000000,10,NativeUi.BORDER);
+        firstFocus.put(Screen.ACCOUNT,signIn);
+        add(actions,"Refresh liked songs",this::loadLibrary);
+        add(actions,"Home",()->show(Screen.HOME,true));
+        info.addView(actions,box(-1,48));card.addView(info,flex(-1));
+        return page;
+    }
+    private TextView option(LinearLayout list,String name,String detail,String value,Runnable callback){
+        LinearLayout item=row();item.setPadding(dp(10),0,dp(10),0);
+        TextView heading=NativeUi.line(this,name,13,NativeUi.SCREEN);NativeUi.weight(heading,500);
+        TextView hint=NativeUi.text(this,detail,11,NativeUi.MUTED);hint.setMaxLines(2);
+        labels(item,heading,hint);
+        TextView badge=NativeUi.line(this,value,11,NativeUi.SCREEN);
+        if(callback!=null){
+            badge.setPadding(dp(12),0,dp(12),0);badge.setBackground(NativeUi.shape(this,NativeUi.CHIP,24,NativeUi.LINE));
+            item.addView(badge,box(-2,28));NativeUi.focusable(item,0,NativeUi.CARD,6,0);
+            item.setOnClickListener(v->callback.run());
+        }
+        list.addView(item,box(-1,57));View line=new View(this);line.setBackgroundColor(NativeUi.LINE);list.addView(line,box(-1,1));
+        return badge;
+    }
+    private View createPreferences(){
+        LinearLayout page=vertical();pageHeader(page,"More Preferences",subtitle("Playback and storage on this TV"));
+        backgroundValue=option(page,"Background playback","Keep audio playing while browsing other TV apps","Off",
+                ()->send(NativePlaybackCommands.SET_BACKGROUND,NativePlaybackCommands.boolArgs(!background),"Listening preference saved."));
+        option(page,"Saved queue","Restore your last queue and playback position","Resume",this::restoreQueue);
+        option(page,"Retry playback","Try loading the current track again","Retry",this::retryPlayback);
+        option(page,"Artwork cache","Free cached covers without changing your library","Clear cache",()->{
+            covers.cache.evictAll();status.setText("Artwork cache cleared.");
+        });
+        option(page,"Remote Guide","Learn the controls and shortcuts","Open",()->show(Screen.GUIDE,true));
+        return page;
+    }
+    private View createGuide(){
+        LinearLayout page=vertical();LinearLayout top=pageHeader(page,"Remote Guide",subtitle("Five-way navigation and shortcuts"));
+        add(top,"Done",this::onBackPressed);
+        LinearLayout body=row(),remote=vertical();remote.setGravity(Gravity.CENTER);
+        remote.setBackground(NativeUi.shape(this,0xff242424,20,NativeUi.BORDER));
+        TextView mic=NativeUi.line(this,"Mic",10,NativeUi.INK);mic.setGravity(Gravity.CENTER);
+        mic.setBackground(NativeUi.shape(this,NativeUi.CHIP,14,0));remote.addView(mic,box(26,26));
+        FrameLayout pad=new FrameLayout(this);pad.setBackground(NativeUi.shape(this,0xff303030,36,0));
+        View center=new View(this);center.setBackground(NativeUi.shape(this,0xffffffff,12,0));
+        pad.addView(center,new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));
+        LinearLayout.LayoutParams bounds=box(68,68);bounds.topMargin=bounds.bottomMargin=dp(10);remote.addView(pad,bounds);
+        LinearLayout skip=row();
+        for(int icon:new int[]{R.drawable.ic_previous,R.drawable.ic_next}){
+            TextView key=NativeUi.line(this,"",10,NativeUi.INK);NativeUi.icon(key,icon,16,0);
+            key.setPadding(dp(12),0,dp(12),0);key.setBackground(NativeUi.shape(this,NativeUi.CHIP,16,0));
+            skip.addView(key,box(40,26));
+        }
+        remote.addView(skip,box(-2,36));
+        TextView ok=NativeUi.line(this,"Play / Pause",10,NativeUi.INK);ok.setGravity(Gravity.CENTER);
+        ok.setBackground(NativeUi.shape(this,NativeUi.CHIP,16,0));remote.addView(ok,box(80,26));
+        bounds=box(120,220);bounds.setMarginEnd(dp(28));body.addView(remote,bounds);
+        LinearLayout guide=vertical();
+        option(guide,"Arrows and OK","Move the blue ring and select. Hold OK on a song for actions.","",null);
+        option(guide,"Menu and Back","Expand or collapse navigation with Menu. Back returns to the previous screen.","",null);
+        option(guide,"Search and Info","Search opens the keyboard. Info opens lyrics. Choose Voice to speak a search.","",null);
+        option(guide,"Queue","Choose Move in Actions, use Up or Down, then OK to save or Back to cancel.","",null);
+        option(guide,"Playback","Channel +/− skips tracks. Left or Right on the seek bar skips 10 seconds.","",null);
+        option(guide,"Full screen","OK shows controls. Back hides them. Press Back again to exit.","",null);
+        body.addView(guide,flex(-2));page.addView(body,flexVertical());return page;
+    }
     private RecyclerView recycler(RecyclerView.Adapter<?> adapter){
         RecyclerView v=new RecyclerView(this);v.setLayoutManager(new LinearLayoutManager(this));v.setAdapter(adapter);
-        v.setItemAnimator(null);v.setPadding(0,dp(6),0,dp(18));v.setClipToPadding(false);return v;
+        v.setItemAnimator(null);v.setPadding(0,dp(3),0,dp(8));return v;
     }
     private Button add(LinearLayout row,String label,Runnable action){
-        Button b=NativeUi.button(this,label,action);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(40));
-        p.setMarginStart(dp(7));
-        b.setNextFocusLeftId(b.getId());b.setNextFocusRightId(b.getId());
-        for(int index=row.getChildCount()-1;index>=0;index--){
-            View previous=row.getChildAt(index);if(!previous.isFocusable())continue;
-            if(previous.getId()==View.NO_ID)previous.setId(View.generateViewId());
-            previous.setNextFocusRightId(b.getId());b.setNextFocusLeftId(previous.getId());break;
-        }
+        Button b=NativeUi.button(this,label,action);LinearLayout.LayoutParams p=box(-2,34);
+        if(row.getChildCount()>0)p.setMarginStart(dp(10));
         row.addView(b,p);return b;
+    }
+    private Button chip(LinearLayout row,String label,Runnable action){
+        Button b=add(row,label,action);NativeUi.chip(b);b.getLayoutParams().height=dp(28);return b;
+    }
+    private Button transport(LinearLayout row,String label,int icon,int width,Runnable action){
+        Button b=add(row,label,action);NativeUi.glyph(b,icon,label,width,icon==R.drawable.ic_play);
+        b.getLayoutParams().width=b.getLayoutParams().height=dp(width);return b;
     }
     private void show(Screen destination,boolean record){
         if(fullscreen&&destination==Screen.NOW){updateNow();updateTransport();return;}
@@ -347,28 +566,39 @@ public final class NativeTvActivity extends Activity {
         if(screen==Screen.NOW&&destination!=Screen.NOW){cancelArtworkRepair();lyrics.stop();artwork.stopLoading();detachVideo();}
         if(!moving.isEmpty()&&destination!=Screen.QUEUE)cancelMove();
         screen=destination;updateVideoVisibility();mini.setVisibility(destination==Screen.NOW?View.GONE:View.VISIBLE);
-        if(destination==Screen.NOW)setChrome(false,false);
-        status.setVisibility(destination==Screen.NOW&&lastError.isEmpty()?View.GONE:View.VISIBLE);
+        status.setVisibility(View.VISIBLE);
+        for(Screen key:destinations.keySet())destinations.get(key).setSelected(key==destination);
+        accountButton.setSelected(destination==Screen.ACCOUNT);
+        status.setText(!lastError.isEmpty()?lastError:destination==Screen.HOME&&!library.isEmpty()?"Hold OK on a song for actions":"");
+        if(destination==Screen.HOME)updateHome();
         content.removeAllViews();
-        View page=destination==Screen.HOME?homePage:destination==Screen.SEARCH?searchPage:destination==Screen.ARTIST?artistPage:destination==Screen.ALBUM?albumPage:destination==Screen.NOW?nowPage:queuePage;
+        View page=pages.get(destination);
         content.addView(page,new FrameLayout.LayoutParams(-1,-1));
         if(destination==Screen.NOW)updateNow();
         if(destination==Screen.QUEUE)requestSnapshot();
         if(destination==Screen.HOME&&libraryNeedsRefresh)loadLibrary();
-        if(!restoringNavigation&&destination==Screen.SEARCH&&!searchLoaded)search.requestFocus();
-        else if(!restoringNavigation)page.post(()->{View restore=retainedFocus.get(destination);if(restore!=null&&restore.isShown())focusTarget(restore);else page.requestFocus(View.FOCUS_DOWN);});
-        updateTransport();
+        if(!restoringNavigation)page.post(()->{
+            if(screen!=destination||destroyed)return;
+            View restore=retainedFocus.get(destination);
+            if(restore!=null&&restore.isShown()&&isWithin(page,restore))focusTarget(restore);
+            else if(firstFocus.containsKey(destination))focusTarget(firstFocus.get(destination));
+            else page.requestFocus(View.FOCUS_DOWN);
+        });
+        updateTransport();scheduleClock();
+    }
+    private boolean isWithin(View page,View view){
+        while(view.getParent() instanceof View){
+            if(view.getParent()==page)return true;
+            view=(View)view.getParent();
+        }
+        return false;
     }
     private void styleSearchFilters(){
-        if(songsFilter==null)return;
-        Button[] buttons={songsFilter,artistsFilter,albumsFilter};SearchKind[] kinds=SearchKind.values();
-        for(int index=0;index<buttons.length;index++){
-            Button button=buttons[index];boolean selected=searchKind==kinds[index],focused=button.hasFocus();
-            button.setSelected(selected);button.setTextColor(focused?NativeUi.BG:selected?NativeUi.GOLD:NativeUi.INK);
-            button.setBackground(NativeUi.fill(this,focused?NativeUi.GOLD:NativeUi.CARD,selected||focused));
-        }
-        if(searchHint!=null)searchHint.setText(searchKind==SearchKind.SONGS?"OK plays. Actions offers Play next and Add to queue."
-                :searchKind==SearchKind.ARTISTS?"Open an artist to browse their albums and releases.":"Open an album to see every loaded track and queue it together.");
+        songsFilter.setSelected(searchKind==SearchKind.SONGS);
+        artistsFilter.setSelected(searchKind==SearchKind.ARTISTS);
+        albumsFilter.setSelected(searchKind==SearchKind.ALBUMS);
+        searchHint.setText(searchKind==SearchKind.SONGS?"Play a song or open ••• for queue options."
+                :searchKind==SearchKind.ARTISTS?"Open an artist to browse their releases.":"Open an album to see its tracks and queue it together.");
     }
     private void selectSearchKind(SearchKind kind,boolean performSearch){
         if(searchKind==kind){if(performSearch&&!search.getText().toString().trim().isEmpty())runSearch();return;}
@@ -414,7 +644,7 @@ public final class NativeTvActivity extends Activity {
         if(collection==null)return;rememberNavigation();
         if(collection.kind==NativeCollection.Kind.ARTIST){
             selectedArtist=collection;artistAlbums.clear();artistLoaded=false;artistAlbumRows.notifyDataSetChanged();
-            artistTitle.setText(collection.title);artistSubtitle.setText(collection.subtitle);
+            updateArtistPage();
             show(Screen.ARTIST,false);loadArtist();
         }else{
             selectedAlbum=collection;albumTracks.clear();albumLoaded=false;albumComplete=true;albumRows.notifyDataSetChanged();
@@ -429,7 +659,7 @@ public final class NativeTvActivity extends Activity {
                 if(destroyed||generation!=browseGeneration||screen!=Screen.ARTIST||selectedArtist==null||!id.equals(selectedArtist.id))return;
                 if(page.artist!=null)selectedArtist=page.artist;
                 artistAlbums.clear();artistAlbums.addAll(page.albums);artistLoaded=true;artistComplete=page.complete;
-                artistTitle.setText(selectedArtist.title);artistSubtitle.setText(selectedArtist.subtitle);artistAlbumRows.notifyDataSetChanged();
+                updateArtistPage();artistAlbumRows.notifyDataSetChanged();
                 status.setText(artistAlbums.isEmpty()?"No albums found for this artist.":page.complete?artistAlbums.size()+" releases":"Showing a selection of this artist’s releases.");
                 if(!artistAlbums.isEmpty())focusRow(artistList,0,true,0);
             }
@@ -516,6 +746,7 @@ public final class NativeTvActivity extends Activity {
     }
     private void updateAlbumPage(){
         if(albumTitle==null)return;
+        albumArt.load(selectedAlbum==null?"":selectedAlbum.thumbnailUrl);
         albumTitle.setText(selectedAlbum==null?"Album":selectedAlbum.title);
         albumSubtitle.setText(selectedAlbum==null?"":selectedAlbum.subtitle);
         if(playAlbum==null)return;
@@ -539,14 +770,16 @@ public final class NativeTvActivity extends Activity {
     }
     private void loadLibrary(){
         libraryNeedsRefresh=false;
-        long generation=++libraryGeneration;status.setText("Loading your liked songs…");
+        long generation=++libraryGeneration;libraryMessage="Loading your liked songs…";updateHome();
         provider.library(new NativeMusicProvider.Callback<List<NativeTrack>>(){
             public void onSuccess(List<NativeTrack> tracks){
                 if(destroyed||isFinishing()||generation!=libraryGeneration)return;
                 library.clear();library.addAll(tracks);libraryRows.notifyDataSetChanged();
-                status.setText(tracks.isEmpty()?"No liked songs yet. Search for your next listen.":"Liked songs · "+tracks.size()+" tracks");
+                libraryMessage=tracks.isEmpty()?"No liked songs yet. Search for your next listen.":"Liked songs · "+tracks.size()+" tracks";
+                updateHome();
+                if(screen==Screen.HOME)status.setText(tracks.isEmpty()?"":tracks.size()+" liked songs · Hold OK for actions");
             }
-            public void onError(String message){if(generation==libraryGeneration)status.setText(message);}
+            public void onError(String message){if(generation==libraryGeneration){libraryMessage=message;updateHome();if(!library.isEmpty())status.setText(message);}}
         });
     }
     private void trackActions(NativeTrack track){
@@ -573,23 +806,33 @@ public final class NativeTvActivity extends Activity {
         },uiExecutor);
     }
     private void applySnapshot(Bundle snapshot){
+        boolean canUndo=snapshot.getBoolean("canUndo",false);
+        if(canUndo)undoButton.setEnabled(true);
         ArrayList<Bundle> data=snapshot.getParcelableArrayList("entries");
         if(data!=null){
             String previousCurrent=currentEntryId();entries.clear();
             for(Bundle item:data){NativeTrack track=NativeTrack.fromBundle(item.getBundle("track"));if(track!=null)entries.add(new Entry(item.getString("entryId",""),track,item.getBoolean("current"),item.getBoolean("past")));}
             if(!moving.isEmpty()&&!previousCurrent.equals(currentEntryId())){cancelMove();status.setText("The queue advanced. Move cancelled; choose the item again.");}
-            if(moving.isEmpty())queueRows.notifyDataSetChanged();
+            if(moving.isEmpty())queueRows.refresh();
             playing=null;for(Entry entry:entries)if(entry.current){playing=entry.track;break;}
         }
-        undoButton.setEnabled(snapshot.getBoolean("canUndo",false));
+        miniArt.load(playing==null?"":playing.thumbnailUrl);
+        textChanged(miniTitle,playing==null?"Choose your next listen":playing.title);
+        textChanged(miniArtist,playing==null?"":playing.artist);
+        updateHome();
+        if(!canUndo){
+            if(undoButton.hasFocus())focusTarget(shuffleButton);
+            undoButton.setEnabled(false);
+        }
         videoMode=snapshot.getBoolean("video",videoMode);shuffle=snapshot.getBoolean("shuffle",shuffle);
         repeat=snapshot.getInt("repeat",repeat);background=snapshot.getBoolean("background",background);
         videoQuality=snapshot.getInt("videoQuality",videoQuality);
         String error=snapshot.getString("error","");if(error.isEmpty())error=actionError;lastError=error;
         if(!error.isEmpty()){status.setText(error);status.setVisibility(fullscreen?View.GONE:View.VISIBLE);}
-        else if(screen==Screen.NOW)status.setVisibility(View.GONE);
-        shuffleButton.setText(shuffle?"Shuffle on":"Shuffle off");
-        repeatButton.setText(repeat==Player.REPEAT_MODE_ONE?"Repeat one":repeat==Player.REPEAT_MODE_ALL?"Repeat all":"Repeat off");
+        else if(screen==Screen.NOW)status.setText("");
+        textChanged(backgroundValue,background?"On":"Off");
+        textChanged(shuffleButton,shuffle?"Shuffle on":"Shuffle off");
+        textChanged(repeatButton,repeat==Player.REPEAT_MODE_ONE?"Repeat one":repeat==Player.REPEAT_MODE_ALL?"Repeat all":"Repeat off");
         updateNow();updateTransport();
     }
     private void send(String action,Bundle args,String success){
@@ -613,23 +856,28 @@ public final class NativeTvActivity extends Activity {
         fullScreenButton.setVisibility(videoMode&&playing!=null?View.VISIBLE:View.GONE);
         fullScreenButton.setEnabled(controller!=null&&playing!=null);
         qualityButton.setVisibility(videoMode&&playing!=null?View.VISIBLE:View.GONE);qualityButton.setEnabled(controller!=null);
-        nowTitle.setText(playing==null?"Nothing playing yet":playing.title);
-        nowArtist.setText(playing==null?"Find a song and make it yours.":playing.artist);
-        lyricsButton.setText(lyricsShown?"Hide lyrics":"Lyrics");modeButton.setText(videoMode?"Audio":"Video");
+        textChanged(nowTitle,playing==null?"Choose a song in Search":playing.title+(playing.artist.isEmpty()?"":" · "+playing.artist));
+        textChanged(lyricsButton,lyricsShown?"Hide lyrics":"Lyrics");lyricsButton.setSelected(lyricsShown);
+        textChanged(modeButton,videoMode?"Audio":"Video");
+        textChanged(qualityButton,videoQuality==0?"Quality · Auto":"Quality · "+videoQuality+"p");
         lyrics.setVisibility(lyricsShown&&!fullscreen?View.VISIBLE:View.GONE);
-        int alignment=lyricsShown?Gravity.LEFT|Gravity.CENTER_VERTICAL:Gravity.CENTER;
-        nowTitle.setGravity(alignment);nowArtist.setGravity(alignment);nowEyebrow.setGravity(alignment);playbackState.setGravity(alignment);
+        for(int i=0;i<nowHeader.getChildCount();i++){
+            View button=nowHeader.getChildAt(i);
+            if(button.isFocusable())button.setNextFocusDownId(lyricsShown?View.NO_ID:play.getId());
+        }
+        int width=lyricsShown&&!fullscreen?dp(280):ViewGroup.LayoutParams.MATCH_PARENT;
+        if(nowIdentity.getLayoutParams().width!=width){nowIdentity.getLayoutParams().width=width;nowIdentity.requestLayout();}
         sizeMediaFrame();
-        lyrics.showTrack(playing,screen==Screen.NOW&&lyricsShown&&foreground&&!fullscreen);
+        lyrics.showTrack(playing,screen==Screen.NOW&&lyricsShown&&resumed&&foreground&&!fullscreen);
         artwork.setVisibility(videoMode?View.GONE:View.VISIBLE);video.setVisibility(videoMode?View.VISIBLE:View.GONE);
-        if(screen==Screen.NOW&&foreground&&!videoMode&&playing!=null)artwork.load(playing.thumbnailUrl);
+        if(screen==Screen.NOW&&foreground&&!videoMode)artwork.load(playing==null?"":playing.thumbnailUrl);
         else if(videoMode)artwork.stopLoading();
         if(controller!=null&&screen==Screen.NOW&&videoMode&&foreground){if(!surfaceAttached){controller.setVideoSurfaceView(video);surfaceAttached=true;}}
         else detachVideo();
     }
     private void sizeMediaFrame(){
         if(mediaStage==null||mediaStage.getWidth()<1||mediaStage.getHeight()<1)return;
-        int width=videoMode?mediaStage.getWidth():Math.min(dp(300),Math.min(mediaStage.getWidth(),mediaStage.getHeight()));
+        int width=videoMode?mediaStage.getWidth():Math.min(mediaStage.getWidth(),mediaStage.getHeight());
         int height=videoMode?mediaStage.getHeight():width;
         FrameLayout.LayoutParams bounds=(FrameLayout.LayoutParams)artFrame.getLayoutParams();
         if(bounds.width!=width||bounds.height!=height){bounds.width=width;bounds.height=height;bounds.gravity=Gravity.CENTER;artFrame.setLayoutParams(bounds);}
@@ -637,11 +885,11 @@ public final class NativeTvActivity extends Activity {
     private void updateTransport(){
         video.setKeepScreenOn(fullscreen&&foreground&&controller!=null&&controller.isPlaying());
         if(controller==null)return;
-        String label=controller.isPlaying()?"Pause":"Play";textChanged(miniPlay,label);textChanged(play,label);
-        textChanged(miniTitle,playing==null?"Choose your next listen":playing.title+"  ·  "+playing.artist);
+        boolean running=controller.isPlaying();
+        NativeUi.playing(miniPlay,running);NativeUi.playing(play,running);
         long at=controller.getCurrentPosition(),duration=durationMs();
-        String progressText=NativeUi.time(at)+" / "+(duration>0?NativeUi.time(duration):"—");
-        if(!progressText.contentEquals(time.getText())){time.setText(progressText);time.scrollTo(0,0);}
+        String elapsed=NativeUi.time(at),total=duration>0?NativeUi.time(duration):"—";
+        textChanged(time,elapsed);textChanged(endTime,total);
         if(!seeking)seek.setProgress(duration>0?(int)Math.min(1000,at*1000/duration):0);
         fitVideoFrame();
         String state=!lastError.isEmpty()?lastError:controller.getPlayerError()!=null?"Playback interrupted · Retry or choose another track."
@@ -649,8 +897,8 @@ public final class NativeTvActivity extends Activity {
                 :playing==null?"":controller.isPlaying()?(videoMode?"VIDEO":"AUDIO"):"PAUSED";
         if(videoMode&&playing!=null&&lastError.isEmpty()&&controller.getPlayerError()==null)state+=" · "+videoQualityStatus();
         textChanged(playbackState,state);
-        if(screen==Screen.NOW&&lyricsShown&&!fullscreen)lyrics.updateClock();
-        if(fullscreen){status.setVisibility(View.GONE);updateFullscreenTransport(progressText);}
+        if(resumed&&screen==Screen.NOW&&lyricsShown&&!fullscreen)lyrics.updateClock();
+        if(fullscreen){status.setVisibility(View.GONE);updateFullscreenTransport(elapsed+" / "+total);}
     }
     private void fitVideoFrame(){
         if(controller==null||!videoMode||controller.getVideoSize().width<1||controller.getVideoSize().height<1)return;
@@ -664,18 +912,18 @@ public final class NativeTvActivity extends Activity {
         if(bounds.width!=width||bounds.height!=height){bounds.width=width;bounds.height=height;bounds.gravity=Gravity.CENTER;video.setLayoutParams(bounds);}
     }
     private long durationMs(){if(controller==null)return 0;long d=controller.getDuration();return d==C.TIME_UNSET||d<0?0:d;}
-    private void scheduleClock(){main.removeCallbacks(tick);if(foreground&&controller!=null&&controller.isPlaying()&&(!fullscreen||fullscreenControlsVisible))main.post(tick);}
+    private void scheduleClock(){main.removeCallbacks(tick);if(resumed&&foreground&&screen==Screen.NOW&&controller!=null&&controller.isPlaying()&&(!fullscreen||fullscreenControlsVisible))main.postDelayed(tick,500);}
     private void createFullscreenOverlay(){
         fullscreenOverlay=new FrameLayout(this);fullscreenOverlay.setVisibility(View.GONE);
-        LinearLayout panel=vertical();panel.setPadding(dp(24),dp(14),dp(24),dp(14));panel.setBackgroundColor(0xe6111217);
+        LinearLayout panel=vertical();panel.setPadding(dp(24),dp(14),dp(24),dp(14));panel.setBackgroundColor(0xf0101012);
         fullscreenTitle=NativeUi.text(this,"",20,NativeUi.INK);NativeUi.heading(fullscreenTitle);fullscreenTitle.setSingleLine(true);
         panel.addView(fullscreenTitle,new LinearLayout.LayoutParams(-1,dp(34)));
         fullscreenState=NativeUi.text(this,"",12,NativeUi.MUTED);fullscreenState.setMaxLines(2);
         panel.addView(fullscreenState,new LinearLayout.LayoutParams(-1,dp(34)));
-        LinearLayout buttons=new LinearLayout(this);buttons.setGravity(Gravity.CENTER_VERTICAL);
-        add(buttons,"Previous",this::previous);add(buttons,"Rewind 10s",()->{seekRelative(-10_000);updateTransport();});
-        fullscreenPlay=add(buttons,"Pause",this::togglePlay);
-        add(buttons,"Forward 10s",()->{seekRelative(10_000);updateTransport();});add(buttons,"Next",this::next);
+        LinearLayout buttons=row();
+        skip(buttons,-10);transport(buttons,"Previous",R.drawable.ic_previous,34,this::previous);
+        fullscreenPlay=transport(buttons,"Play",R.drawable.ic_play,34,this::togglePlay);
+        transport(buttons,"Next",R.drawable.ic_next,34,this::next);skip(buttons,10);
         fullscreenRetry=add(buttons,"Retry",()->send(NativePlaybackCommands.RETRY,Bundle.EMPTY,"Retrying playback…"));
         fullscreenRetry.setVisibility(View.GONE);
         fullscreenQuality=add(buttons,"Quality",this::showVideoQuality);
@@ -685,9 +933,7 @@ public final class NativeTvActivity extends Activity {
         fullscreenTime=NativeUi.text(this,"",13,NativeUi.INK);fullscreenTime.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         fullscreenTime.setTextDirection(View.TEXT_DIRECTION_LTR);fullscreenTime.setSingleLine(true);fullscreenTime.setHorizontallyScrolling(false);
         rail.addView(fullscreenTime,new LinearLayout.LayoutParams(dp(115),dp(38)));
-        fullscreenSeek=new SeekBar(this);fullscreenSeek.setId(View.generateViewId());fullscreenSeek.setMax(1000);
-        fullscreenSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(NativeUi.GOLD));
-        fullscreenSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(NativeUi.GOLD));
+        fullscreenSeek=new SeekBar(this);styleSeek(fullscreenSeek);
         fullscreenSeek.setNextFocusUpId(fullscreenPlay.getId());fullscreenSeek.setNextFocusDownId(exitFullScreen.getId());
         fullscreenSeek.setOnKeyListener((view,key,event)->{
             if(key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT){
@@ -726,15 +972,14 @@ public final class NativeTvActivity extends Activity {
         if(restoreFocus&&foreground&&screen==Screen.NOW)main.post(()->{if(!fullscreen&&foreground&&fullScreenButton.isShown())focusTarget(fullScreenButton);});
     }
     private void applyFullscreenLayout(){
-        root.setPadding(fullscreen?0:dp(24),fullscreen?0:dp(14),fullscreen?0:dp(24),fullscreen?0:dp(14));
+        int side=fullscreen?0:dp(26);
+        content.setPadding(side,fullscreen?0:dp(20),side,0);
         root.setBackgroundColor(fullscreen?android.graphics.Color.BLACK:NativeUi.BG);
-        header.setVisibility(fullscreen?View.GONE:View.VISIBLE);mini.setVisibility(screen==Screen.NOW?View.GONE:View.VISIBLE);
-        status.setVisibility(fullscreen||screen==Screen.NOW&&lastError.isEmpty()?View.GONE:View.VISIBLE);
-        nowIdentity.setPadding(fullscreen?0:dp(10),fullscreen?0:dp(14),fullscreen?0:dp(26),fullscreen?0:dp(14));
-        for(View view:new View[]{nowEyebrow,nowTitle,nowArtist,playbackState,nowControls,nowProgress})view.setVisibility(fullscreen?View.GONE:View.VISIBLE);
+        for(View view:new View[]{header,nav,nowHeader,playbackState,nowControls,nowProgress})view.setVisibility(fullscreen?View.GONE:View.VISIBLE);
+        mini.setVisibility(screen==Screen.NOW?View.GONE:View.VISIBLE);
+        status.setVisibility(fullscreen?View.GONE:View.VISIBLE);
         lyrics.setVisibility(!fullscreen&&lyricsShown?View.VISIBLE:View.GONE);
-        artFrame.setBackground(fullscreen?null:NativeUi.fill(this,NativeUi.CARD,false));
-        if(fullscreen)artFrame.setBackgroundColor(android.graphics.Color.BLACK);
+        artFrame.setBackground(fullscreen?null:NativeUi.shape(this,NativeUi.PANEL,12,NativeUi.LINE));
         mediaStage.setFocusable(fullscreen);mediaStage.setFocusableInTouchMode(fullscreen);
         if(fullscreen){
             if(fullscreenOverlay.getParent()==null)content.addView(fullscreenOverlay,new FrameLayout.LayoutParams(-1,-1));
@@ -766,8 +1011,8 @@ public final class NativeTvActivity extends Activity {
     }
     private void updateFullscreenTransport(String progressText){
         if(!fullscreen||controller==null)return;
-        textChanged(fullscreenTitle,playing==null?"":playing.title+"  ·  "+playing.artist);
-        textChanged(fullscreenPlay,controller.isPlaying()?"Pause":"Play");
+        textChanged(fullscreenTitle,playing==null?"":nowTitle.getText().toString());
+        NativeUi.playing(fullscreenPlay,controller.isPlaying());
         if(fullscreenControlsVisible){
             textChanged(fullscreenTime,progressText);
             if(!fullscreenSeeking)fullscreenSeek.setProgress(durationMs()>0?(int)Math.min(1000,controller.getCurrentPosition()*1000/durationMs()):0);
@@ -797,10 +1042,8 @@ public final class NativeTvActivity extends Activity {
         for(int index=0;index<choices.length;index++)if(choices[index]==videoQuality){checked=index;break;}
         String[] labels={"Auto · up to 720p","360p max · lower if unavailable","480p max · lower if unavailable",
                 "720p max · lower if unavailable","1080p max · lower if unavailable","4K (2160p) max · lower if unavailable"};
-        qualityDialog=new AlertDialog.Builder(this,dev.ytmusictv.R.style.AppDialogTheme).setTitle("Maximum video quality · TV/source limits")
-                .setSingleChoiceItems(labels,checked,(dialog,which)->{
-                    dialog.dismiss();send(NativePlaybackCommands.SET_VIDEO_QUALITY,NativePlaybackCommands.videoQualityArgs(choices[which]),"");
-                }).setNegativeButton("Back",null).create();
+        qualityDialog=choices("Maximum video quality",labels,checked,which->
+                send(NativePlaybackCommands.SET_VIDEO_QUALITY,NativePlaybackCommands.videoQualityArgs(choices[which]),""));
         qualityDialog.setOnDismissListener(dialog->{
             qualityDialog=null;
             main.post(()->{
@@ -809,7 +1052,7 @@ public final class NativeTvActivity extends Activity {
                 else if(qualityButton.isShown())focusTarget(qualityButton);
             });
         });
-        qualityDialog.show();
+        showPanel(qualityDialog);
     }
     private void dismissQualityDialog(){
         if(qualityDialog==null)return;
@@ -850,7 +1093,7 @@ public final class NativeTvActivity extends Activity {
     private void queueActions(Entry entry){
         if(entry.current){dialog(entry.track.title,new String[]{"Restart","Next track"},which->{if(which==0&&controller!=null)controller.seekTo(0);else next();});return;}
         dialog(entry.track.title,new String[]{"Play this entry","Move","Remove"},which->{
-            if(which==0)playEntry(entry.id);else if(which==1)startMove(entry);else send(NativePlaybackCommands.REMOVE,NativePlaybackCommands.entryArgs(entry.id),"Removed · Undo is available in Queue.");
+            if(which==0)playEntry(entry.id);else if(which==1)startMove(entry);else removeEntry(entry);
         });
     }
     private void playEntry(String id){
@@ -865,13 +1108,13 @@ public final class NativeTvActivity extends Activity {
     private String currentEntryId(){for(Entry entry:entries)if(entry.current)return entry.id;return "";}
     private void startMove(Entry entry){
         if(entry.current||entry.past)return;moving=entry.id;moveCurrent=currentEntryId();draft.clear();draft.addAll(entries);
-        queueHint.setText("Moving "+entry.track.title+" · Up/Down chooses a place · OK saves · Back cancels");queueRows.notifyDataSetChanged();queueList.postDelayed(()->focusMovingRow(),32);
+        queueHint.setText("↑ ↓ move  ·  OK saves  ·  Back cancels  ·  "+entry.track.title);queueRows.refresh();queueList.postDelayed(()->focusMovingRow(),32);
     }
     private void moveDraft(int delta){
         int at=-1;for(int i=0;i<draft.size();i++)if(moving.equals(draft.get(i).id)){at=i;break;}
         int target=at+delta;
         if(at<0||target<0||target>=draft.size()||draft.get(target).current||draft.get(target).past)return;
-        Entry entry=draft.remove(at);draft.add(target,entry);queueRows.notifyDataSetChanged();
+        Entry entry=draft.remove(at);draft.add(target,entry);queueRows.refresh();
         List<Entry> shown=shownEntries();for(int i=0;i<shown.size();i++)if(moving.equals(shown.get(i).id)){focusRow(queueList,i,false,0);break;}
     }
     private void focusMovingRow(){
@@ -909,7 +1152,7 @@ public final class NativeTvActivity extends Activity {
             resultList.setAdapter(searchKind==SearchKind.SONGS?searchRows:collectionSearchRows);styleSearchFilters();
         }else if(state.screen==Screen.ARTIST){
             selectedArtist=state.artist;artistAlbums.clear();artistAlbums.addAll(state.collections);artistLoaded=state.loaded;artistComplete=state.complete;
-            artistAlbumRows.notifyDataSetChanged();if(selectedArtist!=null){artistTitle.setText(selectedArtist.title);artistSubtitle.setText(selectedArtist.subtitle);}
+            artistAlbumRows.notifyDataSetChanged();if(selectedArtist!=null){updateArtistPage();}
         }else if(state.screen==Screen.ALBUM){
             selectedAlbum=state.album;albumTracks.clear();albumTracks.addAll(state.tracks);albumLoaded=state.loaded;albumComplete=state.complete;
             albumRows.notifyDataSetChanged();updateAlbumPage();
@@ -931,7 +1174,6 @@ public final class NativeTvActivity extends Activity {
             if(destroyed||!foreground||!list.isShown())return;
             RecyclerView.ViewHolder holder=list.findViewHolderForAdapterPosition(position);
             if(holder instanceof TrackHolder)focusTarget(actions?((TrackHolder)holder).actions:((TrackHolder)holder).main);
-            else if(holder instanceof QueueHolder)focusTarget(((QueueHolder)holder).name);
             else if(attempt<2)list.postDelayed(()->restoreRowFocus(list,position,actions,attempt+1),32);
         });
     }
@@ -950,7 +1192,7 @@ public final class NativeTvActivity extends Activity {
             list.scrollToPosition(position);
             RecyclerView.ViewHolder holder=list.findViewHolderForAdapterPosition(position);
             View target=trackRow&&holder instanceof TrackHolder?((TrackHolder)holder).main
-                    :!trackRow&&holder instanceof QueueHolder?((QueueHolder)holder).name:null;
+                    :!trackRow&&holder instanceof QueueHolder?((QueueHolder)holder).main:null;
             if(target!=null)focusTarget(target);
             else if(attempt<2)list.postDelayed(()->focusRow(list,position,trackRow,attempt+1),32);
         });
@@ -961,20 +1203,14 @@ public final class NativeTvActivity extends Activity {
         for(int i=0;i<draft.size();i++)if(entryId.equals(draft.get(i).id)&&i+1<draft.size()){before=draft.get(i+1).id;break;}
         cancelMove();send(NativePlaybackCommands.MOVE,NativePlaybackCommands.moveArgs(entryId,before),"Queue updated.");
     }
-    private void cancelMove(){moving="";draft.clear();if(queueHint!=null)queueHint.setText("Your current track stays pinned while you arrange what follows.");queueRows.notifyDataSetChanged();}
+    private void cancelMove(){moving="";draft.clear();queueRows.refresh();}
     private void clearUpcoming(){
         ArrayList<Entry> removing=new ArrayList<>();for(Entry entry:entries)if(!entry.current&&!entry.past)removing.add(entry);
         if(removing.isEmpty()){status.setText("No upcoming tracks to clear.");return;}
-        new AlertDialog.Builder(this,dev.ytmusictv.R.style.AppDialogTheme).setTitle("Clear upcoming music?").setMessage("The current track keeps playing.")
+        showPanel(new AlertDialog.Builder(this,R.style.AppDialogTheme).setTitle("Clear upcoming music?").setMessage("The current track keeps playing.")
                 .setNegativeButton("Keep queue",null).setPositiveButton("Clear", (d,w)->{
                     send(NativePlaybackCommands.CLEAR_UPCOMING,Bundle.EMPTY,"Upcoming music cleared. Undo restores it.");
-                }).show();
-    }
-    private void account(){
-        new AlertDialog.Builder(this,dev.ytmusictv.R.style.AppDialogTheme).setTitle("Your account")
-                .setMessage("Sign in to see your liked songs on this TV. Your music keeps its place when you return.")
-                .setNegativeButton("Keep listening",null).setNeutralButton("Refresh liked songs",(d,w)->loadLibrary())
-                .setPositiveButton("Sign in",(d,w)->signIn()).show();
+                }).create());
     }
     private void signIn(){hideKeyboard();startActivityForResult(new Intent(this,SignInActivity.class),REQUEST_SIGN_IN);}
     private void startVoiceSearch(){
@@ -995,17 +1231,23 @@ public final class NativeTvActivity extends Activity {
         // Quiet this player even when the recognition UI is a translucent window.
         if(controller!=null&&resumeAfterVoice)controller.pause();
         LinearLayout panel=vertical();panel.setPadding(dp(24),dp(12),dp(24),dp(12));
-        voiceStatus=NativeUi.text(this,"Getting the microphone ready…",18,NativeUi.INK);
+        panel.setGravity(Gravity.CENTER_HORIZONTAL);
+        voiceStatus=NativeUi.text(this,"Getting the microphone ready…",16,NativeUi.INK);
+        voiceStatus.setGravity(Gravity.CENTER);NativeUi.heading(voiceStatus);
         panel.addView(voiceStatus,new LinearLayout.LayoutParams(-1,dp(48)));
-        TextView hint=NativeUi.text(this,"Say an artist, album or song name.",13,NativeUi.MUTED);
+        ImageView mic=new ImageView(this);
+        mic.setImageResource(R.drawable.ic_voice);mic.setPadding(dp(18),dp(18),dp(18),dp(18));
+        mic.setBackground(NativeUi.shape(this,NativeUi.BLUE,32,0));panel.addView(mic,box(64,64));
+        TextView hint=NativeUi.text(this,"Say a song, artist or album name.",12,NativeUi.MUTED);
+        hint.setGravity(Gravity.CENTER);
         panel.addView(hint,new LinearLayout.LayoutParams(-1,dp(32)));
         voiceLevel=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);voiceLevel.setMax(100);voiceLevel.setIndeterminate(false);
-        voiceLevel.setProgressTintList(android.content.res.ColorStateList.valueOf(NativeUi.GOLD));
+        voiceLevel.setProgressTintList(android.content.res.ColorStateList.valueOf(NativeUi.BLUE));
         panel.addView(voiceLevel,new LinearLayout.LayoutParams(-1,dp(8)));
-        voiceDialog=new AlertDialog.Builder(this,dev.ytmusictv.R.style.AppDialogTheme).setTitle("Voice search").setView(panel)
+        voiceDialog=new AlertDialog.Builder(this,dev.ytmusictv.R.style.AppDialogTheme).setView(panel)
                 .setNegativeButton("Cancel",(dialog,which)->cancelNativeVoice(true,true))
                 .setPositiveButton("Keyboard",(dialog,which)->{cancelNativeVoice(true,false);openVoiceKeyboard();}).create();
-        voiceDialog.setOnCancelListener(dialog->cancelNativeVoice(true,true));voiceDialog.show();
+        voiceDialog.setOnCancelListener(dialog->cancelNativeVoice(true,true));showPanel(voiceDialog);
         voiceSearch=new NativeVoiceSearch(this,new NativeVoiceSearch.Callback(){
             public void onReady(){if(voiceInFlight&&voiceStatus!=null)voiceStatus.setText("Listening…");}
             public void onSpeech(){if(voiceInFlight&&voiceStatus!=null)voiceStatus.setText("Hearing your voice…");}
@@ -1062,7 +1304,7 @@ public final class NativeTvActivity extends Activity {
                 .setMessage(message).setNegativeButton("Back",(dialog,which)->{
                     voiceDialog=null;voiceButton.post(()->focusTarget(voiceButton));
                 }).setPositiveButton("Keyboard",(dialog,which)->{voiceDialog=null;openVoiceKeyboard();}).create();
-        voiceDialog.setOnCancelListener(dialog->{voiceDialog=null;voiceButton.post(()->focusTarget(voiceButton));});voiceDialog.show();
+        voiceDialog.setOnCancelListener(dialog->{voiceDialog=null;voiceButton.post(()->focusTarget(voiceButton));});showPanel(voiceDialog);
     }
     private void openVoiceKeyboard(){
         search.postDelayed(()->{
@@ -1088,37 +1330,88 @@ public final class NativeTvActivity extends Activity {
         MediaItem current=controller.getCurrentMediaItem();
         if(resume&&current!=null&&expected.equals(current.mediaId))controller.play();
     }
-    @Override protected void onResume(){super.onResume();resumeVoicePlayback();}
+    @Override protected void onResume(){
+        super.onResume();resumed=true;covers.setRunning(true);
+        if(screen==Screen.NOW)updateNow();
+        scheduleClock();resumeVoicePlayback();
+    }
+    @Override protected void onPause(){
+        resumed=false;main.removeCallbacks(tick);lyrics.stop();covers.setRunning(false);
+        super.onPause();
+    }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==REQUEST_SIGN_IN){
             libraryNeedsRefresh=true;
-            if(screen==Screen.HOME)loadLibrary();
+            if(screen==Screen.HOME||screen==Screen.ACCOUNT)loadLibrary();
             else if(screen==Screen.ARTIST&&selectedArtist!=null)loadArtist();
             else if(screen==Screen.ALBUM&&selectedAlbum!=null)loadAlbum();
             else if(screen==Screen.SEARCH&&!searchLoaded&&!search.getText().toString().trim().isEmpty())runSearch();
         }
     }
-    private void settings(){
-        dialog("Listening preferences",new String[]{background?"Background audio: on":"Background audio: off","Resume saved queue","Retry playback","Remote guide"},which->{
-            if(which==0)send(NativePlaybackCommands.SET_BACKGROUND,NativePlaybackCommands.boolArgs(!background),"Listening preference saved.");
-            else if(which==1)send(NativePlaybackCommands.RESTORE,Bundle.EMPTY,"Saved queue restored. Press Play when ready.");
-            else if(which==2)send(NativePlaybackCommands.RETRY,Bundle.EMPTY,"Retrying…");
-            else new AlertDialog.Builder(this,dev.ytmusictv.R.style.AppDialogTheme).setTitle("Made for your remote").setMessage("Arrows move focus. OK activates. Search uses the TV keyboard.\n\nActions beside every result offers Play next and Add to queue. Queue → Actions → Move uses Up/Down and OK; Back cancels.\n\nChannel +/− and media Next/Previous change tracks. Left/Right on the seek rail skips 10 seconds. Menu shows or hides Controls. Back returns to the previous screen.\n\nVideo → Full screen fills the TV. OK/Up/Down shows playback controls. Rewind/Forward and Left/Right on the seek rail skip 10 seconds; Down reaches the rail. Menu hides or shows controls. Back closes the controls; press Back again to exit full screen.").setPositiveButton("Got it",null).show();
-        });
-    }
     private interface Choice {void select(int which);}
     private void dialog(String title,String[] labels,Choice choice){
-        new AlertDialog.Builder(this,dev.ytmusictv.R.style.AppDialogTheme).setTitle(title).setItems(labels,(d,which)->choice.select(which)).setNegativeButton("Back",null).show();
+        showPanel(choices(title,labels,-1,choice));
+    }
+    private AlertDialog choices(String name,String[] labels,int checked,Choice choice){
+        LinearLayout panel=vertical();panel.setPadding(dp(20),dp(20),dp(20),dp(20));
+        TextView heading=NativeUi.text(this,name,16,NativeUi.INK);
+        heading.setMaxLines(2);NativeUi.heading(heading);heading.setPadding(0,0,0,dp(12));
+        panel.addView(heading,box(-1,-2));
+        AlertDialog dialog=new AlertDialog.Builder(this,R.style.AppDialogTheme).setView(panel).create();
+        for(int i=0;i<=labels.length;i++){
+            final int index=i;
+            Button item=NativeUi.button(this,i==labels.length?"Close":labels[i],()->{
+                dialog.dismiss();if(index<labels.length)choice.select(index);
+            });
+            NativeUi.focusable(item,0,NativeUi.CARD,6,0);
+            item.setSelected(i==checked);item.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+            if(i==checked)item.setText("✓   "+labels[i]);
+            panel.addView(item,box(-1,40));
+            if(i==Math.max(0,checked))dialog.setOnShowListener(d->focusTarget(item));
+        }
+        return dialog;
+    }
+    private void showPanel(AlertDialog dialog){
+        dialog.show();
+        if(dialog.getWindow()!=null){
+            dialog.getWindow().setDimAmount(.82f);
+            dialog.getWindow().setLayout(dp(420),ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        for(int which:new int[]{AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_POSITIVE}){
+            Button b=dialog.getButton(which);if(b==null)continue;
+            b.setAllCaps(false);b.setTextColor(NativeUi.INK);NativeUi.size(b,13);
+            NativeUi.focusable(b,NativeUi.PANEL,NativeUi.CARD,10,0);
+        }
     }
     private void openKeyboard(){InputMethodManager manager=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(manager!=null)manager.showSoftInput(search,InputMethodManager.SHOW_IMPLICIT);}
     private void hideKeyboard(){if(search==null)return;InputMethodManager manager=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(manager!=null)manager.hideSoftInputFromWindow(search.getWindowToken(),0);}
     private void setChrome(boolean expanded,boolean transferFocus){
-        chromeExpanded=expanded;nav.setVisibility(expanded?View.VISIBLE:View.GONE);
-        controlsHandle.setVisibility(expanded?View.GONE:View.VISIBLE);
-        header.getLayoutParams().height=dp(expanded?48:34);header.requestLayout();
+        chromeExpanded=expanded;
+        nav.getLayoutParams().width=dp(expanded?210:64);
+        int inset=dp(expanded?10:8);nav.setPadding(inset,dp(10),inset,dp(10));
+        controlsHandle.setContentDescription(expanded?"Collapse":"Expand");
+        controlsHandle.setTag(expanded?R.drawable.ic_collapse:R.drawable.ic_expand);
+        android.content.res.ColorStateList tint=new android.content.res.ColorStateList(
+                new int[][]{{android.R.attr.state_focused},{android.R.attr.state_selected},{}},
+                new int[]{NativeUi.INK,NativeUi.INK,NativeUi.INACTIVE});
+        for(int i=0;i<nav.getChildCount();i++){
+            if(!(nav.getChildAt(i) instanceof Button))continue;
+            Button b=(Button)nav.getChildAt(i);
+            b.setText(expanded?b.getContentDescription():"");
+            b.setTextColor(tint);NativeUi.size(b,13);
+            b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+            b.setPadding(dp(expanded?14:15),0,dp(expanded?10:15),0);
+            NativeUi.icon(b,(int)b.getTag(),18,expanded?12:0);
+            b.setCompoundDrawableTintList(tint);NativeUi.focusable(b,0,NativeUi.CARD,10,0);
+        }
+        ((GridLayoutManager)libraryList.getLayoutManager()).setSpanCount(expanded?4:5);
+        nav.requestLayout();
         getPreferences(MODE_PRIVATE).edit().putBoolean("nativeChromeExpanded",expanded).apply();
-        if(transferFocus){if(expanded)nav.getChildAt(1).requestFocus();else content.requestFocus(View.FOCUS_DOWN);}
+        if(transferFocus){
+            if(expanded)focusTarget(destinations.containsKey(screen)?destinations.get(screen):controlsHandle);
+            else content.requestFocus(View.FOCUS_DOWN);
+        }
     }
     private boolean typing(){return getCurrentFocus() instanceof EditText;}
     @Override public boolean dispatchKeyEvent(KeyEvent event){
@@ -1132,6 +1425,7 @@ public final class NativeTvActivity extends Activity {
         if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()>0&&heldShortcuts.contains(press))return true;
         if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0)heldShortcuts.remove(press);
         if(!typing()&&!moving.isEmpty()){
+            if(key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT)return true;
             if(key==19||key==20||key==23||key==66||key==4){
                 if(event.getAction()==KeyEvent.ACTION_DOWN){if(key==19||key==20)moveDraft(key==19?-1:1);else if(event.getRepeatCount()==0){if(key==4)cancelMove();else commitMove();}}
                 return true;
@@ -1236,22 +1530,22 @@ public final class NativeTvActivity extends Activity {
             }).buildAsync();
             connection.addListener(()->{
                 if(destroyed||isFinishing())return;
-                try{controller=connection.get();connected=true;controller.addListener(playerListener);
+                try{controller=connection.get();controller.addListener(playerListener);
                     send(NativePlaybackCommands.APP_FOREGROUND,NativePlaybackCommands.boolArgs(foreground),"");
                     if(!foreground)return;
-                    status.setText("Ready to listen");requestSnapshot();updateTransport();updateNow();scheduleClock();resumeVoicePlayback();
+                    if(status.length()==0)status.setText("Ready to listen");requestSnapshot();updateTransport();updateNow();scheduleClock();resumeVoicePlayback();
                 }catch(Exception error){status.setText("The player could not connect. Reopen Music to try again.");}
             },uiExecutor);
         }else{send(NativePlaybackCommands.APP_FOREGROUND,NativePlaybackCommands.boolArgs(true),"");requestSnapshot();updateNow();scheduleClock();}
     }
     @Override protected void onStop(){
-        foreground=false;dismissQualityDialog();exitFullscreen(false);main.removeCallbacks(hideFullscreenControlsTask);cancelArtworkRepair();heldShortcuts.clear();cancelNativeVoice(false,false);videoCaptureGeneration++;main.removeCallbacks(tick);lyrics.stop();artwork.stopLoading();detachVideo();updateVideoVisibility();
+        foreground=false;covers.setRunning(false);dismissQualityDialog();exitFullscreen(false);main.removeCallbacks(hideFullscreenControlsTask);cancelArtworkRepair();heldShortcuts.clear();cancelNativeVoice(false,false);videoCaptureGeneration++;main.removeCallbacks(tick);lyrics.stop();artwork.stopLoading();detachVideo();updateVideoVisibility();
         if(controller!=null)send(NativePlaybackCommands.APP_FOREGROUND,NativePlaybackCommands.boolArgs(false),"");
         super.onStop();
     }
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("query",search.getText().toString());state.putBoolean("lyrics",lyricsShown);state.putString("searchKind",searchKind.name());}
     @Override protected void onDestroy(){
-        destroyed=true;dismissQualityDialog();video.setKeepScreenOn(false);main.removeCallbacks(hideFullscreenControlsTask);cancelArtworkRepair();cancelNativeVoice(false,false);videoCaptureGeneration++;main.removeCallbacksAndMessages(null);provider.close();lyrics.stop();artwork.close();
+        destroyed=true;dismissQualityDialog();video.setKeepScreenOn(false);main.removeCallbacks(hideFullscreenControlsTask);cancelArtworkRepair();cancelNativeVoice(false,false);videoCaptureGeneration++;main.removeCallbacksAndMessages(null);provider.close();lyrics.stop();covers.close();
         if(controller!=null)controller.removeListener(playerListener);
         if(connection!=null)MediaController.releaseFuture(connection);
         controller=null;super.onDestroy();
@@ -1263,10 +1557,19 @@ public final class NativeTvActivity extends Activity {
         Entry(String id,NativeTrack track,boolean current,boolean past){this.id=id;this.track=track;this.current=current;this.past=past;}
     }
     private final class TrackRows extends RecyclerView.Adapter<TrackHolder>{
-        private final List<NativeTrack> tracks;TrackRows(List<NativeTrack> tracks){this.tracks=tracks;}
-        @Override public TrackHolder onCreateViewHolder(ViewGroup parent,int type){return new TrackHolder();}
+        private final List<NativeTrack> tracks;
+        TrackRows(List<NativeTrack> tracks){this.tracks=tracks;}
+        @Override public TrackHolder onCreateViewHolder(ViewGroup parent,int type){return new TrackHolder(tracks==library,42,false);}
         @Override public void onBindViewHolder(TrackHolder holder,int position){
-            NativeTrack track=tracks.get(position);holder.actions.setText("Actions");holder.title.setText(track.title);holder.detail.setText(track.artist+(track.durationSeconds>0?" · "+NativeUi.time(track.durationSeconds*1000L):"")+(track.isVideoSource?" · VIDEO":""));
+            NativeTrack track=tracks.get(position);
+            holder.title.setText((tracks==albumTracks?(position+1)+". ":"")+track.title);
+            String detail=track.artist;
+            if(tracks!=library){
+                if(track.durationSeconds>0)detail+=(detail.isEmpty()?"":" · ")+NativeUi.time(track.durationSeconds*1000L);
+                if(track.isVideoSource)detail+=(detail.isEmpty()?"":" · ")+"Video";
+            }
+            holder.detail.setText(detail);
+            holder.art.load(track.thumbnailUrl);
             holder.main.setOnClickListener(v->queueTrack(track,NativePlaybackCommands.PLAY_NOW));
             holder.actions.setOnClickListener(v->trackActions(track));
             holder.main.setOnLongClickListener(v->{trackActions(track);return true;});
@@ -1274,45 +1577,140 @@ public final class NativeTvActivity extends Activity {
         @Override public int getItemCount(){return tracks.size();}
     }
     private final class CollectionRows extends RecyclerView.Adapter<TrackHolder>{
-        private final List<NativeCollection> items;CollectionRows(List<NativeCollection> items){this.items=items;}
-        @Override public TrackHolder onCreateViewHolder(ViewGroup parent,int type){return new TrackHolder();}
+        private final List<NativeCollection> items;
+        CollectionRows(List<NativeCollection> items){this.items=items;}
+        @Override public TrackHolder onCreateViewHolder(ViewGroup parent,int type){return new TrackHolder(false,items==artistAlbums?56:42,false);}
         @Override public void onBindViewHolder(TrackHolder holder,int position){
             NativeCollection item=items.get(position);holder.title.setText(item.title);
             holder.detail.setText(item.subtitle.isEmpty()?(item.kind==NativeCollection.Kind.ARTIST?"Artist":"Album"):item.subtitle);
-            holder.actions.setText("Open");holder.main.setOnLongClickListener(null);holder.main.setLongClickable(false);
+            holder.art.load(item.thumbnailUrl);
+            holder.actions.setText("Open");holder.actions.setContentDescription("Open "+item.title);
             holder.main.setOnClickListener(v->openCollection(item));holder.actions.setOnClickListener(v->openCollection(item));
         }
         @Override public int getItemCount(){return items.size();}
     }
-    private final class TrackHolder extends RecyclerView.ViewHolder{
-        final LinearLayout main;final TextView title,detail;final Button actions;
-        TrackHolder(){super(new LinearLayout(NativeTvActivity.this));LinearLayout row=(LinearLayout)itemView;row.setGravity(Gravity.CENTER_VERTICAL);
-            RecyclerView.LayoutParams p=new RecyclerView.LayoutParams(-1,dp(74));p.bottomMargin=dp(7);row.setLayoutParams(p);
-            main=vertical();main.setGravity(Gravity.CENTER_VERTICAL);main.setPadding(dp(16),0,dp(16),0);main.setFocusable(true);main.setDefaultFocusHighlightEnabled(false);
-            main.setBackground(NativeUi.fill(NativeTvActivity.this,NativeUi.CARD,false));
-            main.setOnFocusChangeListener((v,f)->main.setBackground(NativeUi.fill(NativeTvActivity.this,NativeUi.CARD,f)));
-            title=NativeUi.text(NativeTvActivity.this,"",17,NativeUi.INK);title.setSingleLine(true);NativeUi.heading(title);
-            detail=NativeUi.text(NativeTvActivity.this,"",12,NativeUi.MUTED);detail.setSingleLine(true);
-            main.addView(title,new LinearLayout.LayoutParams(-1,dp(29)));main.addView(detail,new LinearLayout.LayoutParams(-1,dp(23)));
-            row.addView(main,new LinearLayout.LayoutParams(0,-1,1));actions=add(row,"Actions",()->{});
+    private class TrackHolder extends RecyclerView.ViewHolder{
+        final LinearLayout main;
+        final TextView title,detail;
+        final Button actions;
+        final NativeArtworkView art;
+        TrackHolder(boolean card,int side,boolean queue){
+            super(new LinearLayout(NativeTvActivity.this));
+            LinearLayout container=(LinearLayout)itemView;container.setGravity(Gravity.CENTER_VERTICAL);container.setBaselineAligned(false);
+            RecyclerView.LayoutParams p=new RecyclerView.LayoutParams(-1,dp(card?184:side+18));
+            if(card)p.setMargins(dp(6),0,dp(6),dp(12));
+            else{
+                p.bottomMargin=dp(1);
+                android.graphics.drawable.InsetDrawable divider=new android.graphics.drawable.InsetDrawable(
+                        new android.graphics.drawable.ColorDrawable(NativeUi.LINE),0,dp(side+17),0,0);
+                container.setBackground(divider);
+                container.setPadding(0,0,0,dp(1));
+            }
+            container.setLayoutParams(p);
+            main=card?vertical():row();main.setGravity(Gravity.CENTER);
+            main.setPadding(dp(10),card?dp(10):0,dp(10),card?dp(8):0);
+            NativeUi.focusable(main,card?NativeUi.PANEL:NativeUi.BG,queue?NativeUi.TINT:card?NativeUi.PANEL:NativeUi.CARD,
+                    card?8:6,card?NativeUi.LINE:0);
+            title=NativeUi.line(NativeTvActivity.this,"",card?12:13,NativeUi.SCREEN);NativeUi.weight(title,500);
+            detail=NativeUi.line(NativeTvActivity.this,"",11,NativeUi.MUTED);
+            if(card){
+                art=new NativeArtworkView(NativeTvActivity.this,covers,288);
+                FrameLayout sleeve=new FrameLayout(NativeTvActivity.this);
+                sleeve.addView(art,new FrameLayout.LayoutParams(-1,-1));
+                actions=NativeUi.button(NativeTvActivity.this,"•••",()->{});
+                NativeUi.chip(actions);actions.setContentDescription("Actions");
+                FrameLayout.LayoutParams menu=new FrameLayout.LayoutParams(dp(40),dp(28),Gravity.END|Gravity.BOTTOM);
+                menu.setMarginEnd(dp(4));menu.bottomMargin=dp(4);sleeve.addView(actions,menu);
+                main.setId(View.generateViewId());main.setNextFocusRightId(actions.getId());
+                actions.setNextFocusLeftId(main.getId());main.addView(sleeve,box(124,124));
+                title.setPadding(0,dp(6),0,0);main.addView(title,box(-1,24));main.addView(detail,box(-1,17));
+            }else{
+                art=cover(main,side,side>42?144:96);labels(main,title,detail);
+                LinearLayout commands=row();commands.setBackgroundColor(NativeUi.BG);commands.setPadding(0,0,dp(6),0);
+                actions=chip(commands,"•••",()->{});actions.setContentDescription("Actions");
+                container.addView(commands,box(-2,-1));
+            }
+            container.addView(main,0,flex(-1));
         }
     }
     private final class QueueRows extends RecyclerView.Adapter<QueueHolder>{
+        private List<Entry> visible=new ArrayList<>();
+        private String displayedMove="";
+        void refresh(){
+            List<Entry> before=visible,after=shownEntries();
+            if(moving.isEmpty())textChanged(queueHint,after.isEmpty()?"Your queue is empty. Find music in Search.":"Current and upcoming tracks");
+            // Preserve the focused holder through edits and repeated player snapshots.
+            // Queue entry IDs distinguish multiple copies of the same recording.
+            boolean moveChanged=!displayedMove.equals(moving);
+            DiffUtil.DiffResult changes=DiffUtil.calculateDiff(new DiffUtil.Callback(){
+                public int getOldListSize(){return before.size();}
+                public int getNewListSize(){return after.size();}
+                public boolean areItemsTheSame(int a,int b){return before.get(a).id.equals(after.get(b).id);}
+                public boolean areContentsTheSame(int a,int b){
+                    Entry old=before.get(a),next=after.get(b);
+                    return !moveChanged&&a==b&&old.current==next.current
+                            &&(a==0||before.get(a-1).current==after.get(b-1).current)
+                            &&(a==before.size()-1)==(b==after.size()-1)
+                            &&old.track.title.equals(next.track.title)&&old.track.artist.equals(next.track.artist)
+                            &&old.track.thumbnailUrl.equals(next.track.thumbnailUrl);
+                }
+            });
+            // A removed row loses its focus target. Put Undo one press away,
+            // then return to the restored song instead of leaving the queue.
+            int restored=RecyclerView.NO_POSITION;
+            if(screen==Screen.QUEUE&&undoButton.isEnabled()){
+                if(queueList.hasFocus()&&after.size()<before.size()){
+                    View child=queueList.getFocusedChild();
+                    int at=child==null?RecyclerView.NO_POSITION:queueList.getChildAdapterPosition(child);
+                    if(at>=0&&at<before.size()&&changes.convertOldPositionToNew(at)==RecyclerView.NO_POSITION)
+                        focusTarget(undoButton);
+                }else if(undoButton.hasFocus()&&after.size()>before.size()){
+                    for(int i=0;i<after.size();i++)if(changes.convertNewPositionToOld(i)==RecyclerView.NO_POSITION){
+                        restored=i;break;
+                    }
+                }
+            }
+            visible=after;displayedMove=moving;
+            changes.dispatchUpdatesTo(this);
+            if(restored!=RecyclerView.NO_POSITION)focusRow(queueList,restored,false,0);
+        }
         @Override public QueueHolder onCreateViewHolder(ViewGroup parent,int type){return new QueueHolder();}
         @Override public void onBindViewHolder(QueueHolder holder,int position){
-            Entry entry=shownEntries().get(position);holder.name.setText((entry.current?"PLAYING  ·  ":moving.equals(entry.id)?"MOVING  ·  ":"")+entry.track.title+"\n"+entry.track.artist+"  ·  "+(entry.track.isVideoSource?"Music video":"Song"));
-            holder.name.setTextColor(entry.current||moving.equals(entry.id)?NativeUi.GOLD:NativeUi.INK);
-            holder.name.setOnClickListener(v->{if(moving.isEmpty())playEntry(entry.id);else commitMove();});
+            Entry entry=visible.get(position);
+            holder.art.load(entry.track.thumbnailUrl);
+            holder.title.setText(entry.track.title);
+            String state=entry.current?"Now playing":moving.equals(entry.id)?"Moving":"";
+            holder.detail.setText(state+(state.isEmpty()||entry.track.artist.isEmpty()?"":" · ")+entry.track.artist);
+            holder.main.setSelected(entry.current||moving.equals(entry.id));
+            holder.main.setOnClickListener(v->{if(moving.isEmpty())playEntry(entry.id);else commitMove();});
             holder.actions.setOnClickListener(v->queueActions(entry));
+            boolean editable=!entry.current&&moving.isEmpty();
+            holder.up.setVisibility(editable&&position>0&&!visible.get(position-1).current?View.VISIBLE:View.GONE);
+            holder.down.setVisibility(editable&&position+1<visible.size()?View.VISIBLE:View.GONE);
+            holder.remove.setVisibility(editable?View.VISIBLE:View.GONE);
+            holder.up.setOnClickListener(v->shift(entry,-1));holder.down.setOnClickListener(v->shift(entry,1));
+            holder.remove.setOnClickListener(v->removeEntry(entry));
         }
-        @Override public int getItemCount(){return shownEntries().size();}
+        private void shift(Entry entry,int delta){
+            if(!moving.isEmpty())return;
+            int at=visible.indexOf(entry),target=at+delta;
+            if(at<0||target<0||target>=visible.size()||visible.get(target).current)return;
+            int before=delta<0?target:target+1;
+            send(NativePlaybackCommands.MOVE,NativePlaybackCommands.moveArgs(entry.id,before<visible.size()?visible.get(before).id:""),"Queue updated.");
+        }
+        @Override public int getItemCount(){return visible.size();}
     }
-    private final class QueueHolder extends RecyclerView.ViewHolder{
-        final Button name,actions;
-        QueueHolder(){super(new LinearLayout(NativeTvActivity.this));LinearLayout row=(LinearLayout)itemView;row.setGravity(Gravity.CENTER_VERTICAL);
-            RecyclerView.LayoutParams p=new RecyclerView.LayoutParams(-1,dp(62));p.bottomMargin=dp(5);row.setLayoutParams(p);
-            name=NativeUi.button(NativeTvActivity.this,"",()->{});name.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);name.setSingleLine(false);name.setMaxLines(2);
-            row.addView(name,new LinearLayout.LayoutParams(0,dp(52),1));actions=add(row,"Actions",()->{});
+    private void removeEntry(Entry entry){
+        send(NativePlaybackCommands.REMOVE,NativePlaybackCommands.entryArgs(entry.id),"Removed · Undo is available in Queue.");
+    }
+    private final class QueueHolder extends TrackHolder{
+        final Button up,down,remove;
+        QueueHolder(){
+            super(false,42,true);
+            LinearLayout commands=(LinearLayout)actions.getParent();
+            up=chip(commands,"↑",()->{});up.setContentDescription("Move up");
+            down=chip(commands,"↓",()->{});down.setContentDescription("Move down");
+            remove=chip(commands,"Remove",()->{});
         }
     }
 }
