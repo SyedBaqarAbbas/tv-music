@@ -1,7 +1,9 @@
 package dev.ytmusictv.nativeapp.playback;
 
+import static dev.ytmusictv.nativeapp.playback.NativePlaybackCommands.*;
 import static org.junit.Assert.*;
 
+import androidx.media3.common.Player;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
 import dev.ytmusictv.nativeapp.model.PlaybackSource;
 import java.io.IOException;
@@ -16,6 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 @RunWith(RobolectricTestRunner.class)
@@ -43,6 +46,32 @@ public class PlaybackPreloaderTest {
                 new ArrayList<>(PlaybackPreloader.targets(order, "g", tracks, true, List.of(), null).keySet()));
         assertTrue(PlaybackPreloader.targets(List.of(), "", tracks, true, List.of(), null).isEmpty());
         assertTrue(PlaybackPreloader.targets(List.of("now"), "now", tracks, true, List.of(), null).isEmpty());
+    }
+
+    @Test public void videoAndRepeatOneStillWarmManualSkipsWithoutChangingPlayback() throws Exception {
+        var calls = new LinkedBlockingQueue<String>();
+        try (var engine = new NativePlaybackEngine(RuntimeEnvironment.getApplication(), (track, video) -> {
+            calls.add(track.videoId);
+            return stream(track.videoId);
+        })) {
+            engine.handle(ADD_COLLECTION, collectionArgs(List.of(song("current"), song("a"), song("b"), song("c"),
+                    song("middle"), song("d"), song("e"), song("f"))));
+            engine.handle(SET_VIDEO, boolArgs(true));
+            engine.handle(SET_REPEAT, repeatArgs(Player.REPEAT_MODE_ONE));
+            engine.handle(APP_FOREGROUND, boolArgs(true));
+            assertTrue(calls.isEmpty());
+            engine.setBrowsePreloads(true, List.of(song("1"), song("2"), song("3"), song("4")), song("5"));
+            for (String id : List.of("5", "a", "1", "2", "3", "b", "c", "d", "e", "f")) {
+                assertEquals(id, calls.poll(3, TimeUnit.SECONDS));
+            }
+            engine.setBrowsePreloads(false, List.of(), null);
+            assertTrue(calls.isEmpty());
+            assertEquals(Player.STATE_IDLE, engine.player.getPlaybackState());
+            assertEquals(0, engine.player.getCurrentMediaItemIndex());
+            assertEquals(8, engine.player.getMediaItemCount());
+            assertEquals(Player.REPEAT_MODE_ONE, engine.player.getRepeatMode());
+            assertTrue(engine.snapshot().getBoolean("video"));
+        }
     }
 
     @Test public void newTargetsReplacePendingWorkAndForegroundReusesTheSameResolution() throws Exception {

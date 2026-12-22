@@ -61,6 +61,7 @@ import dev.ytmusictv.nativeapp.playback.NativePlaybackService;
 import dev.ytmusictv.nativeapp.provider.NativeMusicProvider;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -356,6 +357,30 @@ public final class NativeTvActivity extends Activity {
         }
         page.addView(filters,box(-1,60));styleSearchFilters();
         resultList=recycler(searchRows);page.addView(resultList,flexVertical());return page;
+    }
+    private final Runnable preloadFocusedSong=()->{
+        if(!showingSongResults())return;
+        View row=resultList.getFocusedChild();
+        int position=row==null?RecyclerView.NO_POSITION:resultList.getChildAdapterPosition(row);
+        if(position>=0&&position<results.size())publishPreloads(results.get(position));
+    };
+    private boolean showingSongResults(){
+        return resumed&&screen==Screen.SEARCH&&searchKind==SearchKind.SONGS;
+    }
+    private void publishPreloads(NativeTrack focused){
+        var engine=NativePlaybackService.foregroundPlayer();
+        if(engine!=null)engine.setBrowsePreloads(resumed,showingSongResults()?results:Collections.emptyList(),focused);
+    }
+    private void refreshPreloads(){
+        main.removeCallbacks(preloadFocusedSong);
+        publishPreloads(null);
+        if(showingSongResults()&&resultList.hasFocus())main.postDelayed(preloadFocusedSong,400);
+    }
+    private void searchFocusChanged(View view,boolean focused){
+        main.removeCallbacks(preloadFocusedSong);
+        if(!showingSongResults())return;
+        if(focused)main.postDelayed(preloadFocusedSong,400);
+        else publishPreloads(null);
     }
     private View createArtist(){
         LinearLayout page=vertical(),heading=row();
@@ -653,6 +678,7 @@ public final class NativeTvActivity extends Activity {
         content.removeAllViews();
         View page=pages.get(destination);
         content.addView(page,new FrameLayout.LayoutParams(-1,-1));
+        refreshPreloads();
         if(destination==Screen.NOW)updateNow();
         if(destination==Screen.QUEUE)requestSnapshot();
         if(destination==Screen.HOME&&libraryNeedsRefresh)loadLibrary();
@@ -1422,14 +1448,14 @@ public final class NativeTvActivity extends Activity {
         if(resume&&current!=null&&expected.equals(current.mediaId))controller.play();
     }
     @Override protected void onResume(){
-        super.onResume();resumed=true;covers.setRunning(true);
+        super.onResume();resumed=true;covers.setRunning(true);refreshPreloads();
         if(screen==Screen.NOW)updateNow();
         scheduleClock();resumeVoicePlayback();
     }
     @Override protected void onPause(){
         if(phones!=null)phones.close();
         cancelArtistPlay();
-        resumed=false;main.removeCallbacks(tick);lyrics.stop();covers.setRunning(false);
+        resumed=false;refreshPreloads();main.removeCallbacks(tick);lyrics.stop();covers.setRunning(false);
         super.onPause();
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
@@ -1627,6 +1653,7 @@ public final class NativeTvActivity extends Activity {
                 try{controller=connection.get();controller.addListener(playerListener);
                     send(NativePlaybackCommands.APP_FOREGROUND,NativePlaybackCommands.boolArgs(foreground),"");
                     if(!foreground)return;
+                    refreshPreloads();
                     if(status.length()==0)status.setText("Ready to listen");requestSnapshot();updateTransport();updateNow();scheduleClock();resumeVoicePlayback();
                 }catch(Exception error){status.setText("The player could not connect. Reopen Music to try again.");}
             },uiExecutor);
@@ -1678,6 +1705,7 @@ public final class NativeTvActivity extends Activity {
             tracks.clear();
             if(page!=null)tracks.addAll(page.tracks);
             notifyDataSetChanged();
+            if(this==searchRows)refreshPreloads();
         }
         void stopPaging(){
             if(!loadingMore)return;
@@ -1705,6 +1733,7 @@ public final class NativeTvActivity extends Activity {
                     loadingMore=false;page=next;
                     int added=next.tracks.size()-start;
                     tracks.addAll(next.tracks.subList(start,next.tracks.size()));
+                    if(!artist&&start<3)refreshPreloads();
                     if(added>0)notifyItemRangeInserted(start,added);
                     if(next.hasMore())notifyItemChanged(tracks.size());
                     else notifyItemRemoved(tracks.size());
@@ -1721,7 +1750,13 @@ public final class NativeTvActivity extends Activity {
         }
         @Override public int getItemViewType(int position){return position==tracks.size()?1:0;}
         @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent,int type){
-            return type==1?new MoreHolder(this::more):new TrackHolder(tracks==library,42,false);
+            if(type==1)return new MoreHolder(this::more);
+            TrackHolder holder=new TrackHolder(tracks==library,42,false);
+            if(this==searchRows){
+                holder.main.setOnFocusChangeListener(NativeTvActivity.this::searchFocusChanged);
+                holder.actions.setOnFocusChangeListener(NativeTvActivity.this::searchFocusChanged);
+            }
+            return holder;
         }
         @Override public void onBindViewHolder(RecyclerView.ViewHolder row,int position){
             if(row instanceof MoreHolder){
