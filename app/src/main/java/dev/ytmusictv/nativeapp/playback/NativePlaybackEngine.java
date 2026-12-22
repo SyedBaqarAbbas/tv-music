@@ -61,7 +61,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
     public final ExoPlayer player;
     private List<String> traversal = new ArrayList<>();
     private boolean shuffle, background, foreground, closed;
-    private boolean videoVisible;
+    private boolean videoVisible, startingItem;
     private boolean video;
     private volatile int videoQuality;
     private volatile long sourceEpoch;
@@ -173,9 +173,18 @@ public final class NativePlaybackEngine implements AutoCloseable {
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true);
         player.setHandleAudioBecomingNoisy(true);
         player.addListener(new Player.Listener() {
-            @Override public void onEvents(Player player, Player.Events events) { updatePreload(); }
+            @Override public void onEvents(Player player, Player.Events events) {
+                if (startingItem || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                    if (player.getPlaybackState() == Player.STATE_READY) startingItem = false;
+                    applyVideoSelection();
+                } else updatePreload();
+            }
             @Override public void onTimelineChanged(Timeline timeline, int reason) { signal(); }
-            @Override public void onMediaItemTransition(MediaItem item, int reason) { error = ""; signal(); }
+            @Override public void onMediaItemTransition(MediaItem item, int reason) {
+                startingItem = item != null && reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT;
+                error = "";
+                signal();
+            }
             @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition, Player.PositionInfo newPosition, int reason) { requestCheckpoint(); }
             @Override public void onIsPlayingChanged(boolean playing) {
                 main.removeCallbacks(checkpointTick);
@@ -449,9 +458,17 @@ public final class NativePlaybackEngine implements AutoCloseable {
         }
     }
     private void applyVideoSelection() {
+        if (closed) return;
         updatePreload();
-        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !video || !foreground || !videoVisible).build());
+        // A late picture would otherwise hold the merged period in BUFFERING even with
+        // audio in RAM. Join at the running clock as for the Audio -> Video button.
+        boolean waitForAudio = startingItem && player.getPlayWhenReady();
+        boolean disable = !video || !foreground || !videoVisible || waitForAudio;
+        var parameters = player.getTrackSelectionParameters();
+        if (parameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO) != disable) {
+            player.setTrackSelectionParameters(parameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, disable).build());
+        }
     }
     private void rebuildCurrent() {
         if (player.getMediaItemCount() == 0) return;

@@ -64,6 +64,14 @@ public class ActivePlaybackTest {
     }
 
     @Test public void audioClockAdvancesWhileVideoIsLoading() throws Exception {
+        checkAudioWithDelayedPicture(false);
+    }
+
+    @Test public void newSongStartsWhileVideoIsStillLoading() throws Exception {
+        checkAudioWithDelayedPicture(true);
+    }
+
+    private void checkAudioWithDelayedPicture(boolean videoAtStart) throws Exception {
         ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName("OMX.test.video.decoder")
                 .setIsHardwareAccelerated(true).setCapabilities(MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder()
                         .setMediaFormat(MediaFormat.createVideoFormat(MimeTypes.VIDEO_H264, 640, 360))
@@ -82,6 +90,7 @@ public class ActivePlaybackTest {
                         }
                     }, reason -> fail("Video load failed: " + reason));
             var player = engine.player;
+            if (videoAtStart) engine.handle(NativePlaybackCommands.SET_VIDEO, NativePlaybackCommands.boolArgs(true));
             player.setMediaSource(new MergingMediaSource(true, new SilenceMediaSource(120_000_000), video));
             player.prepare();
             player.play();
@@ -90,7 +99,7 @@ public class ActivePlaybackTest {
             player.addListener(new Player.Listener() {
                 @Override public void onIsPlayingChanged(boolean playing) { if (!playing) interrupted[0] = true; }
             });
-            engine.handle(NativePlaybackCommands.SET_VIDEO, NativePlaybackCommands.boolArgs(true));
+            if (!videoAtStart) engine.handle(NativePlaybackCommands.SET_VIDEO, NativePlaybackCommands.boolArgs(true));
             await(player, "Select video", () -> loading.get() && player.getCurrentTracks().isTypeSelected(C.TRACK_TYPE_VIDEO));
             long start = player.getCurrentPosition();
             await(player, "Keep playing", () -> player.getCurrentPosition() > start + 200);
