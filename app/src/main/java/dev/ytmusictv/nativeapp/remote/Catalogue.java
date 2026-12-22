@@ -39,10 +39,9 @@ final class Catalogue {
             if(op.equals("search")){
                 String query=request.getString("q").trim(),kind=request.getString("kind");
                 if(query.isEmpty()||query.length()>256)throw new Problem("Enter up to 256 characters.");
-                if(kind.equals("SONG")){
-                    List<NativeTrack> tracks=p.provider.phoneSongs(query);
-                    p.more=NativeSongPage.search(tracks,query);
-                    return result.put("tracks",songs(p,tracks)).put("more",p.more.hasMore());
+                if(kind.equals("SONG")||kind.equals("VIDEO")){
+                    p.more=p.provider.searchPage(query,NativeSongPage.Filter.valueOf(kind));
+                    return result.put("tracks",songs(p,p.more.tracks)).put("more",p.more.hasMore());
                 }
                 return result.put("cards",cards(p,p.provider.phoneSearch(query,Kind.valueOf(kind))));
             }

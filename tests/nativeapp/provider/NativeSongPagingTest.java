@@ -1,6 +1,7 @@
 package dev.ytmusictv.nativeapp.provider;
 
 import dev.ytmusictv.nativeapp.model.NativeSongPage;
+import dev.ytmusictv.nativeapp.model.NativeSongPage.Filter;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
 import java.io.IOException;
 import java.util.Collections;
@@ -100,10 +101,17 @@ public final class NativeSongPagingTest {
             throw new AssertionError("An empty artist cannot replace the queue");
         } catch (IOException expected) { check(expected.getMessage().contains("No playable songs")); }
 
-        NativeSongPage search = NativeSongPage.search(preview.tracks, "graham");
+        NativeSongPage search = NativeSongPage.search(preview.tracks, "graham", Filter.SONG, "first");
         JSONObject shelf = new JSONObject().put("title", text("Songs")).put("contents", songs(2, 10))
                 .put("continuations", new JSONArray().put(new JSONObject().put("nextContinuationData",
                         new JSONObject().put("continuation", "cursor"))));
+        JSONObject mixed = section(new JSONArray().put(related).put(new JSONObject().put("musicShelfRenderer", shelf)));
+        NativeSongPage filtered = NativeMusicProvider.firstPage("graham", Filter.SONG, mixed);
+        check(filtered.tracks.size() == 8 && filtered.continuation.equals("cursor"));
+        NativeSongPage videos = NativeMusicProvider.firstPage("graham", Filter.VIDEO, mixed);
+        check(videos.tracks.size() == 1 && videos.tracks.get(0).isVideoSource && !videos.hasMore());
+        check(filtered.filter == Filter.SONG && videos.filter == Filter.VIDEO);
+        check(!NativeMusicProvider.firstPage("other", Filter.SONG, section(new JSONArray().put(related))).hasMore());
         NativeSongPage more = NativeMusicProvider.appendSongs(search,
                 section(new JSONArray().put(related).put(new JSONObject().put("musicShelfRenderer", shelf))));
         check(more.tracks.size() == 10 && more.query.equals("graham") && more.continuation.equals("cursor"));
@@ -115,7 +123,7 @@ public final class NativeSongPagingTest {
         NativeSongPage end = NativeMusicProvider.appendSongs(more,
                 new JSONObject().put("continuationContents", continuation));
         check(end.tracks.size() == 13 && !end.hasMore()); // Repeated token.
-        check(!NativeSongPage.search(Collections.emptyList(), "none").hasMore());
+        check(!NativeSongPage.search(Collections.emptyList(), "none", Filter.SONG, "").hasMore());
         System.out.println("Native song paging checks passed: " + checks);
     }
 }

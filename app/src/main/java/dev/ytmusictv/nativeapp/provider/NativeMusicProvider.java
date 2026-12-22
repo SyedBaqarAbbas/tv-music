@@ -4,6 +4,7 @@ import android.os.Handler;
 import android.util.Log;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
 import dev.ytmusictv.nativeapp.model.NativeSongPage;
+import dev.ytmusictv.nativeapp.model.NativeSongPage.Filter;
 import dev.ytmusictv.nativeapp.model.NativeCollection;
 import dev.ytmusictv.nativeapp.model.NativeArtistPage;
 import dev.ytmusictv.nativeapp.model.NativeAlbumPage;
@@ -68,21 +69,59 @@ public final class NativeMusicProvider implements AutoCloseable {
         this.debugLogging = debugLogging;
     }
 
-    public void search(String query, Callback<List<NativeTrack>> callback) {
-        final String text = query == null ? "" : query.trim();
-        submit(callback, () -> {
-            if (text.isEmpty()) return Collections.emptyList();
-            if (text.length() > 256) throw new IOException("Search text is too long.");
-            JSONObject body = new JSONObject().put("query", text);
-            return parseTracks(api("search", body, false));
-        });
+    public void search(String query, Filter filter, Callback<NativeSongPage> callback) {
+        submit(callback, () -> searchPage(query, filter));
     }
 
-    // Called on a bounded server worker with a separate, guest-only provider.
-    // Phone searches never share the TV's generation or cancellation state.
-    public List<NativeTrack> phoneSongs(String query) throws Exception {
-        return parseTracks(api("search", new JSONObject().put("query", query), false));
+    // TV and guest phones share request and parsing rules, but never a provider instance or cursor.
+    public NativeSongPage searchPage(String query, Filter filter) throws Exception {
+        String text = query == null ? "" : query.trim();
+        if (text.length() > 256) throw new IOException("Search text is too long.");
+        if (text.isEmpty()) return NativeSongPage.search(Collections.emptyList(), text, filter, "");
+        JSONObject request = new JSONObject().put("query", text).put("params", filter.params);
+        return firstPage(text, filter, api("search", request, false));
     }
+
+    static NativeSongPage firstPage(String query, Filter filter, JSONObject response) throws Exception {
+        JSONObject shelf = primaryShelf(response, filter);
+        if (shelf == null) return NativeSongPage.search(Collections.emptyList(), query, filter, "");
+        return NativeSongPage.search(filteredRows(shelf, filter, query), query, filter, nextSongToken(shelf));
+    }
+
+    private static List<NativeTrack> filteredRows(JSONObject shelf, Filter filter, String query) {
+        List<NativeTrack> rows = new ArrayList<>();
+        for (NativeTrack track : songRows(shelf, "")) {
+            if (filter == Filter.SONG && track.isVideoSource) continue;
+            if (filter == Filter.VIDEO && track.type == NativeTrack.Type.SONG) continue;
+            if (filter == Filter.VIDEO && track.type == NativeTrack.Type.UNKNOWN) {
+                track = new NativeTrack(track.videoId, track.title, track.artist, track.album,
+                        track.durationSeconds, track.thumbnailUrl, NativeTrack.Type.VIDEO);
+            }
+            rows.add(track);
+        }
+        // Only break ties between versions of the same artist/title. Never reorder unrelated hits.
+        if (filter == Filter.SONG && !EDITION.matcher(query).find()) {
+            for (int i = 1; i < rows.size(); i++) {
+                NativeTrack release = rows.get(i);
+                if (release.type != NativeTrack.Type.SONG || release.artist.isEmpty()
+                        || release.album.isEmpty() || EDITION.matcher(release.title).find()) continue;
+                int at = i;
+                while (at > 0) {
+                    NativeTrack prior = rows.get(at - 1);
+                    if (!release.artist.equalsIgnoreCase(prior.artist)
+                            || !release.title.equalsIgnoreCase(EDITION_SUFFIX.matcher(prior.title).replaceFirst("").trim())
+                            || prior.type == NativeTrack.Type.SONG && !prior.album.isEmpty()
+                               && !EDITION.matcher(prior.title).find()) break;
+                    at--;
+                }
+                if (at != i) rows.add(at, rows.remove(i));
+            }
+        }
+        return rows;
+    }
+    private static final Pattern EDITION = Pattern.compile("(?i)\\b(live|remix|acoustic|cover|instrumental|sped up|slowed|extended|version)\\b");
+    private static final Pattern EDITION_SUFFIX = Pattern.compile("(?i)\\s*[(\\[][^)\\]]*"
+            + EDITION.pattern() + "[^)\\]]*[)\\]]$");
 
     public List<NativeCollection> phoneSearch(String query, NativeCollection.Kind kind) throws Exception {
         String filter = kind == NativeCollection.Kind.PLAYLIST ? "EgWKAQIoAWoMEA4QChADEAQQCRAF"
@@ -220,13 +259,10 @@ public final class NativeMusicProvider implements AutoCloseable {
     public NativeSongPage loadMoreSongs(NativeSongPage page) throws Exception {
         if (!page.hasMore()) return page;
         if (page.buffered()) return page.reveal();
-        boolean search = !page.query.isEmpty();
+        boolean search = page.filter != null;
         JSONObject request = new JSONObject();
         if (!page.continuation.isEmpty()) request.put("continuation", page.continuation);
-        else if (search) {
-            // Keep mixed results on the first screen. Only filtered Songs has a search cursor.
-            request.put("query", page.query).put("params", "EgWKAQIIAWoMEA4QChADEAQQCRAF");
-        } else {
+        else {
             request.put("browseId", page.browseId);
             if (!page.params.isEmpty()) request.put("params", page.params);
         }
@@ -235,7 +271,7 @@ public final class NativeMusicProvider implements AutoCloseable {
     }
 
     static NativeSongPage artistSongs(JSONObject response, String artist) throws Exception {
-        JSONObject shelf = primaryShelf(response, true);
+        JSONObject shelf = primaryShelf(response, Filter.SONG);
         if (shelf == null) return NativeSongPage.artist(Collections.emptyList(), "", "", "");
         JSONObject endpoint = firstBrowse(shelf.optJSONObject("bottomEndpoint"), 0);
         if (endpoint == null) endpoint = firstBrowse(shelf.optJSONObject("title"), 0);
@@ -246,10 +282,11 @@ public final class NativeMusicProvider implements AutoCloseable {
     }
 
     static NativeSongPage appendSongs(NativeSongPage page, JSONObject response) throws Exception {
-        JSONObject shelf = primaryShelf(response, !page.query.isEmpty());
+        JSONObject shelf = primaryShelf(response, page.filter);
         if (shelf == null || shelf.optJSONArray("contents") == null)
             throw new IOException("More songs are unavailable. Try again.");
-        return page.append(songRows(shelf, ""), nextSongToken(shelf));
+        return page.append(page.filter == null ? songRows(shelf, "") : filteredRows(shelf, page.filter, page.query),
+                nextSongToken(shelf));
     }
 
     // Read only direct song rows. Continuations can contain 100 tracks, independent
@@ -389,9 +426,9 @@ public final class NativeMusicProvider implements AutoCloseable {
     // Album browse responses already contain the selected edition's ordered track list.
     // Read only known primary sections: recursive traversal can pick recommendation shelves.
     private static JSONObject albumShelf(JSONObject response) throws Exception {
-        return primaryShelf(response, false);
+        return primaryShelf(response, null);
     }
-    private static JSONObject primaryShelf(JSONObject response, boolean songs) throws Exception {
+    private static JSONObject primaryShelf(JSONObject response, Filter filter) throws Exception {
         JSONObject continuation = response.optJSONObject("continuationContents");
         if (continuation != null) for (String key : new String[]{"musicPlaylistShelfContinuation", "musicShelfContinuation"}) {
             JSONObject shelf = continuation.optJSONObject(key);
@@ -411,10 +448,10 @@ public final class NativeMusicProvider implements AutoCloseable {
         if (contents == null) return null;
         JSONObject columns = contents.optJSONObject("twoColumnBrowseResultsRenderer");
         if (columns != null) {
-            JSONObject shelf = sectionShelf(columns.optJSONObject("secondaryContents"), songs);
+            JSONObject shelf = sectionShelf(columns.optJSONObject("secondaryContents"), filter);
             if (shelf != null) return shelf;
         } else columns = contents.optJSONObject("singleColumnBrowseResultsRenderer");
-        if (columns == null && songs) columns = contents.optJSONObject("tabbedSearchResultsRenderer");
+        if (columns == null && filter != null) columns = contents.optJSONObject("tabbedSearchResultsRenderer");
         if (columns != null) {
             JSONArray tabs = columns.optJSONArray("tabs");
             if (tabs != null) for (int i = 0; i < Math.min(tabs.length(), 10); i++) {
@@ -422,24 +459,24 @@ public final class NativeMusicProvider implements AutoCloseable {
                 JSONObject tab = item == null ? null : item.optJSONObject("tabRenderer");
                 // Unselected tabs can contain other catalogue views.
                 if (tab == null || (tabs.length() > 1 && !tab.optBoolean("selected"))) continue;
-                JSONObject shelf = sectionShelf(tab.optJSONObject("content"), songs);
+                JSONObject shelf = sectionShelf(tab.optJSONObject("content"), filter);
                 if (shelf != null) return shelf;
             }
         }
-        return sectionShelf(contents, songs);
+        return sectionShelf(contents, filter);
     }
-    private static JSONObject sectionShelf(JSONObject sectionRoot, boolean songs) {
+    private static JSONObject sectionShelf(JSONObject sectionRoot, Filter filter) {
         JSONObject section = sectionRoot == null ? null : sectionRoot.optJSONObject("sectionListRenderer");
         JSONArray sections = section == null ? null : section.optJSONArray("contents");
         if (sections == null) return null;
         for (int i = 0; i < Math.min(sections.length(), 100); i++) {
             JSONObject item = sections.optJSONObject(i);
             if (item == null) continue;
-            if (songs) {
+            if (filter != null) {
                 JSONObject matches = item.optJSONObject("musicShelfRenderer");
                 if (matches == null) continue;
                 String title = text(matches.optJSONObject("title")).trim();
-                if ("Songs".equalsIgnoreCase(title) || "Top songs".equalsIgnoreCase(title)) return matches;
+                if (filter.title.equalsIgnoreCase(title) || ("Top " + filter.title).equalsIgnoreCase(title)) return matches;
                 continue;
             }
             JSONObject shelf = item.optJSONObject("musicPlaylistShelfRenderer");

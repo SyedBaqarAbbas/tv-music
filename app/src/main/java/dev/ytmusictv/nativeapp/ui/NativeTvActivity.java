@@ -720,11 +720,11 @@ public final class NativeTvActivity extends Activity {
         status.setText("Searching "+searchKind.name().toLowerCase(java.util.Locale.ROOT)+" for “"+query+"”…");
         if(searchKind==SearchKind.SONGS){
             searchRows.setPage(null);resultList.setAdapter(searchRows);
-            provider.search(query,new NativeMusicProvider.Callback<List<NativeTrack>>(){
-                public void onSuccess(List<NativeTrack> tracks){
+            provider.search(query,NativeSongPage.Filter.SONG,new NativeMusicProvider.Callback<NativeSongPage>(){
+                public void onSuccess(NativeSongPage page){
                     if(destroyed||isFinishing()||generation!=searchGeneration)return;
-                    searchRows.setPage(NativeSongPage.search(tracks,query));searchLoaded=true;
-                    if(screen==Screen.SEARCH)status.setText(tracks.isEmpty()?"No matching songs. Try another search.":searchRows.songCount());
+                    searchRows.setPage(page);searchLoaded=true;
+                    if(screen==Screen.SEARCH)status.setText(results.isEmpty()?"No matching songs. Try another search.":searchRows.songCount());
                     if(screen==Screen.SEARCH&&!results.isEmpty())focusRow(resultList,0,true,0);
                 }
                 public void onError(String message){if(generation==searchGeneration){searchLoaded=true;status.setText(message);}}
