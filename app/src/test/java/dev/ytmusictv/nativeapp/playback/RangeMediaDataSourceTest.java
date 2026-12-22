@@ -1,0 +1,92 @@
+package dev.ytmusictv.nativeapp.playback;
+
+import static org.junit.Assert.*;
+
+import android.net.Uri;
+import androidx.media3.datasource.DataSpec;
+import androidx.media3.datasource.DataSourceUtil;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 30, manifest = Config.NONE)
+public class RangeMediaDataSourceTest {
+    private static String serve(Socket client, byte[] song) throws IOException {
+        try (Socket socket = client) {
+            socket.setSoTimeout(3000);
+            var reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+            String path = reader.readLine().split(" ")[1];
+            String range = null;
+            for (String line; (line = reader.readLine()) != null && !line.isEmpty();) {
+                if (line.regionMatches(true, 0, "Range:", 0, 6)) range = line.substring(6).trim();
+            }
+            int start = 0, end = song.length - 1;
+            String status = "200 OK";
+            if (path.equals("/reject") && range != null) {
+                status = "416 Range Not Satisfiable";
+                end = -1;
+            } else if (!path.equals("/ignore") && range != null) {
+                String[] parts = range.substring(6).split("-");
+                start = Integer.parseInt(parts[0]);
+                end = Math.min(end, Integer.parseInt(parts[1]));
+                status = "206 Partial Content\r\nContent-range: bytes " + start + "-" + end + "/" + song.length;
+            }
+            String headers = "HTTP/1.1 " + status + "\r\nConnection: close\r\nContent-Length: " + (end - start + 1) + "\r\n\r\n";
+            socket.getOutputStream().write(headers.getBytes(StandardCharsets.US_ASCII));
+            try {
+                socket.getOutputStream().write(song, start, end - start + 1);
+            } catch (IOException closed) {
+                // The client discards the first response when the host ignores Range.
+                if (range == null || !path.equals("/ignore")) throw closed;
+            }
+            return range == null ? "full" : range;
+        }
+    }
+
+    @Test public void readsContiguousRangesAndSupportsSeeksAndServersWithoutRanges() throws Exception {
+        byte[] song = new byte[160_000];
+        new Random(1).nextBytes(song);
+        var expected = List.of("bytes=0-65535", "bytes=65536-147455", "bytes=147456-159999",
+                "bytes=0-65535", "full", "bytes=0-65535", "full", "bytes=9000-74535",
+                "bytes=74536-156455", "bytes=156456-159999");
+        try (var server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            server.setSoTimeout(5000);
+            var requests = new FutureTask<>(() -> {
+                List<String> result = new ArrayList<>();
+                while (result.size() < expected.size()) result.add(serve(server.accept(), song));
+                return result;
+            });
+            new Thread(requests).start();
+            String url = "http://127.0.0.1:" + server.getLocalPort();
+            var source = new RangeMediaDataSource(new DefaultHttpDataSource.Factory().createDataSource(), 64 * 1024, 80 * 1024);
+            try {
+                for (String path : List.of("/range", "/ignore", "/reject")) {
+                    assertEquals(song.length, source.open(new DataSpec(Uri.parse(url + path))));
+                    assertArrayEquals(song, DataSourceUtil.readToEnd(source));
+                    source.close();
+                }
+                assertEquals(song.length - 9000, source.open(new DataSpec(Uri.parse(url + "/range")).subrange(9000)));
+                assertArrayEquals(Arrays.copyOfRange(song, 9000, song.length), DataSourceUtil.readToEnd(source));
+                assertEquals(expected, requests.get(5, TimeUnit.SECONDS));
+            } finally {
+                source.close();
+            }
+        }
+    }
+}

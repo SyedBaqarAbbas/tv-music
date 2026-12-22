@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.source.MediaPeriod;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.MergingMediaSource;
+import androidx.media3.exoplayer.source.ProgressiveMediaSource;
 import androidx.media3.exoplayer.upstream.Allocator;
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import dev.ytmusictv.nativeapp.model.PlaybackSource;
@@ -86,13 +87,18 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
                             DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
                                     .setConnectTimeoutMs(10000).setReadTimeoutMs(15000)
                                     .setAllowCrossProtocolRedirects(false).setDefaultRequestProperties(resolved.headers);
-                            DefaultMediaSourceFactory factory = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(context, http));
-                            if (optionalVideo == null) factory.setLoadErrorHandlingPolicy(VIDEO_LOAD_POLICY);
                             if (optionalVideo != null && !resolved.audioUrl.isEmpty()) {
-                                MediaSource audio = factory.createMediaSource(sourceItem(resolved.audioUrl, resolved.audioMimeType));
+                                // A 32 KiB check interval limits overshoot of the audio preload target.
+                                MediaSource audio = new ProgressiveMediaSource.Factory(() -> new RangeMediaDataSource(
+                                        http.createDataSource(), 64 * 1024, 256 * 1024))
+                                        .setContinueLoadingCheckIntervalBytes(32 * 1024)
+                                        .createMediaSource(sourceItem(resolved.audioUrl, resolved.audioMimeType));
                                 child = new MergingMediaSource(true, audio, optionalVideo);
                             } else {
                                 // A muxed recording already has both tracks. Let Media3 switch video in place.
+                                DefaultMediaSourceFactory factory = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(
+                                        context, () -> new RangeMediaDataSource(http.createDataSource(), 512 * 1024, 1024 * 1024)));
+                                if (optionalVideo == null) factory.setLoadErrorHandlingPolicy(VIDEO_LOAD_POLICY);
                                 child = factory.createMediaSource(sourceItem(resolved.videoUrl, resolved.videoMimeType));
                             }
                             prepareChildSource(null, child);
