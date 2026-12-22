@@ -125,6 +125,9 @@ final class AccountPage {
         hint.setMaxLines(3);
         likes.addView(hint, box(-1, 66));
         find = button("Find music", R.drawable.ic_search, Action.SEARCH);
+        find.setNextFocusUpId(signIn.getId());
+        viewAll.setNextFocusUpId(refresh.getId());
+        songs[0].view.setId(View.generateViewId());
         likes.addView(find, box(-2, 34));
         devices.addView(heading("On this TV", 16), box(-1, 42));
         devices.addView(shortcut(R.drawable.ic_remote, "Phone remote", "Pair a phone or manage access", Action.PHONES), box(-1, 63));
@@ -172,6 +175,11 @@ final class AccountPage {
         for (int i = 0; i < songs.length; i++) songs[i].bind(i < count ? tracks.get(i) : null);
         hint.setVisibility(count == 0 ? View.VISIBLE : View.GONE);
         find.setVisibility(count == 0 && !checking ? View.VISIBLE : View.GONE);
+        // The guest action sits below the hint. Spatial navigation alone skips it for the right column.
+        int first = checking ? View.NO_ID : count > 0 ? songs[0].view.getId() : find.getId();
+        signIn.setNextFocusDownId(first);
+        refresh.setNextFocusDownId(count > songs.length ? viewAll.getId() : first);
+        songs[0].view.setNextFocusUpId(count > songs.length ? viewAll.getId() : signIn.getId());
         hint.setText(checking ? "Checking for liked songs…"
                 : offline ? "Your liked songs are unavailable. You can retry the sync or search for music."
                 : signedIn ? "Like a song in YouTube Music, then refresh your library to see it here."

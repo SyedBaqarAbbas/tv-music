@@ -4,6 +4,7 @@ import static dev.ytmusictv.nativeapp.ui.AccountPage.State.*;
 import static org.junit.Assert.*;
 
 import android.app.Activity;
+import android.view.FocusFinder;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -107,6 +108,29 @@ public class AccountPageTest {
         page.bind(UNAVAILABLE, new AccountProfile("", "", ""), List.of());
         assertNull(find(page.root, "Switch account"));
         label("Connection issue");
+    }
+
+    @Test public void dpadReachesProfileSongsAndTvControlsWithEitherRailWidth() {
+        FocusFinder focus = FocusFinder.getInstance();
+        for (int width : new int[]{698, 844}) {
+            page.bind(SIGNED_OUT, null, List.of());
+            layout(width);
+            assertSame(control("Find music"), focus.findNextFocus(page.root, page.signIn, View.FOCUS_DOWN));
+            assertSame(page.signIn, focus.findNextFocus(page.root, control("Find music"), View.FOCUS_UP));
+            page.bind(CONNECTED, channel, List.of(song));
+            layout(width);
+            View liked = control("Open Skies"), phone = control("Phone remote");
+            assertSame(control("Refresh library"), focus.findNextFocus(page.root, page.signIn, View.FOCUS_RIGHT));
+            assertSame(control("Home"), focus.findNextFocus(page.root, page.signIn, View.FOCUS_UP));
+            assertSame(liked, focus.findNextFocus(page.root, page.signIn, View.FOCUS_DOWN));
+            assertSame(phone, focus.findNextFocus(page.root, liked, View.FOCUS_RIGHT));
+            assertSame(control("Playback settings"), focus.findNextFocus(page.root, phone, View.FOCUS_DOWN));
+            page.bind(CONNECTED, channel, java.util.Collections.nCopies(4, song));
+            layout(width);
+            assertSame(liked, focus.findNextFocus(page.root, page.signIn, View.FOCUS_DOWN));
+            assertSame(control("View all"), focus.findNextFocus(page.root, liked, View.FOCUS_UP));
+            assertSame(control("View all"), focus.findNextFocus(page.root, control("Refresh library"), View.FOCUS_DOWN));
+        }
     }
 
     @Test public void shortcutsUseTheDisplayedTrackAndAllPrimaryActionsFitBothRailWidths() {
