@@ -120,7 +120,7 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
     }
 
     private RangeMediaDataSource.Prefix prefix(PlaybackSource source) {
-        return preloader == null ? null : preloader.prefix(source);
+        return preloader == null ? null : preloader.prefix(source, optionalVideo == null);
     }
 
     private MediaItem sourceItem(String url, String mime) throws IOException {

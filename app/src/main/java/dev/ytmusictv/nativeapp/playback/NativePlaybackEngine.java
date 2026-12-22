@@ -101,7 +101,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
                 long epoch = sourceEpoch;
                 MediaSource picture = new OptionalVideoSource(item,
                         () -> new ResolvingMediaSource(NativePlaybackEngine.this.context, item, resolutions,
-                                () -> resolver.resolve(track, true, videoQuality), null),
+                                () -> preloader.resolvePicture(track, videoQuality), null, preloader),
                         reason -> main.post(() -> {
                             if (closed || epoch != sourceEpoch || !video || !item.mediaId.equals(currentId())) return;
                             if (debug) Log.d("NativePlayback", "video-fallback reason=" + reason);
@@ -442,10 +442,10 @@ public final class NativePlaybackEngine implements AutoCloseable {
             preloader.pause();
         } else if (player.getPlaybackState() == Player.STATE_BUFFERING) {
             // Keep a resolution in flight for the selected song, but start no further downloads.
-            preloader.update(Collections.emptyMap(), videoQuality);
+            preloader.update(Collections.emptyMap(), videoQuality, video);
         } else {
             preloader.update(PlaybackPreloader.targets(order(), currentId(), tracks,
-                    player.getRepeatMode() == Player.REPEAT_MODE_ALL, searchResults, focusedResult), videoQuality);
+                    player.getRepeatMode() == Player.REPEAT_MODE_ALL, searchResults, focusedResult), videoQuality, video);
         }
     }
     private void applyVideoSelection() {

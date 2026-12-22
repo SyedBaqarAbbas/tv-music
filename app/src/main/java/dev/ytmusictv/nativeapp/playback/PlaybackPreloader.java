@@ -7,6 +7,7 @@ import androidx.media3.datasource.DefaultHttpDataSource;
 import dev.ytmusictv.nativeapp.model.NativeStreamResolver;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
 import dev.ytmusictv.nativeapp.model.PlaybackSource;
+import java.io.IOException;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,12 +25,14 @@ final class PlaybackPreloader implements AutoCloseable {
     private static final long TTL_MS = 10 * 60_000L;
     private static final class Entry {
         final int quality;
+        final boolean video;
         final long started = SystemClock.elapsedRealtime();
         final CompletableFuture<PlaybackSource> source = new CompletableFuture<>();
-        volatile RangeMediaDataSource.Prefix prefix;
+        volatile RangeMediaDataSource.Prefix prefix, picture;
+        boolean pictureClaimed;
         volatile boolean rejected;
 
-        Entry(int quality) { this.quality = quality; }
+        Entry(int quality, boolean video) { this.quality = quality; this.video = video; }
 
         boolean usable(int requestedQuality) {
             PlaybackSource ready = source.getNow(null);
@@ -47,6 +50,7 @@ final class PlaybackPreloader implements AutoCloseable {
     private final Map<String, Entry> cache = new LinkedHashMap<>();
     private Map<String, NativeTrack> wanted = Collections.emptyMap();
     private int quality;
+    private boolean video;
     private Future<?> running;
     private int generation;
 
@@ -73,9 +77,10 @@ final class PlaybackPreloader implements AutoCloseable {
         if (track != null && !track.videoId.isEmpty()) result.putIfAbsent(track.videoId, track);
     }
 
-    synchronized void update(Map<String, NativeTrack> targets, int requestedQuality) {
+    synchronized void update(Map<String, NativeTrack> targets, int requestedQuality, boolean includeVideo) {
         wanted = targets;
         quality = requestedQuality;
+        video = includeVideo;
         if (running == null && next() != null) {
             int expected = generation;
             running = worker.submit(() -> drain(expected));
@@ -85,7 +90,7 @@ final class PlaybackPreloader implements AutoCloseable {
     private NativeTrack next() {
         for (NativeTrack track : wanted.values()) {
             Entry entry = cache.get(track.videoId);
-            if (entry == null || !entry.usable(quality)) return track;
+            if (entry == null || !entry.usable(quality) || (video && !entry.video)) return track;
         }
         return null;
     }
@@ -101,7 +106,7 @@ final class PlaybackPreloader implements AutoCloseable {
                     running = null;
                     return;
                 }
-                entry = new Entry(quality);
+                entry = new Entry(quality, video);
                 cache.put(track.videoId, entry);
                 if (cache.size() > MAX_ENTRIES) {
                     for (String id : cache.keySet()) {
@@ -118,7 +123,7 @@ final class PlaybackPreloader implements AutoCloseable {
 
     private void warm(NativeTrack track, Entry entry) {
         try {
-            PlaybackSource source = resolver.resolve(track, false, entry.quality);
+            PlaybackSource source = resolver.resolveForPreload(track, entry.video, entry.quality);
             if (source == null || Thread.currentThread().isInterrupted()) return;
             if (source.expiresAtMillis > 0 && source.expiresAtMillis <= System.currentTimeMillis() + 30_000) return;
             entry.source.complete(source); // Playback may take over before the first range arrives.
@@ -126,12 +131,22 @@ final class PlaybackPreloader implements AutoCloseable {
                 if (!wanted.containsKey(track.videoId) || cache.get(track.videoId) != entry) return;
             }
             boolean muxed = source.audioUrl.isEmpty();
-            Uri uri = Uri.parse(muxed ? source.videoUrl : source.audioUrl);
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null) return;
-            var http = new DefaultHttpDataSource.Factory().setConnectTimeoutMs(4000).setReadTimeoutMs(4000)
-                    .setDefaultRequestProperties(source.headers).createDataSource();
-            entry.prefix = RangeMediaDataSource.Prefix.fetch(http, uri, muxed ? 256 * 1024 : 64 * 1024);
+            entry.prefix = fetch(source, muxed ? source.videoUrl : source.audioUrl, muxed ? 256 : 64);
+            if (!muxed && entry.video && source.hasVideo() && !Thread.currentThread().isInterrupted()) {
+                synchronized (this) {
+                    if (!video || !wanted.containsKey(track.videoId) || cache.get(track.videoId) != entry) return;
+                }
+                try {
+                    entry.picture = fetch(source, source.videoUrl, 256);
+                } catch (IOException failure) {
+                    // Leave audio usable. A rejected picture must resolve afresh on selection.
+                    if (ResolvingMediaSource.rejectedUrl(failure)) {
+                        synchronized (this) { entry.pictureClaimed = true; }
+                    }
+                }
+            }
             if (debug) Log.d("NativePlayback", "preload-ready bytes=" + (entry.prefix == null ? 0 : entry.prefix.bytes.length)
+                    + " videoBytes=" + (entry.picture == null ? 0 : entry.picture.bytes.length)
                     + " ms=" + (SystemClock.elapsedRealtime() - entry.started));
         } catch (Exception failure) {
             // A speculative failure must never interrupt playback or expose a signed URL.
@@ -140,6 +155,14 @@ final class PlaybackPreloader implements AutoCloseable {
         } finally {
             entry.source.complete(null);
         }
+    }
+
+    private static RangeMediaDataSource.Prefix fetch(PlaybackSource source, String url, int kib) throws IOException {
+        Uri uri = Uri.parse(url);
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null) return null;
+        var http = new DefaultHttpDataSource.Factory().setConnectTimeoutMs(4000).setReadTimeoutMs(4000)
+                .setDefaultRequestProperties(source.headers).createDataSource();
+        return RangeMediaDataSource.Prefix.fetch(http, uri, kib * 1024);
     }
 
     PlaybackSource resolve(NativeTrack track, int requestedQuality) throws Exception {
@@ -155,9 +178,26 @@ final class PlaybackPreloader implements AutoCloseable {
         return resolver.resolve(track, false, requestedQuality);
     }
 
-    synchronized RangeMediaDataSource.Prefix prefix(PlaybackSource source) {
+    PlaybackSource resolvePicture(NativeTrack track, int requestedQuality) throws Exception {
+        synchronized (this) {
+            Entry entry = cache.get(track.videoId);
+            if (entry != null && !entry.pictureClaimed && entry.usable(requestedQuality)) {
+                PlaybackSource source = entry.source.getNow(null);
+                if (source != null && !source.audioUrl.isEmpty() && source.hasVideo()) {
+                    // An OptionalVideoSource retry after 403/410 must get a fresh URL.
+                    entry.pictureClaimed = true;
+                    if (debug) Log.d("NativePlayback", "preload-video-hit bytes="
+                            + (entry.picture == null ? 0 : entry.picture.bytes.length));
+                    return source;
+                }
+            }
+        }
+        return resolver.resolve(track, true, requestedQuality);
+    }
+
+    synchronized RangeMediaDataSource.Prefix prefix(PlaybackSource source, boolean picture) {
         for (Entry entry : cache.values()) {
-            if (entry.source.getNow(null) == source) return entry.prefix;
+            if (entry.source.getNow(null) == source) return picture ? entry.picture : entry.prefix;
         }
         return null;
     }

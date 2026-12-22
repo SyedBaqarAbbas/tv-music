@@ -4,6 +4,7 @@ import static dev.ytmusictv.nativeapp.playback.NativePlaybackCommands.*;
 import static org.junit.Assert.*;
 
 import androidx.media3.common.Player;
+import dev.ytmusictv.nativeapp.model.NativeStreamResolver;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
 import dev.ytmusictv.nativeapp.model.PlaybackSource;
 import java.io.IOException;
@@ -85,14 +86,14 @@ public class PlaybackPreloaderTest {
             if (track == a) assertTrue(release.await(3, TimeUnit.SECONDS));
             return stream(track.videoId);
         }, false)) {
-            preloader.update(PlaybackPreloader.targets(List.of(), "", Collections.emptyMap(), false, List.of(a,b), null), 0);
+            preloader.update(PlaybackPreloader.targets(List.of(), "", Collections.emptyMap(), false, List.of(a,b), null), 0, false);
             assertEquals("a", calls.poll(3, TimeUnit.SECONDS));
-            preloader.update(PlaybackPreloader.targets(List.of(), "", Collections.emptyMap(), false, List.of(a), focus), 0);
+            preloader.update(PlaybackPreloader.targets(List.of(), "", Collections.emptyMap(), false, List.of(a), focus), 0, false);
             assertEquals("memory:///b", preloader.resolve(b, 0).audioUrl);
             assertEquals("b", calls.poll());
             release.countDown();
             assertEquals("focus", calls.poll(3, TimeUnit.SECONDS));
-            preloader.update(Collections.emptyMap(), 0);
+            preloader.update(Collections.emptyMap(), 0, false);
             assertEquals("memory:///focus", preloader.resolve(song("focus"), 0).audioUrl);
             assertEquals("memory:///a", preloader.resolve(a, 0).audioUrl);
             assertTrue(calls.isEmpty());
@@ -118,11 +119,37 @@ public class PlaybackPreloaderTest {
             return stream("fresh");
         }, false)) {
             preloader.update(PlaybackPreloader.targets(List.of(), "", Collections.emptyMap(), false,
-                    List.of(song("a"), song("b"), song("c")), null), 0);
+                    List.of(song("a"), song("b"), song("c")), null), 0, false);
             assertTrue(finished.await(3, TimeUnit.SECONDS));
             assertEquals("memory:///fresh", preloader.resolve(song("a"), 0).audioUrl);
             assertEquals("memory:///fresh", preloader.resolve(song("b"), 0).audioUrl);
             assertEquals(5, calls.get());
+        }
+    }
+
+    @Test public void cachedVideoIsUsedOnceAndPictureRetriesRefreshItIndependently() throws Exception {
+        var song = song("a");
+        var resolved = new CountDownLatch(1);
+        var warm = new PlaybackSource("memory:///audio", "memory:///video", "", "", null, 0);
+        var resolver = new NativeStreamResolver() {
+            @Override public PlaybackSource resolve(NativeTrack track, boolean video) {
+                assertTrue(video);
+                return new PlaybackSource("", "memory:///refreshed", "", "", null, 0);
+            }
+            @Override public PlaybackSource resolveForPreload(NativeTrack track, boolean video, int quality) {
+                assertTrue(video);
+                assertEquals(720, quality);
+                resolved.countDown();
+                return warm;
+            }
+        };
+        try (var preloader = new PlaybackPreloader(resolver, false)) {
+            preloader.update(Collections.singletonMap("a", song), 720, true);
+            assertTrue(resolved.await(3, TimeUnit.SECONDS));
+            assertSame(warm, preloader.resolve(song, 720));
+            assertSame(warm, preloader.resolvePicture(song, 720));
+            assertEquals("memory:///refreshed", preloader.resolvePicture(song, 720).videoUrl);
+            assertSame(warm, preloader.resolve(song, 720));
         }
     }
 
@@ -138,11 +165,11 @@ public class PlaybackPreloaderTest {
             return stream(track.videoId);
         }, false)) {
             preloader.update(PlaybackPreloader.targets(List.of(), "", Collections.emptyMap(), false,
-                    List.of(song("a"), song("b")), null), 0);
+                    List.of(song("a"), song("b")), null), 0, false);
             assertEquals("a", calls.poll(3, TimeUnit.SECONDS));
             preloader.pause();
             assertTrue(interrupted.await(3, TimeUnit.SECONDS));
-            preloader.update(Collections.singletonMap("c", song("c")), 0);
+            preloader.update(Collections.singletonMap("c", song("c")), 0, false);
             assertEquals("c", calls.poll(3, TimeUnit.SECONDS));
         }
     }
