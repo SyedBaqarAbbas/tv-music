@@ -11,27 +11,35 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.view.Choreographer;
 import android.widget.SeekBar;
 import dev.ytmusictv.nativeapp.playback.PlaybackWaveform;
+import java.util.function.LongSupplier;
 
 /** Keep the platform slider, thumb positioning, accessibility and touch handling. */
-final class WaveTrack extends Drawable {
+final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
     private static final double TAU = 2 * Math.PI;
+    private static final long FRAME_NS = 1_000_000_000L / 30;
+    private final SeekBar bar;
+    private final Choreographer frames = Choreographer.getInstance();
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final float[] rms = new float[BINS], strength = new float[BINS], heights = new float[BINS];
     private final float scale;
     private int alpha = 255;
     private PlaybackWaveform waveform;
-    private long positionMs;
+    private LongSupplier clock;
+    private long positionMs, durationMs, nextFrameNs;
 
     WaveTrack(SeekBar bar) {
+        this.bar = bar;
         Context context = bar.getContext();
         scale = NativeUi.dp(context, 20) / 20f;
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeWidth(2f * scale);
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeJoin(Paint.Join.ROUND);
+        bar.setMax(10000);
         bar.setProgressDrawable(this);
         bar.setSplitTrack(false);
         GradientDrawable thumb = NativeUi.shape(context, 0xff91c1ff, 3, 0);
@@ -43,9 +51,43 @@ final class WaveTrack extends Drawable {
         bar.setPadding(inset, 0, inset, 0);
     }
 
-    void bind(PlaybackWaveform waveform) {
+    void bind(PlaybackWaveform waveform, LongSupplier clock) {
         this.waveform = waveform;
+        if (this.clock != clock) {
+            this.clock = clock;
+            scheduleFrames();
+        }
         invalidateSelf();
+    }
+
+    @Override public boolean setVisible(boolean visible, boolean restart) {
+        boolean changed = super.setVisible(visible, restart);
+        if (changed) scheduleFrames();
+        return changed;
+    }
+
+    private void scheduleFrames() {
+        frames.removeFrameCallback(this);
+        nextFrameNs = 0;
+        if (clock != null && isVisible()) frames.postFrameCallback(this);
+    }
+
+    @Override public void doFrame(long frameTimeNs) {
+        if (clock == null || !isVisible()) return;
+        // Follow display vsync, allowing for fractional refresh rates. Skip missed frames.
+        long late = frameTimeNs - nextFrameNs;
+        if (late >= -1_000_000L) {
+            nextFrameNs = (late >= FRAME_NS ? frameTimeNs : nextFrameNs) + FRAME_NS;
+            showPosition(clock.getAsLong(), durationMs);
+        }
+        frames.postFrameCallback(this);
+    }
+
+    void showPosition(long at, long duration) {
+        durationMs = duration;
+        int progress = duration > 0 ? (int) (Math.min(at, duration) * bar.getMax() / duration) : 0;
+        if (progress != bar.getProgress()) bar.setProgress(progress);
+        setPosition(at);
     }
 
     void setPosition(long positionMs) {

@@ -70,6 +70,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.function.LongSupplier;
 
 /** Real native catalogue, session controls and recycled lyrics. No Music website is loaded. */
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
@@ -120,6 +121,8 @@ public final class NativeTvActivity extends Activity {
     private ProgressBar voiceLevel;
     private long voiceLevelAt;
     private SeekBar seek,fullscreenSeek;
+    private WaveTrack seekTrack,fullscreenTrack;
+    private final LongSupplier wavePosition=()->controller.getCurrentPosition();
     private boolean fullscreenSeeking;
     private Button play,miniPlay,modeButton,lyricsButton,undoButton,shuffleButton,repeatButton,reverseButton,fullScreenButton,qualityButton;
     private Button nowRepeat;
@@ -547,18 +550,7 @@ public final class NativeTvActivity extends Activity {
         LinearLayout progress=row();
         time=NativeUi.line(this,"0:00",11,NativeUi.SCREEN);endTime=NativeUi.line(this,"—",11,NativeUi.SCREEN);
         endTime.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);progress.addView(time,box(-2,36));
-        seek=new SeekBar(this);styleSeek(seek);
-        seek.setOnKeyListener((view,key,event)->{
-            if(key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT){
-                if(event.getAction()==KeyEvent.ACTION_DOWN)seekRelative(key==KeyEvent.KEYCODE_DPAD_LEFT?-10_000:10_000);
-                return true;
-            }return false;
-        });
-        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onStartTrackingTouch(SeekBar bar){seeking=true;}
-            public void onStopTrackingTouch(SeekBar bar){seeking=false;if(controller!=null&&durationMs()>0)controller.seekTo(durationMs()*bar.getProgress()/1000);}
-            public void onProgressChanged(SeekBar bar,int value,boolean fromUser){}
-        });
+        seek=new SeekBar(this);seekTrack=styleSeek(seek);
         progress.addView(seek,flex(36));progress.addView(endTime,box(-2,36));nowIdentity.addView(progress,box(-1,36));
         for(int i=0;i<controls.getChildCount();i++){
             View button=controls.getChildAt(i);
@@ -577,13 +569,43 @@ public final class NativeTvActivity extends Activity {
         page.addView(room,flexVertical());
         createFullscreenOverlay();return page;
     }
-    private void styleSeek(SeekBar bar){
-        bar.setId(View.generateViewId());bar.setMax(1000);bar.setContentDescription("Seek by 10 seconds");
-        new WaveTrack(bar);
+    private WaveTrack styleSeek(SeekBar bar){
+        bar.setId(View.generateViewId());bar.setContentDescription("Seek by 10 seconds");
+        WaveTrack track=new WaveTrack(bar);
         NativeUi.focusable(bar,0,NativeUi.TINT,8,0);
+        bar.setOnKeyListener((view,key,event)->{
+            if(key!=KeyEvent.KEYCODE_DPAD_LEFT&&key!=KeyEvent.KEYCODE_DPAD_RIGHT)return false;
+            if(event.getAction()==KeyEvent.ACTION_DOWN)seekRelative(key==KeyEvent.KEYCODE_DPAD_LEFT?-10_000:10_000);
+            return true;
+        });
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onStartTrackingTouch(SeekBar bar){
+                if(bar==fullscreenSeek){fullscreenSeeking=true;main.removeCallbacks(hideFullscreenControlsTask);}
+                else seeking=true;
+                scheduleClock();
+            }
+            public void onProgressChanged(SeekBar bar,int value,boolean fromUser){
+                if(!fromUser)return;
+                long duration=durationMs();
+                if(duration<=0)return;
+                long at=duration*value/bar.getMax();
+                track.setPosition(at);
+                if(bar==fullscreenSeek)textChanged(fullscreenTime,NativeUi.time(at)+" / "+NativeUi.time(duration));
+                else textChanged(time,NativeUi.time(at));
+            }
+            public void onStopTrackingTouch(SeekBar bar){
+                if(bar==fullscreenSeek)fullscreenSeeking=false;
+                else seeking=false;
+                long duration=durationMs();
+                if(duration>0&&foreground&&fullscreen==(bar==fullscreenSeek))controller.seekTo(duration*bar.getProgress()/bar.getMax());
+                updateTransport();scheduleClock();
+                if(bar==fullscreenSeek)armFullscreenHide();
+            }
+        });
+        return track;
     }
     private void skip(LinearLayout row,int seconds){
-        Button b=add(row,seconds<0?"−10":"+10",()->{seekRelative(seconds*1000L);updateTransport();});
+        Button b=add(row,seconds<0?"−10":"+10",()->seekRelative(seconds*1000L));
         b.setContentDescription(seconds<0?"Rewind 10 seconds":"Forward 10 seconds");
         b.setPadding(0,0,0,0);b.getLayoutParams().width=dp(36);
         NativeUi.focusable(b,0,NativeUi.CARD,6,0);
@@ -1234,8 +1256,13 @@ public final class NativeTvActivity extends Activity {
         if(duration<=0&&playing!=null&&controller.getPlaybackState()==Player.STATE_IDLE)
             duration=playing.durationSeconds*1000L;
         String elapsed=NativeUi.time(at),total=duration>0?NativeUi.time(duration):"—";
-        textChanged(time,elapsed);textChanged(endTime,total);
-        if(!seeking)seek.setProgress(duration>0?(int)Math.min(1000,at*1000/duration):0);
+        if(!fullscreen&&!seeking){
+            textChanged(time,elapsed);textChanged(endTime,total);
+            seekTrack.showPosition(at,duration);
+        }else if(fullscreen&&fullscreenControlsVisible&&!fullscreenSeeking){
+            textChanged(fullscreenTime,elapsed+" / "+total);
+            fullscreenTrack.showPosition(at,duration);
+        }
         fitVideoFrame();
         String state=!lastError.isEmpty()?lastError:controller.getPlayerError()!=null?"Playback interrupted · Retry or choose another track."
                 :controller.getPlaybackState()==Player.STATE_BUFFERING?"Getting your music ready…"
@@ -1245,7 +1272,7 @@ public final class NativeTvActivity extends Activity {
         if(playing!=null&&nowRepeat.isSelected()&&lastError.isEmpty())state+=" · "+nowRepeat.getContentDescription();
         textChanged(playbackState,state);
         if(resumed&&screen==Screen.NOW&&lyricsShown&&!fullscreen)lyrics.updateClock();
-        if(fullscreen){status.setVisibility(View.GONE);updateFullscreenTransport(elapsed+" / "+total);}
+        if(fullscreen){status.setVisibility(View.GONE);updateFullscreenTransport();}
     }
     private void fitVideoFrame(){
         if(controller==null||!videoMode||controller.getVideoSize().width<1||controller.getVideoSize().height<1)return;
@@ -1263,11 +1290,12 @@ public final class NativeTvActivity extends Activity {
         main.removeCallbacks(tick);
         boolean visible=resumed&&foreground&&screen==Screen.NOW&&controller!=null&&(!fullscreen||fullscreenControlsVisible);
         var engine=NativePlaybackService.foregroundPlayer();
-        if(engine!=null){
-            var waveform=engine.setWaveformVisible(visible);
-            if(visible)((WaveTrack)(fullscreen?fullscreenSeek:seek).getProgressDrawable()).bind(waveform);
-        }
-        if(visible&&controller.isPlaying())main.postDelayed(tick,500);
+        var waveform=engine==null?null:engine.setWaveformVisible(visible);
+        boolean running=visible&&controller.isPlaying();
+        LongSupplier clock=running&&durationMs()>0?wavePosition:null;
+        seekTrack.bind(waveform,!fullscreen&&!seeking?clock:null);
+        fullscreenTrack.bind(waveform,fullscreen&&!fullscreenSeeking?clock:null);
+        if(running)main.postDelayed(tick,500);
     }
     private void createFullscreenOverlay(){
         fullscreenOverlay=new FrameLayout(this);fullscreenOverlay.setVisibility(View.GONE);
@@ -1289,23 +1317,8 @@ public final class NativeTvActivity extends Activity {
         fullscreenTime=NativeUi.text(this,"",13,NativeUi.INK);fullscreenTime.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         fullscreenTime.setTextDirection(View.TEXT_DIRECTION_LTR);fullscreenTime.setSingleLine(true);fullscreenTime.setHorizontallyScrolling(false);
         rail.addView(fullscreenTime,new LinearLayout.LayoutParams(dp(115),dp(38)));
-        fullscreenSeek=new SeekBar(this);styleSeek(fullscreenSeek);
+        fullscreenSeek=new SeekBar(this);fullscreenTrack=styleSeek(fullscreenSeek);
         fullscreenSeek.setNextFocusUpId(fullscreenPlay.getId());fullscreenSeek.setNextFocusDownId(exitFullScreen.getId());
-        fullscreenSeek.setOnKeyListener((view,key,event)->{
-            if(key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT){
-                if(event.getAction()==KeyEvent.ACTION_DOWN){seekRelative(key==KeyEvent.KEYCODE_DPAD_LEFT?-10_000:10_000);updateTransport();}
-                return true;
-            }return false;
-        });
-        fullscreenSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onStartTrackingTouch(SeekBar bar){fullscreenSeeking=true;main.removeCallbacks(hideFullscreenControlsTask);}
-            public void onStopTrackingTouch(SeekBar bar){
-                fullscreenSeeking=false;
-                if(fullscreen&&foreground&&controller!=null&&durationMs()>0)controller.seekTo(durationMs()*bar.getProgress()/1000);
-                armFullscreenHide();
-            }
-            public void onProgressChanged(SeekBar bar,int value,boolean fromUser){}
-        });
         rail.addView(fullscreenSeek,new LinearLayout.LayoutParams(0,dp(38),1));panel.addView(rail,new LinearLayout.LayoutParams(-1,dp(38)));
         for(int index=0;index<buttons.getChildCount();index++){
             View button=buttons.getChildAt(index);if(!button.isFocusable())continue;
@@ -1366,15 +1379,11 @@ public final class NativeTvActivity extends Activity {
         fullscreenControlsVisible=false;fullscreenOverlay.setVisibility(View.GONE);mediaStage.setFocusable(true);focusTarget(mediaStage);
         scheduleClock();
     }
-    private void updateFullscreenTransport(String progressText){
+    private void updateFullscreenTransport(){
         if(!fullscreen||controller==null)return;
         textChanged(fullscreenTitle,playing==null?"":playing.title+(playing.artist.isEmpty()?"":" · "+playing.artist)
                 +(playing.type.label.isEmpty()?"":" · "+playing.type.label));
         NativeUi.playing(fullscreenPlay,controller.isPlaying());
-        if(fullscreenControlsVisible){
-            textChanged(fullscreenTime,progressText);
-            if(!fullscreenSeeking)fullscreenSeek.setProgress(durationMs()>0?(int)Math.min(1000,controller.getCurrentPosition()*1000/durationMs()):0);
-        }
         boolean isPlaying=controller.isPlaying(),error=fullscreenHasError();
         boolean reveal=fullscreenWasPlaying&&!isPlaying||!fullscreenHadError&&error;
         boolean resume=!fullscreenWasPlaying&&isPlaying;
@@ -1438,7 +1447,12 @@ public final class NativeTvActivity extends Activity {
     private void togglePlay(){if(controller!=null){if(controller.isPlaying())controller.pause();else controller.play();}}
     private void next(){if(controller!=null&&controller.hasNextMediaItem())controller.seekToNextMediaItem();}
     private void previous(){if(controller!=null&&controller.hasPreviousMediaItem())controller.seekToPreviousMediaItem();}
-    private void seekRelative(long delta){if(controller!=null)controller.seekTo(Math.max(0,Math.min(durationMs()>0?durationMs():Long.MAX_VALUE,controller.getCurrentPosition()+delta)));}
+    private void seekRelative(long delta){
+        if(controller==null)return;
+        long duration=durationMs();
+        controller.seekTo(Math.max(0,Math.min(duration>0?duration:Long.MAX_VALUE,controller.getCurrentPosition()+delta)));
+        updateTransport();
+    }
     private void updateVideoVisibility(){
         if(controller==null)return;
         boolean shown=foreground&&screen==Screen.NOW&&videoMode;
@@ -1706,7 +1720,7 @@ public final class NativeTvActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();resumed=true;covers.setRunning(true);refreshPreloads();
-        if(screen==Screen.NOW)updateNow();
+        if(screen==Screen.NOW){updateNow();updateTransport();}
         scheduleClock();resumeVoicePlayback();
     }
     @Override protected void onPause(){

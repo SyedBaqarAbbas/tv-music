@@ -1,24 +1,70 @@
 package dev.ytmusictv.nativeapp.ui;
 
 import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.*;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.os.Looper;
 import android.widget.SeekBar;
 import dev.ytmusictv.nativeapp.playback.PlaybackWaveform;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
+import java.util.function.LongSupplier;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowChoreographer;
 
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 30, qualifiers = "w960dp-h540dp-land-mdpi")
 public class WaveTrackTest {
+    private static void advanceFrames(int count) {
+        var main = shadowOf(Looper.getMainLooper());
+        for (int i = 0; i < count; i++) main.idleFor(Duration.ofMillis(16));
+    }
+
+    @Test public void frameClockRunsOnlyDuringVisiblePlaybackAndPausesForSeeks() {
+        ShadowChoreographer.setPaused(true);
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
+        var bar = new SeekBar(RuntimeEnvironment.getApplication());
+        var track = new WaveTrack(bar);
+        track.setVisible(true, false);
+        var reads = new AtomicInteger();
+        LongSupplier clock = () -> 50_000 + reads.incrementAndGet() * 33L;
+        track.showPosition(50_000, 100_000);
+        track.bind(null, clock);
+        advanceFrames(62);
+        int frames = reads.get();
+        assertTrue("Frames per simulated second: " + frames, frames >= 29 && frames <= 31);
+        assertTrue(bar.getProgress() > bar.getMax() / 2);
+
+        track.bind(null, null);
+        track.showPosition(10_000, 100_000);
+        assertEquals(bar.getMax() / 10, bar.getProgress());
+        advanceFrames(62);
+        assertEquals(frames, reads.get());
+        assertEquals(10_000L, (long) getField(track, "positionMs"));
+
+        track.bind(null, clock);
+        advanceFrames(5);
+        assertTrue(reads.get() > frames);
+        frames = reads.get();
+        track.setVisible(false, false);
+        advanceFrames(62);
+        assertEquals(frames, reads.get());
+        track.setVisible(true, false);
+        advanceFrames(5);
+        assertTrue(reads.get() > frames);
+        track.bind(null, null);
+    }
+
     private static Bitmap draw(WaveTrack track, int level, long ms) {
         Bitmap bitmap = Bitmap.createBitmap(320, 32, Bitmap.Config.ARGB_8888);
         track.setBounds(0, 0, 320, 32);
@@ -45,7 +91,7 @@ public class WaveTrackTest {
         AtomicIntegerArray peaks = getField(getField(map, "current"), "peaks");
         // A loud passage at 25–37.5s, between quiet ones. The second half is unmeasured.
         for (int i = 0; i < 80; i++) peaks.set(i, i >= 40 && i < 60 ? 8193 : 1);
-        track.bind(map);
+        track.bind(map, null);
         Bitmap start = draw(track, 0, 0);
         assertEquals(1, height(start, 6, 318));
         Bitmap half = draw(track, 5000, 50_000);
