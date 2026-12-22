@@ -52,6 +52,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.common.util.concurrent.ListenableFuture;
 import dev.ytmusictv.SignInActivity;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
+import dev.ytmusictv.nativeapp.model.NativeSongPage;
 import dev.ytmusictv.nativeapp.model.NativeCollection;
 import dev.ytmusictv.nativeapp.model.NativeArtistPage;
 import dev.ytmusictv.nativeapp.model.NativeAlbumPage;
@@ -94,6 +95,8 @@ public final class NativeTvActivity extends Activity {
     private EditText search;
     private TextView searchHint,artistTitle,artistSubtitle,albumTitle,albumSubtitle,albumNotice;
     private Button songsFilter,artistsFilter,albumsFilter,playAlbum,nextAlbum,addAlbum,voiceButton;
+    private Button artistSongsTab,artistReleasesTab;
+    private boolean showingArtistSongs;
     private boolean voiceInFlight,libraryNeedsRefresh,resumeAfterVoice,voiceResumeReady;
     private String voiceEntryId="";
     private NativeVoiceSearch voiceSearch;
@@ -124,6 +127,7 @@ public final class NativeTvActivity extends Activity {
     private NativeLyricsPanel lyrics;
     private RecyclerView resultList,libraryList,queueList,artistList,albumList;
     private final TrackRows searchRows=new TrackRows(results),libraryRows=new TrackRows(library),albumRows=new TrackRows(albumTracks);
+    private final TrackRows artistSongRows=new TrackRows(new ArrayList<>());
     private final CollectionRows collectionSearchRows=new CollectionRows(searchCollections),artistAlbumRows=new CollectionRows(artistAlbums);
     private final QueueRows queueRows=new QueueRows();
     private Screen screen=Screen.HOME;
@@ -355,8 +359,34 @@ public final class NativeTvActivity extends Activity {
         artistArt=cover(heading,64,160);
         artistTitle=title("Artist");artistSubtitle=subtitle("");labels(heading,artistTitle,artistSubtitle);
         add(heading,"Back",this::onBackPressed);add(heading,"Refresh",this::loadArtist);
-        page.addView(heading,box(-1,66));section(page,"Releases");
+        page.addView(heading,box(-1,66));
+        LinearLayout tabs=row();
+        artistSongsTab=chip(tabs,"Songs",()->selectArtistTab(true,true));
+        artistReleasesTab=chip(tabs,"Releases",()->selectArtistTab(false,true));
+        artistSongsTab.setEnabled(false);artistReleasesTab.setSelected(true);
+        page.addView(tabs,box(-1,46));
         artistList=recycler(artistAlbumRows);page.addView(artistList,flexVertical());return page;
+    }
+    private void selectArtistTab(boolean songs,boolean focus){
+        boolean available=artistSongRows.getItemCount()>0;
+        showingArtistSongs=songs&&available;
+        artistSongsTab.setEnabled(available);
+        artistSongsTab.setSelected(showingArtistSongs);
+        artistReleasesTab.setSelected(!showingArtistSongs);
+        RecyclerView.Adapter<?> rows=showingArtistSongs?artistSongRows:artistAlbumRows;
+        if(artistList.getAdapter()!=rows){
+            artistSongRows.stopPaging();
+            artistList.setAdapter(rows);
+        }
+        if(focus){
+            status.setText(artistStatus());
+            if(rows.getItemCount()>0)focusRow(artistList,0,true,0);
+        }
+    }
+    private String artistStatus(){
+        if(showingArtistSongs)return artistSongRows.songCount();
+        if(artistAlbums.isEmpty())return "No releases found for this artist.";
+        return artistComplete?artistAlbums.size()+" releases":"Showing a selection of this artist’s releases.";
     }
     private void updateArtistPage(){
         artistTitle.setText(selectedArtist.title);artistSubtitle.setText(selectedArtist.subtitle);
@@ -563,6 +593,10 @@ public final class NativeTvActivity extends Activity {
         View focused=getCurrentFocus();if(focused!=null)retainedFocus.put(screen,focused);
         hideKeyboard();
         if(record&&destination!=screen)rememberNavigation();
+        if(screen!=destination){
+            if(screen==Screen.ARTIST)artistSongRows.stopPaging();
+            if(screen==Screen.SEARCH)searchRows.stopPaging();
+        }
         if(screen==Screen.NOW&&destination!=Screen.NOW){cancelArtworkRepair();lyrics.stop();artwork.stopLoading();detachVideo();}
         if(!moving.isEmpty()&&destination!=Screen.QUEUE)cancelMove();
         screen=destination;updateVideoVisibility();mini.setVisibility(destination==Screen.NOW?View.GONE:View.VISIBLE);
@@ -598,12 +632,13 @@ public final class NativeTvActivity extends Activity {
         artistsFilter.setSelected(searchKind==SearchKind.ARTISTS);
         albumsFilter.setSelected(searchKind==SearchKind.ALBUMS);
         searchHint.setText(searchKind==SearchKind.SONGS?"Play a song or open ••• for queue options."
-                :searchKind==SearchKind.ARTISTS?"Open an artist to browse their releases.":"Open an album to see its tracks and queue it together.");
+                :searchKind==SearchKind.ARTISTS?"Open an artist to browse songs and releases.":"Open an album to see its tracks and queue it together.");
     }
     private void selectSearchKind(SearchKind kind,boolean performSearch){
         if(searchKind==kind){if(performSearch&&!search.getText().toString().trim().isEmpty())runSearch();return;}
         searchKind=kind;searchLoaded=false;searchGeneration++;
-        if(kind==SearchKind.SONGS){results.clear();searchRows.notifyDataSetChanged();resultList.setAdapter(searchRows);}
+        searchRows.setPage(null);
+        if(kind==SearchKind.SONGS){resultList.setAdapter(searchRows);}
         else{searchCollections.clear();collectionSearchRows.notifyDataSetChanged();resultList.setAdapter(collectionSearchRows);}
         styleSearchFilters();
         if(performSearch&&!search.getText().toString().trim().isEmpty())runSearch();
@@ -613,12 +648,12 @@ public final class NativeTvActivity extends Activity {
         hideKeyboard();long generation=++searchGeneration;searchLoaded=false;status.setVisibility(View.VISIBLE);
         status.setText("Searching "+searchKind.name().toLowerCase(java.util.Locale.ROOT)+" for “"+query+"”…");
         if(searchKind==SearchKind.SONGS){
-            results.clear();searchRows.notifyDataSetChanged();resultList.setAdapter(searchRows);
+            searchRows.setPage(null);resultList.setAdapter(searchRows);
             provider.search(query,new NativeMusicProvider.Callback<List<NativeTrack>>(){
                 public void onSuccess(List<NativeTrack> tracks){
                     if(destroyed||isFinishing()||generation!=searchGeneration)return;
-                    results.clear();results.addAll(tracks);searchLoaded=true;searchRows.notifyDataSetChanged();
-                    status.setText(tracks.isEmpty()?"No matching songs. Try another search.":tracks.size()+" songs · select a track or open Actions");
+                    searchRows.setPage(NativeSongPage.search(tracks,query));searchLoaded=true;
+                    if(screen==Screen.SEARCH)status.setText(tracks.isEmpty()?"No matching songs. Try another search.":searchRows.songCount());
                     if(screen==Screen.SEARCH&&!results.isEmpty())focusRow(resultList,0,true,0);
                 }
                 public void onError(String message){if(generation==searchGeneration){searchLoaded=true;status.setText(message);}}
@@ -644,6 +679,7 @@ public final class NativeTvActivity extends Activity {
         if(collection==null)return;rememberNavigation();
         if(collection.kind==NativeCollection.Kind.ARTIST){
             selectedArtist=collection;artistAlbums.clear();artistLoaded=false;artistAlbumRows.notifyDataSetChanged();
+            artistSongRows.setPage(null);selectArtistTab(false,false);
             updateArtistPage();
             show(Screen.ARTIST,false);loadArtist();
         }else{
@@ -653,15 +689,16 @@ public final class NativeTvActivity extends Activity {
     }
     private void loadArtist(){
         if(selectedArtist==null)return;
-        final String id=selectedArtist.id;long generation=++browseGeneration;artistLoaded=false;status.setText("Loading albums…");
+        final boolean preferSongs=!artistLoaded||showingArtistSongs;
+        artistSongRows.stopPaging();
+        final String id=selectedArtist.id;long generation=++browseGeneration;artistLoaded=false;status.setText("Loading songs and releases…");
         provider.artist(selectedArtist,new NativeMusicProvider.Callback<NativeArtistPage>(){
             public void onSuccess(NativeArtistPage page){
                 if(destroyed||generation!=browseGeneration||screen!=Screen.ARTIST||selectedArtist==null||!id.equals(selectedArtist.id))return;
                 if(page.artist!=null)selectedArtist=page.artist;
                 artistAlbums.clear();artistAlbums.addAll(page.albums);artistLoaded=true;artistComplete=page.complete;
-                updateArtistPage();artistAlbumRows.notifyDataSetChanged();
-                status.setText(artistAlbums.isEmpty()?"No albums found for this artist.":page.complete?artistAlbums.size()+" releases":"Showing a selection of this artist’s releases.");
-                if(!artistAlbums.isEmpty())focusRow(artistList,0,true,0);
+                updateArtistPage();artistAlbumRows.notifyDataSetChanged();artistSongRows.setPage(page.songs);
+                selectArtistTab(preferSongs||artistAlbums.isEmpty(),true);
             }
             public void onError(String message){if(generation==browseGeneration&&screen==Screen.ARTIST){artistLoaded=true;status.setText(message);}}
         });
@@ -1132,8 +1169,11 @@ public final class NativeTvActivity extends Activity {
         NavigationState state=new NavigationState();state.screen=screen;state.kind=searchKind;state.query=search.getText().toString();
         state.artist=selectedArtist;state.album=selectedAlbum;state.loaded=screen==Screen.SEARCH?searchLoaded:screen==Screen.ARTIST?artistLoaded:screen==Screen.ALBUM?albumLoaded:true;
         state.complete=screen==Screen.ARTIST?artistComplete:albumComplete;
-        if(screen==Screen.SEARCH){state.tracks=new ArrayList<>(results);state.collections=new ArrayList<>(searchCollections);}
-        if(screen==Screen.ARTIST)state.collections=new ArrayList<>(artistAlbums);
+        if(screen==Screen.SEARCH){state.songs=searchRows.page;state.collections=new ArrayList<>(searchCollections);}
+        if(screen==Screen.ARTIST){
+            state.songs=artistSongRows.page;state.showSongs=showingArtistSongs;
+            state.collections=new ArrayList<>(artistAlbums);
+        }
         if(screen==Screen.ALBUM)state.tracks=new ArrayList<>(albumTracks);
         state.focus=getCurrentFocus();RecyclerView list=visibleList();
         if(list!=null&&list.getLayoutManager()!=null){
@@ -1147,11 +1187,12 @@ public final class NativeTvActivity extends Activity {
         searchGeneration++;browseGeneration++;restoringNavigation=true;
         if(state.screen==Screen.SEARCH){
             searchKind=state.kind;search.setText(state.query);searchLoaded=state.loaded;
-            results.clear();results.addAll(state.tracks);searchCollections.clear();searchCollections.addAll(state.collections);
-            searchRows.notifyDataSetChanged();collectionSearchRows.notifyDataSetChanged();
+            searchRows.setPage(state.songs);searchCollections.clear();searchCollections.addAll(state.collections);
+            collectionSearchRows.notifyDataSetChanged();
             resultList.setAdapter(searchKind==SearchKind.SONGS?searchRows:collectionSearchRows);styleSearchFilters();
         }else if(state.screen==Screen.ARTIST){
             selectedArtist=state.artist;artistAlbums.clear();artistAlbums.addAll(state.collections);artistLoaded=state.loaded;artistComplete=state.complete;
+            artistSongRows.setPage(state.songs);selectArtistTab(state.showSongs,false);
             artistAlbumRows.notifyDataSetChanged();if(selectedArtist!=null){updateArtistPage();}
         }else if(state.screen==Screen.ALBUM){
             selectedAlbum=state.album;albumTracks.clear();albumTracks.addAll(state.tracks);albumLoaded=state.loaded;albumComplete=state.complete;
@@ -1160,7 +1201,7 @@ public final class NativeTvActivity extends Activity {
         show(state.screen,false);restoringNavigation=false;
         if(state.loaded&&lastError.isEmpty()){
             if(screen==Screen.SEARCH)status.setText((searchKind==SearchKind.SONGS?results.size():searchCollections.size())+" "+searchKind.name().toLowerCase(java.util.Locale.ROOT)+" · "+state.query);
-            else if(screen==Screen.ARTIST)status.setText(artistComplete?artistAlbums.size()+" releases":"Showing a selection of this artist’s releases.");
+            else if(screen==Screen.ARTIST)status.setText(artistStatus());
             else if(screen==Screen.ALBUM)status.setText(albumComplete?albumTracks.size()+" album tracks":"Partial album · "+albumTracks.size()+" loaded tracks · maximum 200");
         }
         RecyclerView list=visibleList();
@@ -1174,11 +1215,13 @@ public final class NativeTvActivity extends Activity {
             if(destroyed||!foreground||!list.isShown())return;
             RecyclerView.ViewHolder holder=list.findViewHolderForAdapterPosition(position);
             if(holder instanceof TrackHolder)focusTarget(actions?((TrackHolder)holder).actions:((TrackHolder)holder).main);
+            else if(holder instanceof MoreHolder)focusTarget(holder.itemView);
             else if(attempt<2)list.postDelayed(()->restoreRowFocus(list,position,actions,attempt+1),32);
         });
     }
     private static final class NavigationState {
         Screen screen;SearchKind kind;String query="";NativeCollection artist,album;
+        NativeSongPage songs;boolean showSongs;
         List<NativeTrack> tracks=new ArrayList<>();List<NativeCollection> collections=new ArrayList<>();
         boolean loaded,complete,action;int position=-1;Parcelable scroll;View focus;
     }
@@ -1191,7 +1234,8 @@ public final class NativeTvActivity extends Activity {
             if(destroyed||!foreground||!list.isShown())return;
             list.scrollToPosition(position);
             RecyclerView.ViewHolder holder=list.findViewHolderForAdapterPosition(position);
-            View target=trackRow&&holder instanceof TrackHolder?((TrackHolder)holder).main
+            View target=holder instanceof MoreHolder?holder.itemView
+                    :trackRow&&holder instanceof TrackHolder?((TrackHolder)holder).main
                     :!trackRow&&holder instanceof QueueHolder?((QueueHolder)holder).main:null;
             if(target!=null)focusTarget(target);
             else if(attempt<2)list.postDelayed(()->focusRow(list,position,trackRow,attempt+1),32);
@@ -1556,11 +1600,72 @@ public final class NativeTvActivity extends Activity {
         final String id;final NativeTrack track;final boolean current,past;
         Entry(String id,NativeTrack track,boolean current,boolean past){this.id=id;this.track=track;this.current=current;this.past=past;}
     }
-    private final class TrackRows extends RecyclerView.Adapter<TrackHolder>{
+    private final class MoreHolder extends RecyclerView.ViewHolder{
+        MoreHolder(Runnable more){
+            super(NativeUi.button(NativeTvActivity.this,"Show more",more));
+            itemView.setLayoutParams(new RecyclerView.LayoutParams(-1,dp(40)));
+        }
+    }
+    private final class TrackRows extends RecyclerView.Adapter<RecyclerView.ViewHolder>{
         private final List<NativeTrack> tracks;
+        private NativeSongPage page;
+        private boolean loadingMore;
+        private long request;
         TrackRows(List<NativeTrack> tracks){this.tracks=tracks;}
-        @Override public TrackHolder onCreateViewHolder(ViewGroup parent,int type){return new TrackHolder(tracks==library,42,false);}
-        @Override public void onBindViewHolder(TrackHolder holder,int position){
+        void setPage(NativeSongPage songs){
+            request++;loadingMore=false;page=songs;
+            tracks.clear();
+            if(page!=null)tracks.addAll(page.tracks);
+            notifyDataSetChanged();
+        }
+        void stopPaging(){
+            if(!loadingMore)return;
+            request++;loadingMore=false;notifyItemChanged(tracks.size());
+        }
+        String songCount(){
+            return tracks.size()+" songs"+(page!=null&&page.hasMore()?" · Show more below":"");
+        }
+        private void more(){
+            if(loadingMore||page==null||!page.hasMore())return;
+            boolean artist=this==artistSongRows;
+            if(artist&&!artistLoaded)return;
+            if(!artist&&!page.query.isEmpty()&&!page.query.equals(search.getText().toString().trim())){runSearch();return;}
+            RecyclerView list=artist?artistList:resultList;
+            int start=tracks.size();
+            long token=++request;
+            loadingMore=true;notifyItemChanged(start);
+            status.setText("Loading more songs…");
+            provider.moreSongs(page,new NativeMusicProvider.Callback<NativeSongPage>(){
+                public void onSuccess(NativeSongPage next){
+                    if(token!=request||destroyed||isFinishing())return;
+                    RecyclerView.ViewHolder footer=list.findViewHolderForAdapterPosition(start);
+                    boolean follow=footer!=null&&footer.itemView.hasFocus();
+                    loadingMore=false;page=next;
+                    int added=next.tracks.size()-start;
+                    tracks.addAll(next.tracks.subList(start,next.tracks.size()));
+                    if(added>0)notifyItemRangeInserted(start,added);
+                    if(next.hasMore())notifyItemChanged(tracks.size());
+                    else notifyItemRemoved(tracks.size());
+                    status.setText(added==0&&!next.hasMore()?"No more songs.":songCount());
+                    if(follow&&added>0)focusRow(list,start,true,0);
+                    else if(follow&&!next.hasMore()&&start>0)focusRow(list,start-1,true,0);
+                }
+                public void onError(String message){
+                    if(token!=request||destroyed||isFinishing())return;
+                    stopPaging();status.setText(message+" Select Show more to retry.");
+                }
+            });
+        }
+        @Override public int getItemViewType(int position){return position==tracks.size()?1:0;}
+        @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent,int type){
+            return type==1?new MoreHolder(this::more):new TrackHolder(tracks==library,42,false);
+        }
+        @Override public void onBindViewHolder(RecyclerView.ViewHolder row,int position){
+            if(row instanceof MoreHolder){
+                ((Button)row.itemView).setText(loadingMore?"Loading…":"Show more");
+                return;
+            }
+            TrackHolder holder=(TrackHolder)row;
             NativeTrack track=tracks.get(position);
             holder.title.setText((tracks==albumTracks?(position+1)+". ":"")+track.title);
             String detail=track.artist;
@@ -1574,7 +1679,7 @@ public final class NativeTvActivity extends Activity {
             holder.actions.setOnClickListener(v->trackActions(track));
             holder.main.setOnLongClickListener(v->{trackActions(track);return true;});
         }
-        @Override public int getItemCount(){return tracks.size();}
+        @Override public int getItemCount(){return tracks.size()+(page!=null&&page.hasMore()?1:0);}
     }
     private final class CollectionRows extends RecyclerView.Adapter<TrackHolder>{
         private final List<NativeCollection> items;
