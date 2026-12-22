@@ -18,7 +18,9 @@ The heart fills for a TV favourite or a song in the loaded **Liked Songs** list.
 
 Move right from Play to **Repeat**. Each press of **OK** cycles through **Off → One → All → Off**. The icon turns blue when enabled and shows a **1** for Repeat one. Now Playing, Queue and the phone remote share the setting.
 
-Press **Down** from the playback buttons to reach the waveform. **Left** and **Right** skip ten seconds. The white part shows elapsed time. The wave grows taller in louder passages as the player decodes 16-bit audio with the controls visible. Skipped or unmeasured sections use a small, even wave. The player keeps only 160 level readings for the current queue entry. It needs no microphone or second download.
+Press **Down** from the playback buttons to reach the seek bar. **Left** and **Right** skip ten seconds. The blue marker moves immediately, even while paused. The white wave to its left ripples during playback and freezes on pause. The straight grey line shows how much of the song remains.
+
+The player samples the decoded 16-bit audio while the controls are visible and keeps 160 level readings for the current queue entry. Louder passages stay taller at their original timestamps as the ripples move left. Sections skipped or played with the controls hidden show a small ripple until the player measures them. This needs no microphone or second download.
 
 From the playback controls in **Now Playing**, press **Up** to reach **Album** and **Up** again for **Artist**. Press **OK** to browse while the track keeps playing. **Back** returns to the same shortcut. Videos without an album skip that row. For a song without a saved album title, select **Find album** to look up the exact recording. On a collaboration, the artist link opens the primary artist supplied by the catalogue. Older queues can require a lookup when you select a shortcut. If the recording has no matching link, you can choose to search by name.
 
