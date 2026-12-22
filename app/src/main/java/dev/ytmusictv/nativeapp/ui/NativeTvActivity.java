@@ -466,6 +466,7 @@ public final class NativeTvActivity extends Activity {
         lyrics=new NativeLyricsPanel(this,new NativeLyricsPanel.Clock(){
             public long position(){return controller==null?0:controller.getCurrentPosition();}
             public long duration(){return durationMs();}
+            public boolean playing(){return controller!=null&&controller.isPlaying();}
             public void seek(long position){if(controller!=null){controller.seekTo(position);updateTransport();lyrics.updateClock();}}
         });
         LinearLayout.LayoutParams lyricBounds=flex(-1);lyricBounds.setMarginStart(dp(24));

@@ -1,0 +1,67 @@
+package dev.ytmusictv.nativeapp.ui;
+
+import android.graphics.Color;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextPaint;
+import android.text.style.CharacterStyle;
+import java.util.List;
+
+/** Only the active row owns spans. Moving the playhead changes paint, never text or layout. */
+final class LyricHighlight {
+    final SpannableString text;
+    private final List<LyricWords.Word> words;
+    private long elapsed = -1;
+    private boolean motion;
+
+    LyricHighlight(String line, long duration) {
+        text = new SpannableString(line);
+        words = LyricWords.estimate(line, duration);
+        for (LyricWords.Word word : words) {
+            text.setSpan(new Highlight(word), word.from, word.to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+    }
+
+    boolean update(long position, boolean animate) {
+        if (words.isEmpty()) return false;
+        long at = Math.min(position, words.get(words.size() - 1).end);
+        if (elapsed == at && motion == animate) return false;
+        elapsed = at;
+        motion = animate;
+        return true;
+    }
+
+    boolean animating() {
+        return motion && !words.isEmpty() && elapsed < words.get(words.size() - 1).end;
+    }
+
+    private final class Highlight extends CharacterStyle {
+        private final LyricWords.Word word;
+
+        Highlight(LyricWords.Word word) { this.word = word; }
+
+        @Override public void updateDrawState(TextPaint paint) {
+            float progress = word.progress(elapsed);
+            if (progress >= 1f || !motion) {
+                paint.setColor(elapsed >= word.start ? NativeUi.INK : NativeUi.MUTED);
+                return;
+            }
+
+            // Fast attack followed by a softer return to the sung line's resting color.
+            float rise = smooth(progress / .32f);
+            float pulse = rise * smooth((1f - progress) / .62f);
+            int level = Math.round(153 + 85 * rise + 17 * pulse);
+            paint.setColor(Color.rgb(level, level, level));
+            if (pulse > 0) {
+                paint.baselineShift -= Math.round(.14f * paint.getTextSize() * pulse);
+                paint.setShadowLayer(.32f * paint.getTextSize(), 0, 0,
+                        Color.argb(Math.round(155 * pulse), 185, 218, 255));
+            }
+        }
+    }
+
+    private static float smooth(float t) {
+        t = Math.min(t, 1f);
+        return t * t * (3 - 2 * t);
+    }
+}
