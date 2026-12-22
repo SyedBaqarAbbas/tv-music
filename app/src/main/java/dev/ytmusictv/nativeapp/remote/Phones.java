@@ -30,6 +30,18 @@ public final class Phones {
         String playlist="",cursor="";
         final Map<String,NativeCollection> collections = bounded(256);
         private final Map<String,NativeTrack> songs=bounded(800);
+        private final Map<String,String> covers=bounded(1024);
+        synchronized String cover(String url){
+            if(url==null||url.isEmpty())return "";
+            String key=UUID.nameUUIDFromBytes(url.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+            covers.put(key,url);return key;
+        }
+        synchronized String artwork(String key){
+            require(0);
+            String url=covers.get(key);
+            if(url==null)throw new Problem("Artwork unavailable.");
+            return url;
+        }
         private static <T> Map<String,T> bounded(int max){
             return new LinkedHashMap<String,T>(32,.75f,true){
                 @Override protected boolean removeEldestEntry(Map.Entry<String,T> e){return size()>max;}
@@ -47,7 +59,7 @@ public final class Phones {
             String id=track.videoId;
             if(!id.matches("[A-Za-z0-9_-]{11}"))throw new Problem("This recording is unavailable.");
             songs.put(id,track);
-            return encode(track);
+            return encode(track).put("art",cover(track.thumbnailUrl));
         }
         public synchronized List<NativeTrack> selection(JSONObject request) throws JSONException {
             JSONArray ids=request.getJSONArray("ids");
@@ -69,7 +81,7 @@ public final class Phones {
                     o.optInt("duration"),o.optString("art"),o.optBoolean("video"));
         }
         synchronized void change(int mask){
-            if(permissions!=mask){permissions=mask;rightsVersion++;songs.clear();}
+            if(permissions!=mask){permissions=mask;rightsVersion++;songs.clear();covers.clear();}
         }
         void accept(long seq){
             if(seq<=lastSequence)throw new Problem("Request already received. Check the updated list.");

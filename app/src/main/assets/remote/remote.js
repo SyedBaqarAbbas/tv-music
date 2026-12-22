@@ -49,7 +49,7 @@ if(location.protocol==='http:')$('warning').textContent+=' Local control is unen
 function status(text,ok=false){$('connection').textContent=text;$('connection').className=ok?'online':'';}
 function reset(message){
   clearTimeout(timer);refreshId++;discovery++;libraryView++;
-  session='';searching=false;source='local';delete $('cover').dataset.id;sessionStorage.removeItem('remote');state=null;queue=[];selected=[];connected=false;
+  session='';searching=false;source='local';forgetCovers();sessionStorage.removeItem('remote');state=null;queue=[];selected=[];connected=false;
   for(const id of ['results','library','selection','mini','upcoming','pinned','cover','choices','tools','title','artist','toast'])$(id).replaceChildren();
   $('app').hidden=$('leave').hidden=$('code').hidden=document.querySelector('footer').hidden=true;
   $('pair').hidden=$('join').hidden=false;$('instructions').textContent=message;
@@ -97,10 +97,11 @@ async function poll(){
     }
     const first=!state,updated=first||state.version!==s.version,access=first||state.rightsVersion!==s.rightsVersion;
     if(access&&!first){
-      selected=[];showSelection();$('sheet').close();$('library').replaceChildren();libraryView++;source='local';$('choices').replaceChildren();$('toast').hidden=true;
+      selected=[];forgetCovers();$('sheet').close();$('library').replaceChildren();
+      $('results').replaceChildren();searching=false;discovery++;showSelection();libraryView++;source='local';$('choices').replaceChildren();$('toast').hidden=true;
     }
     const old=state;state=s;if(s.queue)queue=s.queue;
-    connected=true;$('tv').textContent=s.tv||'Music for TV';status('Connected',true);
+    connected=true;nextCover();$('tv').textContent=s.tv||'Music for TV';status('Connected',true);
     $('app').inert=false;document.querySelector('footer').inert=false;
     if(first){
       $('pair').hidden=true;$('app').hidden=$('leave').hidden=document.querySelector('footer').hidden=false;
@@ -145,12 +146,53 @@ for(const [id,title] of Object.entries({now:'Playing',search:'Search',queue:'Que
   const button=btn('',()=>go(id));button.dataset.id=id;button.append(icon(id),title);
   document.querySelector('nav').append(button);
 }
-function image(row,large=false){
-  if(!row?.art)return large?icon('now'):el('span','','thumb');
-  const img=el('img','','thumb');img.alt='';img.referrerPolicy='no-referrer';img.loading='lazy';
-  img.onerror=()=>img.replaceWith(large?icon('now'):el('span','','thumb'));
-  img.src=large?row.art.replace(/=w\d+-h\d+/,'=w512-h512'):row.art;return img;
+// Request visible covers one at a time so playback and state can always use a connection.
+const covers=new Map(),visibleCovers=new Set();
+let fetchingCover=false;
+const observer=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+    if(entry.isIntersecting)visibleCovers.add(entry.target);
+    else visibleCovers.delete(entry.target);
+  }
+  nextCover();
+},{rootMargin:'96px'});
+function forgetCovers(){
+  covers.clear();observer.disconnect();visibleCovers.clear();delete $('cover').dataset.id;
 }
+async function nextCover(){
+  if(fetchingCover||document.hidden||!connected)return;
+  for(const img of visibleCovers){
+    visibleCovers.delete(img);observer.unobserve(img);
+    if(!img.isConnected)continue;
+    const {key,large}=img.dataset,id=key+large,access=state.rightsVersion;
+    if(covers.has(id)){img.src=covers.get(id);continue;}
+    fetchingCover=true;
+    try{
+      const data=await api({op:'art',key,large:large==='1'},12000);
+      if(data.image&&access===state?.rightsVersion){
+        if(covers.size>=48)covers.delete(covers.keys().next().value);
+        covers.set(id,data.image);if(img.isConnected)img.src=data.image;
+      }else img.onerror();
+    }catch(e){img.onerror();}
+    finally{fetchingCover=false;}
+    if(document.hidden||!connected)return;
+  }
+}
+function image(row,large=false){
+  const fallback=()=>large?icon('now'):el('span','','thumb');
+  if(!row?.art)return fallback();
+  const img=el('img','','thumb');img.alt='';img.dataset.key=row.art;img.dataset.large=large?'1':'0';
+  img.onerror=()=>img.replaceWith(fallback());
+  observer.observe(img);return img;
+}
+new MutationObserver(changes=>{
+  for(const mutation of changes)for(const node of mutation.removedNodes){
+    if(node.nodeType!==1)continue;
+    for(const img of node.matches('img')?[node]:node.querySelectorAll('img')){
+      observer.unobserve(img);visibleCovers.delete(img);
+    }
+  }
+}).observe($('app'),{childList:true,subtree:true});
 function clock(ms){const n=Math.floor(Math.max(ms,0)/1000);return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}
 function updateTime(){
   if(!state)return;

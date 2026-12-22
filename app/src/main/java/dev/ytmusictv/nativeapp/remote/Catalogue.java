@@ -13,7 +13,7 @@ final class Catalogue {
         for(NativeCollection c:items){
             phone.collections.put(c.id,c);
             result.put(new JSONObject().put("id",c.id).put("title",c.title).put("artist",c.subtitle)
-                    .put("art",c.thumbnailUrl).put("kind",c.kind.name()));
+                    .put("art",phone.cover(c.thumbnailUrl)).put("kind",c.kind.name()));
         }
         return result;
     }

@@ -26,6 +26,11 @@ final class Library {
     private JSONObject read(String id)throws Exception{
         return new JSONObject(new String(file(id).readFully(),StandardCharsets.UTF_8));
     }
+    private JSONObject visible(Phone p,JSONObject list)throws JSONException{
+        JSONArray rows=list.getJSONArray("tracks");
+        for(int i=0;i<rows.length();i++)rows.put(i,p.remember(Phone.decode(rows.getJSONObject(i))));
+        return list;
+    }
     private File[] files(){
         File[] result=root.listFiles((dir,name)->name.endsWith(".json"));
         return result==null?new File[0]:result;
@@ -44,9 +49,7 @@ final class Library {
             }
             JSONObject old=id.isEmpty()?null:read(id);
             if(op.equals("openList")&&old!=null){
-                JSONArray rows=old.getJSONArray("tracks");
-                for(int i=0;i<rows.length();i++)p.remember(Phone.decode(rows.getJSONObject(i)));
-                return old;
+                return visible(p,old);
             }
             if(old!=null&&!old.getString("version").equals(request.optString("version")))
                 throw new Problem("Another phone changed this playlist. Reopen it and review your changes.");
@@ -69,7 +72,7 @@ final class Library {
                 out.write(result.toString().getBytes(StandardCharsets.UTF_8));
                 p.require(LOCAL);file.finishWrite(out);
             }catch(Exception error){file.failWrite(out);throw error;}
-            return read(id);
+            return visible(p,read(id));
         }
     }
 }

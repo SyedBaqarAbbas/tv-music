@@ -12,7 +12,7 @@ trap 'rm -rf -- "$classes"' EXIT
 native=app/src/main/java/dev/ytmusictv/nativeapp
 javac -J-Xmx256m --release 17 -d "$classes" -cp "$framework" \
     "$native"/model/*.java "$native"/provider/{NativeMusicProvider,ProviderHttp}.java \
-    "$native"/remote/{Catalogue,GoogleLists,LanServer,Library,Phones,Problem,RemoteConfig,YouTubeAccount}.java \
+    "$native"/remote/{Catalogue,GoogleLists,LanServer,Library,Phones,Problem,RemoteArtwork,RemoteConfig,YouTubeAccount}.java \
     tests/nativeapp/remote/*.java
 for test in PhoneRemoteTest GoogleListsTest; do
     java -Xmx96m -cp "$classes:$framework" dev.ytmusictv.nativeapp.remote."$test"

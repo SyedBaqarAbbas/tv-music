@@ -9,7 +9,7 @@ assets = root / 'app/src/main/assets/remote'
 out = root / '.tools/phone-remote'
 origin = 'http://127.0.0.1:8787'
 songs = [dict(id=f'video{i:06d}', title=f'Song {i} · A very long song title', artist='The Band',
-              entry=f'entry{i}') for i in range(1, 5)]
+              art=f'cover{i}', entry=f'entry{i}') for i in range(1, 5)]
 
 
 def exercise(browser, engine, width):
@@ -37,6 +37,10 @@ def exercise(browser, engine, width):
         if 'seq' in data:
             assert not writes or writes[-1]['seq'] < data['seq']
             writes.append(data)
+        if op == 'art':
+            assert data['key'] in {song['art'] for song in songs}
+            route.fulfill(json={'image': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='})
+            return
         responses = {
             'pair': {'token': 'test'}, 'state': live, 'search': {'tracks': songs},
             'control': {}, 'lists': {'lists': [playlist]}, 'openList': playlist,
@@ -61,6 +65,7 @@ def exercise(browser, engine, width):
     inspect('join')
     click('Request access')
     expect(page.locator('#app')).to_be_visible()
+    page.wait_for_function("document.querySelector('#cover img')?.naturalWidth===1")
     inspect('now')
     click('Queue', 'nav')
     inspect('queue')

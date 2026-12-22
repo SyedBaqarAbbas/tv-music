@@ -114,7 +114,7 @@ public final class LanServer implements AutoCloseable {
                 "; charset=utf-8\r\nContent-Length: "+bytes.length+"\r\nConnection: close\r\nCache-Control: no-store\r\n"+
                 "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\n"+
                 "Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; "+
-                "img-src 'self' data: https://*.googleusercontent.com https://*.ggpht.com https://i.ytimg.com\r\n\r\n";
+                "img-src data:\r\n\r\n";
         OutputStream out = new BufferedOutputStream(c.getOutputStream());
         out.write(head.getBytes(StandardCharsets.US_ASCII)); out.write(bytes); out.flush();
     }

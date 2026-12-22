@@ -46,9 +46,17 @@ public final class PhoneRemoteTest {
         one.accept(1);rejected(()->one.accept(1));one.accept(5);rejected(()->one.accept(4));
         late.accept(1);rejected(()->late.accept(Long.MAX_VALUE));
         String id="ABCDEFGHIJK";
-        NativeTrack song=new NativeTrack(id,"Sample","Artist","",90,"",true);
+        String original="https://lh3.googleusercontent.com/path";
+        NativeTrack song=new NativeTrack(id,"Sample","Artist","",90,original,true);
         JSONObject data=one.remember(song);
         check(Phones.Phone.decode(data).videoId.equals(id)&&!data.has("cookie")&&!data.has("url"));
+        check(!data.toString().contains(original)&&one.artwork(data.getString("art")).equals(original));
+        rejected(()->late.artwork(data.getString("art")));
+        rejected(()->one.artwork(original));
+        check(RemoteArtwork.trusted(URI.create(original)));
+        for(String url:Arrays.asList("http://i.ytimg.com/a","https://i.ytimg.com.example.org/a",
+                "https://localhost/a","https://example.org@i.ytimg.com/a","https://i.ytimg.com:80/a"))
+            check(!RemoteArtwork.trusted(URI.create(url)));
         JSONObject batch=new JSONObject().put("ids",new JSONArray(Arrays.asList(id,id)));
         check(one.selection(batch).equals(Arrays.asList(song,song)));
         rejected(()->late.selection(batch));

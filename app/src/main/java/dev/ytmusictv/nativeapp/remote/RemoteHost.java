@@ -22,6 +22,7 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
     private final Listener ui;
     private final ConnectivityManager cm;
     private final Library library;
+    private final RemoteArtwork artwork=new RemoteArtwork();
     private final PlayerRemote player=new PlayerRemote();
     private final Phones phones=new Phones();
     private final ExecutorService setup=Executors.newSingleThreadExecutor();
@@ -141,7 +142,7 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
         switch(op){
             case "control":p.accept(r.getLong("seq"));player.apply(p,r);return new JSONObject();
             case "saveList":case "deleteList":case "accountWrite":p.accept(r.getLong("seq"));break;
-            case "lists":case "openList":case "search":case "collection":case "link":case "more":
+            case "art":case "lists":case "openList":case "search":case "collection":case "link":case "more":
             case "accountLists":case "accountOpen":break;
             default:throw new Problem("Unknown request.");
         }
@@ -153,6 +154,11 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
         JSONObject quick=onTV(()->handle(key,r,op,worker));
         if(quick!=null)return quick;
         Phone p=worker[0];long rights=p.rightsVersion;
+        if(op.equals("art")){
+            JSONObject result=artwork.get(p,r);
+            if(!p.allowed()||p.rightsVersion!=rights)throw new Problem("Access changed.");
+            return result;
+        }
         if(!jobs.tryAcquire())throw new Problem("TV busy. Please try again.");
         try{
             JSONObject result;
@@ -177,6 +183,7 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
         if(account!=null)account.unlink();
         if(registered)cm.unregisterNetworkCallback(changes);
         if(server!=null)server.close();
+        artwork.close();
         setup.shutdownNow();
     }
 }
