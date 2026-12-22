@@ -269,7 +269,7 @@ public final class NativeMusicProvider implements AutoCloseable {
         });
     }
 
-    /** One user-initiated lookup for older queues and imports that lack catalogue IDs. */
+    /** Resolve the exact recording for older queues and imports that lack catalogue IDs. */
     public void recordingLinks(NativeTrack track, Callback<NativeTrack> callback) {
         submit(callback, () -> {
             if (!track.videoId.matches("[A-Za-z0-9_-]{11}")) throw new IOException("Recording unavailable.");
@@ -311,37 +311,72 @@ public final class NativeMusicProvider implements AutoCloseable {
     public void artist(NativeCollection artist, Callback<NativeArtistPage> callback) {
         submit(callback, () -> loadArtist(artist));
     }
+    /** Keep the first artist response usable while the optional release shelves load. */
+    public static final class ArtistOverview {
+        public final NativeArtistPage page;
+        private final List<JSONObject> more;
+
+        private ArtistOverview(NativeArtistPage page, List<JSONObject> more) {
+            this.page = page;
+            this.more = more;
+        }
+
+        public boolean hasMore() { return !more.isEmpty() && page.albums.size() < MAX_RESULTS; }
+    }
+
+    public void artistOverview(NativeCollection artist, Callback<ArtistOverview> callback) {
+        submit(callback, () -> loadOverview(artist));
+    }
+
+    public void artistReleases(ArtistOverview overview, Callback<NativeArtistPage> callback) {
+        submit(callback, () -> loadReleases(overview));
+    }
+
     public NativeArtistPage loadArtist(NativeCollection artist) throws Exception {
-            validateCollection(artist, NativeCollection.Kind.ARTIST);
-            JSONObject response = api("browse", new JSONObject().put("browseId", artist.id), false);
-            LinkedHashMap<String, NativeCollection> albums = new LinkedHashMap<>();
-            for (NativeCollection album : parseCollections(response, NativeCollection.Kind.ALBUM)) albums.put(album.id, album);
-            List<JSONObject> more = releasePages(response);
-            boolean complete = true;
-            int pages = 0;
-            for (JSONObject endpoint : more) {
-                if (pages++ >= 2 || albums.size() >= MAX_RESULTS) { complete = false; break; }
-                JSONObject body = new JSONObject().put("browseId", endpoint.optString("browseId"));
-                if (!endpoint.optString("params").isEmpty()) body.put("params", endpoint.optString("params"));
-                JSONObject all = api("browse", body, false);
-                for (NativeCollection album : parseCollections(all, NativeCollection.Kind.ALBUM)) {
-                    if (albums.size() >= MAX_RESULTS) { complete = false; break; }
-                    albums.putIfAbsent(album.id, album);
-                }
-                if (!continuation(all).isEmpty()) complete = false;
+        return loadReleases(loadOverview(artist));
+    }
+
+    private ArtistOverview loadOverview(NativeCollection artist) throws Exception {
+        validateCollection(artist, NativeCollection.Kind.ARTIST);
+        return artistOverview(artist, api("browse", new JSONObject().put("browseId", artist.id), false));
+    }
+
+    static ArtistOverview artistOverview(NativeCollection artist, JSONObject response) throws Exception {
+        // Read the artist's own header. Album and related-artist thumbnails belong to other rows.
+        Object header = path(response, "header", "musicImmersiveHeaderRenderer");
+        if (header instanceof JSONObject) {
+            JSONObject detail = (JSONObject) header;
+            String name = text(detail.optJSONObject("title"));
+            String portrait = headerArtwork(detail);
+            artist = new NativeCollection(artist.id, name.isEmpty() ? artist.title : name, artist.subtitle,
+                    portrait.isEmpty() ? artist.thumbnailUrl : portrait, artist.kind, artist.browseParams);
+        }
+        List<NativeCollection> albums = parseCollections(response, NativeCollection.Kind.ALBUM);
+        List<JSONObject> more = releasePages(response);
+        NativeArtistPage page = new NativeArtistPage(artist, albums, more.isEmpty() && albums.size() < MAX_RESULTS,
+                artistSongs(response, artist.title));
+        return new ArtistOverview(page, more);
+    }
+
+    private NativeArtistPage loadReleases(ArtistOverview overview) throws Exception {
+        if (!overview.hasMore()) return overview.page;
+        LinkedHashMap<String, NativeCollection> albums = new LinkedHashMap<>();
+        for (NativeCollection album : overview.page.albums) albums.put(album.id, album);
+        boolean complete = true;
+        int pages = 0;
+        for (JSONObject endpoint : overview.more) {
+            if (pages++ >= 2 || albums.size() >= MAX_RESULTS) { complete = false; break; }
+            JSONObject body = new JSONObject().put("browseId", endpoint.optString("browseId"));
+            if (!endpoint.optString("params").isEmpty()) body.put("params", endpoint.optString("params"));
+            JSONObject all = api("browse", body, false);
+            for (NativeCollection album : parseCollections(all, NativeCollection.Kind.ALBUM)) {
+                if (albums.size() >= MAX_RESULTS) { complete = false; break; }
+                albums.putIfAbsent(album.id, album);
             }
-            if (albums.size() >= MAX_RESULTS) complete = false;
-            // A direct shortcut may only know the credit and channel ID. Use this page's
-            // own portrait and name (including on collaborations), with no extra request.
-            Object header = path(response, "header", "musicImmersiveHeaderRenderer");
-            if (header instanceof JSONObject) {
-                JSONObject detail = (JSONObject) header;
-                String name = text(detail.optJSONObject("title"));
-                String portrait = headerArtwork(detail);
-                artist = new NativeCollection(artist.id, name.isEmpty() ? artist.title : name, artist.subtitle,
-                        portrait.isEmpty() ? artist.thumbnailUrl : portrait, artist.kind, artist.browseParams);
-            }
-            return new NativeArtistPage(artist, new ArrayList<>(albums.values()), complete, artistSongs(response, artist.title));
+            if (!continuation(all).isEmpty()) complete = false;
+        }
+        return new NativeArtistPage(overview.page.artist, new ArrayList<>(albums.values()),
+                complete && albums.size() < MAX_RESULTS, overview.page.songs);
     }
 
     public void moreSongs(NativeSongPage page, Callback<NativeSongPage> callback) {

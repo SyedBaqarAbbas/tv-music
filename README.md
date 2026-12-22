@@ -24,7 +24,9 @@ Press **Down** from the playback buttons to reach the seek bar. **Left** and **R
 
 The player samples the decoded 16-bit audio while the controls are visible and keeps 160 level readings for the current queue entry. Louder passages stay taller at their original timestamps as the ripples move left. Sections skipped or played with the controls hidden show a small ripple until the player measures them. This needs no microphone or second download.
 
-From the playback controls in **Now Playing**, press **Up** to reach **Album** and **Up** again for **Artist**. Press **OK** to browse while the track keeps playing. **Back** returns to the same shortcut. Videos without an album skip that row. For a song without a saved album title, select **Find album** to look up the exact recording. On a collaboration, the artist link opens the primary artist supplied by the catalogue. Older queues can require a lookup when you select a shortcut. If the recording has no matching link, you can choose to search by name.
+From the playback controls in **Now Playing**, press **Up** to reach **Album** and **Up** again for **Artist**. Press **OK** to browse while the track keeps playing. **Back** returns to the same shortcut. Videos without an album skip that row. For a song without a saved album title, select **Find album** to look up the exact recording. If the recording has no matching link, you can choose to search by name.
+
+**Now Playing** loads the artist’s photo when available, even if the song is paused. When playback starts, the TV preloads the artist’s songs and releases. It keeps one artist page in memory for consecutive tracks by the same artist. Choose **Refresh** on the artist page to reload it. For collaborations, the TV uses the primary artist linked by the catalogue. For older queues, it checks the exact recording for that link.
 
 Use **Lyrics** to show the synchronized panel, select a timed line to seek and turn Follow back on to resume scrolling. Audio mode uses larger text. Switching to video keeps the smaller text below the picture.
 
@@ -34,7 +36,7 @@ The native preview uses Java Android Views, recycled lists, one Media3 player/se
 
 TV and phone searches start in **Songs**. The dedicated Songs and Videos filters use separate YouTube Music results and pagination from the first request. **Videos** finds video edits, performances and uploads. Switching filters keeps the query. The TV shares up to eight recent public result pages for two minutes. Each browser keeps its own position. The app uses provider metadata to identify recordings. It favors a release over an adjacent alternate take of the same song when the query leaves the version open. A Song label alone cannot guarantee a studio master. Playing, queuing and saving keep the selected recording ID.
 
-In **Songs** or **Videos**, move down to **Show more** to extend the results. Open an artist through **Search → Artists** and choose **Songs** to browse that artist’s tracks. **Show more** reveals up to 20 additional songs at a time and moves focus to the first new song. Back restores the loaded results. The catalogue determines which recordings are available.
+In search results for **Songs** or **Videos**, move down to **Show more** to extend the list. On an artist’s **Songs** tab, keep scrolling to load up to 20 more songs at a time. Loading starts when five or fewer songs remain below the visible rows. If loading stalls, select **Show more** to retry. **Back** restores the loaded results. The catalogue determines which recordings are available.
 
 On an artist page, choose **Play all** beside **Songs** and **Releases** to replace the queue and start the artist’s songs in catalogue order. It loads beyond the preview automatically and skips repeated recordings. The queue holds up to 200 songs.
 

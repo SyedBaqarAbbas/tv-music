@@ -102,6 +102,28 @@ public final class NativeProviderParserTest {
         equal("MPREb_1d55KGW6MTI", releases.get(0).id);
         check(!releases.get(0).browseParams.isEmpty(), "album card keeps its selected edition params");
         equal(0, NativeMusicProvider.parseCollections(artistAlbums, NativeCollection.Kind.ARTIST).size());
+
+        NativeCollection credit = new NativeCollection("UC_primary", "Primary, Guest", "", "", NativeCollection.Kind.ARTIST);
+        equal("", NativeMusicProvider.artistOverview(credit, artistAlbums).page.artist.thumbnailUrl);
+        JSONObject artistHeader = new JSONObject().put("title", new JSONObject().put("simpleText", "Primary"))
+                .put("thumbnail", new JSONObject().put("musicThumbnailRenderer", new JSONObject().put("thumbnail",
+                        new JSONObject().put("thumbnails", new JSONArray().put(image("https://example.com/portrait", 640))))));
+        JSONObject artistResponse = copy(artistAlbums).put("header",
+                new JSONObject().put("musicImmersiveHeaderRenderer", artistHeader));
+        NativeMusicProvider.ArtistOverview overview = NativeMusicProvider.artistOverview(credit, artistResponse);
+        equal(credit.id, overview.page.artist.id);
+        equal("Primary", overview.page.artist.title);
+        equal("https://example.com/portrait", overview.page.artist.thumbnailUrl);
+        equal("EASY", overview.page.albums.get(0).title);
+        check(overview.page.complete && !overview.hasMore(), "a single artist page needs no extra requests");
+        JSONObject releaseHeader = new JSONObject().put("title", new JSONObject().put("simpleText", "Albums"))
+                .put("navigationEndpoint", new JSONObject().put("browseEndpoint", new JSONObject().put("browseId", "MPAD_more")));
+        artistResponse.put("releases", new JSONObject().put("musicCarouselShelfRenderer", new JSONObject().put("header",
+                new JSONObject().put("musicCarouselShelfBasicHeaderRenderer", releaseHeader))));
+        overview = NativeMusicProvider.artistOverview(credit, artistResponse);
+        check(overview.hasMore() && !overview.page.complete, "the portrait is ready before release pagination");
+        equal("https://example.com/portrait", overview.page.artist.thumbnailUrl);
+
         List<NativeTrack> albumTracks = NativeMusicProvider.parseAlbumTracks(album, 200);
         equal(7, albumTracks.size()); // Current selected server edition includes two EASY versions.
         String[] albumOrder = {"Good Bones", "EASY", "Swan Song", "Smart", "We got so much",
