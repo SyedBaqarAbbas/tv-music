@@ -1,110 +1,35 @@
 package dev.ytmusictv.nativeapp.remote;
 
-import android.os.SystemClock;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
 import dev.ytmusictv.nativeapp.remote.Phones.Phone;
-import java.io.*;
-import java.net.*;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.BiConsumer;
-import javax.net.ssl.HttpsURLConnection;
 import org.json.*;
 
-/** A separate, owner-authorized device grant. No WebView cookies or credentials go to the remote. */
+/** One owner grant. The service is bound to that authorization for its entire lifetime. */
 final class GoogleLists {
-    private static final String API="https://www.googleapis.com/youtube/v3/";
-    private final RemoteConfig config;
-    private final Runnable changed;
-    private volatile String token="",channel="",label="Link YouTube Music";
-    private volatile int epoch;
-    private volatile boolean connecting;
+    interface Service {
+        JSONObject send(String method,String resource,JSONObject body)throws Exception;
+    }
+    private final Service service;
+    private final String channel,label;
     private final Set<String> owned=ConcurrentHashMap.newKeySet();
     private final Object writes=new Object();
 
-    GoogleLists(RemoteConfig config,Runnable changed){this.config=config;this.changed=changed;}
-    String label(){return label;}
-    boolean authorized(){return !channel.isEmpty()&&!token.isEmpty();}
-    synchronized void unlink(){
-        epoch++;token="";channel="";connecting=false;owned.clear();label="Link YouTube Music";changed.run();
-    }
-    synchronized void link(Executor executor){
-        if(authorized()||connecting)return;
-        connecting=true;label="Waiting for Google…";changed.run();
-        int attempt=++epoch;
-        executor.execute(()->{
-            try{
-                JSONObject code=oauth("device/code","client_id="+encode(config.client)+"&scope="+encode("https://www.googleapis.com/auth/youtube"));
-                long deadline=SystemClock.elapsedRealtime()+code.getLong("expires_in")*1000;
-                int wait=Math.max(5,code.optInt("interval",5));
-                synchronized(this){
-                    if(epoch!=attempt)return;
-                    label="Open "+code.optString("verification_url","https://www.google.com/device")+"  ·  "+code.getString("user_code");
-                    changed.run();
-                }
-                while(attempt==epoch&&SystemClock.elapsedRealtime()<deadline){
-                    Thread.sleep(wait*1000L);
-                    if(attempt!=epoch)return;
-                    JSONObject reply=oauth("token","client_id="+encode(config.client)+"&client_secret="+encode(config.secret)
-                            +"&device_code="+encode(code.getString("device_code"))+"&grant_type="+encode("urn:ietf:params:oauth:grant-type:device_code"));
-                    String status=reply.optString("error");
-                    if(status.equals("authorization_pending"))continue;
-                    if(status.equals("slow_down")){wait+=5;continue;}
-                    synchronized(this){if(attempt!=epoch)return;token=reply.getString("access_token");}
-                    JSONObject me=api("GET","channels?part=snippet&mine=true",null).getJSONArray("items").getJSONObject(0);
-                    synchronized(this){
-                        if(attempt!=epoch)return;
-                        channel=me.getString("id");label=me.getJSONObject("snippet").getString("title");
-                        connecting=false;changed.run();
-                    }
-                    return;
-                }
-            }catch(Exception unavailable){/* Never display OAuth responses. */}
-            synchronized(this){
-                if(attempt==epoch){unlink();label="Link failed or expired. Select to retry.";changed.run();}
-            }
-        });
+    GoogleLists(Service service,String channel,String label){
+        this.service=service;this.channel=channel;this.label=label;
     }
     private static String encode(String s)throws Exception{return URLEncoder.encode(s,"UTF-8");}
-    private JSONObject oauth(String endpoint,String data)throws Exception{
-        return request("POST","https://oauth2.googleapis.com/"+endpoint,data,false);
-    }
-    private JSONObject api(String method,String resource,JSONObject body)throws Exception{
-        return request(method,API+resource,body==null?null:body.toString(),true);
-    }
-    private JSONObject request(String method,String url,String data,boolean auth)throws Exception{
-        HttpsURLConnection c=(HttpsURLConnection)new URL(url).openConnection();
-        try{
-            c.setInstanceFollowRedirects(false);c.setConnectTimeout(8000);c.setReadTimeout(12000);
-            c.setUseCaches(false);c.setRequestMethod(method);
-            if(auth)c.setRequestProperty("Authorization","Bearer "+token);
-            if(data!=null){
-                byte[] bytes=data.getBytes(StandardCharsets.UTF_8);
-                c.setRequestProperty("Content-Type",auth?"application/json":"application/x-www-form-urlencoded");
-                c.setDoOutput(true);c.setFixedLengthStreamingMode(bytes.length);
-                try(OutputStream out=c.getOutputStream()){out.write(bytes);}
-            }
-            int status=c.getResponseCode();
-            if(auth&&status==401){unlink();throw new Problem("Google authorization expired. Relink on the TV.");}
-            if(auth&&(status<200||status>=300))throw new Problem("YouTube rejected this request. Check access, ordering and quota.");
-            if(status==204)return new JSONObject();
-            try(InputStream in=status>=400?c.getErrorStream():c.getInputStream()){
-                if(in==null)throw new IOException();
-                ByteArrayOutputStream b=new ByteArrayOutputStream();
-                byte[] buf=new byte[8192];
-                for(int n;(n=in.read(buf))!=-1;){if(b.size()+n>1024*1024)throw new IOException();b.write(buf,0,n);}
-                return new JSONObject(b.toString("UTF-8"));
-            }
-        }finally{c.disconnect();}
-    }
 
     private JSONObject lists(Phone phone)throws Exception{
         JSONArray lists=new JSONArray();
         String cursor="";
         do{
             phone.require(Phones.VIEW);
-            JSONObject page=api("GET","playlists?part=snippet,contentDetails&mine=true&maxResults=50&pageToken="+encode(cursor),null);
+            JSONObject page=service.send("GET","playlists?part=snippet,contentDetails&mine=true&maxResults=50&pageToken="+encode(cursor),null);
             JSONArray items=page.getJSONArray("items");
             for(int i=0;i<items.length();i++){
                 JSONObject item=items.getJSONObject(i),snippet=item.getJSONObject("snippet");
@@ -129,8 +54,9 @@ final class GoogleLists {
         }
     }
     private Copy read(Phone p,String id)throws Exception{
+        long access=p.rightsVersion;
         String query=encode(id);
-        JSONObject raw=api("GET","playlists?part=snippet,contentDetails&id="+query,null).getJSONArray("items").getJSONObject(0);
+        JSONObject raw=service.send("GET","playlists?part=snippet,contentDetails&id="+query,null).getJSONArray("items").getJSONObject(0);
         Copy result=new Copy(raw);
         int count=raw.getJSONObject("contentDetails").getInt("itemCount");
         String cursor="";
@@ -138,7 +64,7 @@ final class GoogleLists {
         int unavailable=0,pages=0;
         do{
             p.require(Phones.VIEW);
-            JSONObject page=api("GET","playlistItems?part=snippet&maxResults=50&playlistId="+query+"&pageToken="+encode(cursor),null);
+            JSONObject page=service.send("GET","playlistItems?part=snippet&maxResults=50&playlistId="+query+"&pageToken="+encode(cursor),null);
             JSONArray entries=page.getJSONArray("items");
             for(int i=0;i<entries.length();i++){
                 JSONObject item=entries.getJSONObject(i),s=item.getJSONObject("snippet");
@@ -148,8 +74,12 @@ final class GoogleLists {
                     unavailable++;continue;
                 }
                 result.items.add(item.getString("id"));result.ids.add(video);
-                result.tracks.put(p.remember(new NativeTrack(video,title,s.optString("videoOwnerChannelTitle"),"",0,
-                        "https://i.ytimg.com/vi/"+video+"/hqdefault.jpg",false)));
+                synchronized(p){
+                    p.require(Phones.VIEW);
+                    if(p.rightsVersion!=access)throw new Problem("Access changed. Reopen the playlist.");
+                    result.tracks.put(p.remember(new NativeTrack(video,title,s.optString("videoOwnerChannelTitle"),"",0,
+                            "https://i.ytimg.com/vi/"+video+"/hqdefault.jpg",false)));
+                }
             }
             cursor=page.optString("nextPageToken");
         }while(!cursor.isEmpty()&&++pages<4);
@@ -161,7 +91,7 @@ final class GoogleLists {
     }
 
     JSONObject call(Phone p,JSONObject r,BiConsumer<String,CompletableFuture<Boolean>> ask)throws Exception{
-        int session=epoch;
+        long session=p.rightsVersion;
         p.require(Phones.VIEW);
         String op=r.getString("op");
         if(op.equals("accountLists"))return lists(p);
@@ -174,11 +104,11 @@ final class GoogleLists {
         }
     }
 
-    private void check(Phone p,int session){
+    private void check(Phone p,long session){
         p.require(Phones.EDIT);
-        if(epoch!=session||!authorized()||Thread.currentThread().isInterrupted())throw new Problem("Account disconnected.");
+        if(p.rightsVersion!=session||Thread.currentThread().isInterrupted())throw new Problem("Account disconnected.");
     }
-    private JSONObject edit(Phone p,JSONObject r,BiConsumer<String,CompletableFuture<Boolean>> ask,int session,String id)throws Exception{
+    private JSONObject edit(Phone p,JSONObject r,BiConsumer<String,CompletableFuture<Boolean>> ask,long session,String id)throws Exception{
         check(p,session);
         String action=r.getString("action");
         boolean create=action.equals("create");
@@ -202,13 +132,21 @@ final class GoogleLists {
                 if(from<0||from>=expected.size())throw new Problem("Invalid position.");
                 change=(action.equals("remove")?"Remove ":"Move ")+before.tracks.getJSONObject(from).getString("title");
                 String song=expected.remove(from);
-                if(action.equals("move")){expected.add(to,song);change+=" to position "+(to+1);}
+                if(action.equals("move")){
+                    if(to<0||to>expected.size())throw new Problem("Invalid position.");
+                    expected.add(to,song);change+=" to position "+(to+1);
+                }
                 break;
             default:throw new Problem("Unknown playlist change.");
         }
         CompletableFuture<Boolean> decision=new CompletableFuture<>();
         ask.accept(label+"  ·  "+p.name+"\n"+change+"\nPlaylist “"+title+"”",decision);
-        if(!decision.get(60,TimeUnit.SECONDS))throw new Problem("The TV declined the change.");
+        try{
+            if(!decision.get(60,TimeUnit.SECONDS))throw new Problem("The TV declined the change.");
+        }catch(TimeoutException expired){
+            decision.complete(false);
+            throw new Problem("The TV confirmation expired. Review the change and try again.");
+        }
         check(p,session);
         if(!create&&!read(p,id).view.getString("version").equals(before.view.getString("version")))
             throw new Problem("Playlist changed while awaiting approval. Reopen it.");
@@ -216,23 +154,23 @@ final class GoogleLists {
         if(create){
             JSONObject body=new JSONObject().put("snippet",new JSONObject().put("title",title))
                     .put("status",new JSONObject().put("privacyStatus","private"));
-            id=api("POST","playlists?part=snippet,status",body).getString("id");owned.add(id);
+            id=service.send("POST","playlists?part=snippet,status",body).getString("id");owned.add(id);
         }
         try{
             if(action.equals("rename")){
                 JSONObject s=before.snippet;
                 JSONObject patch=new JSONObject().put("title",title).put("description",s.optString("description"));
-                if(s.has("defaultLanguage"))patch.put("defaultLanguage",s.getString("defaultLanguage"));
-                api("PUT","playlists?part=snippet",new JSONObject().put("id",id).put("snippet",patch));
+                for(String field:new String[]{"defaultLanguage","tags"})if(s.has(field))patch.put(field,s.get(field));
+                service.send("PUT","playlists?part=snippet",new JSONObject().put("id",id).put("snippet",patch));
             }else if(action.equals("remove")){
-                api("DELETE","playlistItems?id="+encode(before.items.get(from)),null);
+                service.send("DELETE","playlistItems?id="+encode(before.items.get(from)),null);
             }else if(action.equals("move")){
                 JSONObject snippet=item(id,before.ids.get(from)).put("position",to);
-                api("PUT","playlistItems?part=snippet",new JSONObject().put("id",before.items.get(from)).put("snippet",snippet));
+                service.send("PUT","playlistItems?part=snippet",new JSONObject().put("id",before.items.get(from)).put("snippet",snippet));
             }
             for(NativeTrack t:adding){
                 check(p,session);
-                api("POST","playlistItems?part=snippet",new JSONObject().put("snippet",item(id,t.videoId)));
+                service.send("POST","playlistItems?part=snippet",new JSONObject().put("snippet",item(id,t.videoId)));
             }
         }catch(Exception uncertain){check(p,session);}
         Copy after;

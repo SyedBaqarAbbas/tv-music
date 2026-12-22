@@ -30,7 +30,7 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
     private Network network;
     private InetAddress address;
     private LanServer server;
-    private GoogleLists account;
+    private YouTubeAccount account;
     private volatile boolean closed;
     private boolean registered;
     private final ConnectivityManager.NetworkCallback changes=new ConnectivityManager.NetworkCallback(){
@@ -78,7 +78,7 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
                 main.post(()->{
                     if(closed){bound.close();return;}
                     server=bound;
-                    if(settings.supportsAccount())account=new GoogleLists(settings,()->main.post(this::accountChanged));
+                    if(settings.supportsAccount())account=new YouTubeAccount(settings,()->main.post(this::accountChanged));
                     server.start();ui.refresh();
                 });
             }catch(Exception error){
