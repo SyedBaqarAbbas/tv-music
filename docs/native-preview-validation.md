@@ -1,5 +1,37 @@
 # Native preview validation
 
+## Redesigned interface on 22 December 2026
+
+The TCL Android 11 TV ran a signed debug build of `dev.ytmusictv` at 1920×1080.
+The November APK used a different signing certificate. The first installation
+required replacing that app. Subsequent updates used `install -r` and retained
+the new queue, its edited order and the paused playback position. The final
+installed APK matched the local build byte for byte.
+
+| Area | Observed on the TV |
+| --- | --- |
+| Navigation | Visited Home, Search, Artist, Album, Now Playing, Queue, Preferences, Remote Guide and Account. Collapsing and expanding the rail retained focus. |
+| Live catalogue | Entered Adele with the TV keyboard. Compact results now inherit the artist from the artist card. Search artist opened the correct results. Back restored the song menu focus. |
+| Album and playback | Opened 25, loaded 11 songs and selected Play all. Audio progressed, paused, switched to video and returned to audio. Checked fullscreen controls, the quality menu and a 320×180 PixelCopy video frame. |
+| Player controls | Up from Play reached Lyrics and Down returned to Play with lyrics hidden. Synchronized lyrics loaded and advanced with playback. |
+| Queue | Added a song, moved an album entry and saved the new order. Focus stayed on the moved song. Remove focused Undo. OK restored the entry and returned focus to it. |
+| Account | Opened sign-in and returned with Back. The test stayed signed out. Voice recognition and a populated account library remain unverified in this build. |
+
+The final cold launch took 3.65 seconds. Android recorded 53 janky UI frames
+out of 221 across startup, navigation and playback. In a separate interval
+of about 14 seconds with audio and synchronized lyrics already running, it
+flagged 4 of 60 additional UI frames. App PSS was about 95 MiB. The frame
+count stayed unchanged for 3.8 seconds while paused with lyrics hidden.
+These short UI samples include no sustained test or decoder drop measurement.
+The app had no crash entries during testing.
+
+Local screenshots, logs and `gfxinfo` snapshots are in the ignored
+`.tools/tcl-redesign/` directory. The build and lint checks completed with
+0 errors and 77 warnings. All 514 native checks and 218 Firefox checks passed.
+The Android layout check covered all nine screens with both rail widths.
+
+## November preview
+
 14 November 2026. Tested on the paired TCL Android TV 11 (API 30),
 `V8-R51AT01-LF1V126.020732`, 1920×1080 at 320 dpi. `/proc/meminfo`
 reports 2 GiB RAM. This is an initial native preview, not sustained hardware qualification.
