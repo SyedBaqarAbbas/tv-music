@@ -135,7 +135,7 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
         if(p==null)return new JSONObject().put("disconnected",true);
         if(op.equals("bye")){remove(p);return new JSONObject().put("disconnected",true);}
         if(!p.allowed())return new JSONObject().put("waiting",p.code);
-        if(op.equals("state"))return player.state(p,r.optString("known"))
+        if(op.equals("state"))return player.state(p,p.rightsVersion==r.optLong("rightsVersion",-1)?r.optString("known"):"")
                 .put("rights",p.rights()).put("rightsVersion",p.rightsVersion)
                 .put("tv",Build.MODEL).put("account",linked()&&(p.rights()&Phones.VIEW)!=0?account.label():"");
         switch(op){

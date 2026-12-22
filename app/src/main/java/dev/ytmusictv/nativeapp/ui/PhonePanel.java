@@ -59,7 +59,7 @@ final class PhonePanel implements RemoteHost.Listener {
         host.panel(true);
         LinearLayout page=box(false);
         page.setPadding(dp(24),dp(16),dp(24),dp(20));
-        NativeUi.heading(label(page,"Connect phone",22,36));
+        NativeUi.heading(label(page,"Connect phone  ·  "+android.os.Build.MODEL,22,36));
         description=label(page,"Starting phone control…",12,40);description.setTextColor(NativeUi.MUTED);
         LinearLayout body=box(true);
         qr=new ImageView(tv);qr.setContentDescription("Scan to open Music for TV");add(body,qr,194,194);
