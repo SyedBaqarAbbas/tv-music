@@ -18,3 +18,7 @@ local.properties
 node_modules/
 __pycache__/
 *.pyc
+
+# Owner-provisioned TV identity and private remote settings
+phone-remote.properties
+phone-remote.p12
