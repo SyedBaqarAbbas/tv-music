@@ -16,7 +16,6 @@ import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.Timeline;
-import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.DefaultLoadControl;
@@ -409,13 +408,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
     }
     private void handleError(PlaybackException failure) {
         String id = currentId(); long now = SystemClock.elapsedRealtime();
-        boolean expired = false;
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof HttpDataSource.InvalidResponseCodeException) {
-                int code = ((HttpDataSource.InvalidResponseCodeException) cause).responseCode;
-                expired = code == 403 || code == 410; break;
-            }
-        }
+        boolean expired = ResolvingMediaSource.rejectedUrl(failure);
         if (expired && (!id.equals(retryEntry) || now - retryAt > 60_000)) {
             retryEntry = id; retryAt = now;
             main.post(() -> { if (!closed && id.equals(currentId())) rebuildCurrent(); });

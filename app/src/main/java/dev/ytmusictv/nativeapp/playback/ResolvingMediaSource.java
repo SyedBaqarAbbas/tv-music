@@ -4,10 +4,12 @@ import android.content.Context;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Timeline;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.datasource.TransferListener;
 import androidx.media3.exoplayer.source.CompositeMediaSource;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
@@ -15,6 +17,7 @@ import androidx.media3.exoplayer.source.MediaPeriod;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.MergingMediaSource;
 import androidx.media3.exoplayer.upstream.Allocator;
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import dev.ytmusictv.nativeapp.model.PlaybackSource;
 import java.io.IOException;
 import java.util.concurrent.Callable;
@@ -24,6 +27,23 @@ import java.util.concurrent.ThreadPoolExecutor;
 /** Resolve only a prepared entry, on one bounded worker; attach on playback looper. */
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
 final class ResolvingMediaSource extends CompositeMediaSource<Void> {
+    static boolean rejectedUrl(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof HttpDataSource.InvalidResponseCodeException) {
+                int status = ((HttpDataSource.InvalidResponseCodeException) cause).responseCode;
+                return status == 403 || status == 410;
+            }
+        }
+        return false;
+    }
+
+    // A rejected picture URL needs a new resolution. Reopening it consumes the join timeout.
+    private static final DefaultLoadErrorHandlingPolicy VIDEO_LOAD_POLICY = new DefaultLoadErrorHandlingPolicy() {
+        @Override public long getRetryDelayMsFor(LoadErrorInfo info) {
+            return rejectedUrl(info.exception) ? C.TIME_UNSET : super.getRetryDelayMsFor(info);
+        }
+    };
+
     private final Context context;
     private final MediaItem item;
     private final ThreadPoolExecutor worker;
@@ -67,6 +87,7 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
                                     .setConnectTimeoutMs(10000).setReadTimeoutMs(15000)
                                     .setAllowCrossProtocolRedirects(false).setDefaultRequestProperties(resolved.headers);
                             DefaultMediaSourceFactory factory = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(context, http));
+                            if (optionalVideo == null) factory.setLoadErrorHandlingPolicy(VIDEO_LOAD_POLICY);
                             if (optionalVideo != null && !resolved.audioUrl.isEmpty()) {
                                 MediaSource audio = factory.createMediaSource(sourceItem(resolved.audioUrl, resolved.audioMimeType));
                                 child = new MergingMediaSource(true, audio, optionalVideo);

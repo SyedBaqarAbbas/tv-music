@@ -69,6 +69,7 @@ final class OptionalVideoSource extends BaseMediaSource {
         private MediaPeriod child;
         private SampleStream samples;
         private long positionUs, deadlineMs;
+        private boolean refreshed;
 
         VideoPeriod(MediaPeriodId id, Allocator allocator) {
             this.id = id;
@@ -94,11 +95,16 @@ final class OptionalVideoSource extends BaseMediaSource {
                     deadlineMs = SystemClock.elapsedRealtime() + JOIN_TIMEOUT_MS;
                     streams[i] = this;
                     reset[i] = true;
-                    source = video.get();
-                    source.prepareSource(this, listener, getPlayerId());
+                    refreshed = false;
+                    prepareVideo();
                 }
             }
             return startUs;
+        }
+
+        private void prepareVideo() {
+            source = video.get();
+            source.prepareSource(this, listener, getPlayerId());
         }
 
         @Override public void onSourceInfoRefreshed(MediaSource sender, Timeline timeline) {
@@ -147,6 +153,15 @@ final class OptionalVideoSource extends BaseMediaSource {
                 else if (samples == null) child.maybeThrowPrepareError();
                 else samples.maybeThrowError();
             } catch (IOException failed) {
+                // Refresh only the picture before its first sample. Keep the original join
+                // deadline, audio clock, and selection. Old callbacks check source/child identity.
+                if (!refreshed && SystemClock.elapsedRealtime() < deadlineMs
+                        && ResolvingMediaSource.rejectedUrl(failed)) {
+                    refreshed = true;
+                    release();
+                    prepareVideo();
+                    return;
+                }
                 String stage = child == null ? "source" : samples == null ? "prepare" : "read";
                 // Never report exception messages, which can include signed playback URLs.
                 String code = failed instanceof HttpDataSource.InvalidResponseCodeException
