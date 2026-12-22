@@ -820,7 +820,7 @@ button.list-row { background: transparent; color: inherit; border: 0; border-bot
 .profile-banner .btn { background: #ffffff1a; border-color: #ffffff44; border-radius: 22px; font-size: 14px; padding: 10px 18px; }
 #accountSignIn { background: #f1f5ff; color: #111521; }
 .profile-record {
-  position: absolute; width: 282px; height: 282px; border-radius: 50%; right: -43px;
+  position: absolute; width: 248px; height: 248px; border-radius: 50%; right: -41px;
   background: repeating-radial-gradient(transparent 0 2px,#10112140 3px 4px),
     conic-gradient(#111529,#475d91 10%,#101322 20%,#161c36 40%,#4b5c87 47%,#0b0c17 54%,#14182a 74%,#546993 89%,#111529);
   box-shadow: 0 0 28px #528dff66, inset 0 0 0 2px #55729966;

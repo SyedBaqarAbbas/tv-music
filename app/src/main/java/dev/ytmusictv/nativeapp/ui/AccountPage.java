@@ -102,7 +102,7 @@ final class AccountPage {
         banner.addView(identity, fill());
         ImageView record = icon(R.drawable.account_record);
         record.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        banner.addView(record, box(234, 164));
+        banner.addView(record, box(200, 164));
         root.addView(banner, box(-1, 164));
         space(root, 0, 10);
 
