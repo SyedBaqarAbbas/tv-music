@@ -93,7 +93,10 @@ public final class NativeTvActivity extends Activity {
     private NativeMusicProvider provider;
     private MediaController controller;
     private ListenableFuture<MediaController> connection;
-    private LinearLayout root,nav,mini,header,nowHeader,nowIdentity,nowControls,nowProgress;
+    private LinearLayout root,nav,mini,header,nowHeader,nowIdentity,nowControls;
+    private NowPlayingLink artistLink,albumLink;
+    private NativeTrack resolvedLinks;
+    private String pendingLinkEntry="";
     private FrameLayout content,artFrame,mediaStage;
     private Button controlsHandle;
     private boolean chromeExpanded;
@@ -478,8 +481,8 @@ public final class NativeTvActivity extends Activity {
     }
     private View createNow(){
         LinearLayout page=vertical(),room=row();room.setGravity(Gravity.CENTER_HORIZONTAL);
-        nowTitle=subtitle("Nothing playing yet");
-        nowHeader=pageHeader(page,"Now Playing",nowTitle);
+        nowHeader=row();nowHeader.addView(title("Now Playing"),flex(-1));
+        page.addView(nowHeader,box(-1,44));
         lyricsButton=chip(nowHeader,"Lyrics",()->{lyricsShown=!lyricsShown;updateNow();});
         modeButton=chip(nowHeader,"Video",()->send(NativePlaybackCommands.SET_VIDEO,NativePlaybackCommands.boolArgs(!videoMode),""));
         fullScreenButton=chip(nowHeader,"Full screen",this::enterFullscreen);
@@ -488,7 +491,7 @@ public final class NativeTvActivity extends Activity {
         chip(nowHeader,"•••",()->dialog("Playback",new String[]{"Restart","Retry playback"},which->{
             if(which==0){if(controller!=null)controller.seekTo(0);}else retryPlayback();
         })).setContentDescription("More playback options");
-        nowIdentity=vertical();nowIdentity.setGravity(Gravity.CENTER_HORIZONTAL);
+        nowIdentity=vertical();nowIdentity.setGravity(Gravity.CENTER_VERTICAL);
         artFrame=new FrameLayout(this);artFrame.setBackground(NativeUi.shape(this,NativeUi.PANEL,12,NativeUi.LINE));
         artwork=new NativeArtworkView(this,covers,640,12);
         artFrame.addView(artwork,new FrameLayout.LayoutParams(-1,-1));
@@ -497,19 +500,28 @@ public final class NativeTvActivity extends Activity {
         mediaStage=new FrameLayout(this);
         mediaStage.addView(artFrame,new FrameLayout.LayoutParams(dp(200),dp(200),Gravity.CENTER));
         mediaStage.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,oright,ob)->sizeMediaFrame());
-        nowIdentity.addView(mediaStage,flexVertical());
-        playbackState=NativeUi.line(this,"",11,NativeUi.MUTED);playbackState.setGravity(Gravity.CENTER);
-        nowIdentity.addView(playbackState,box(-1,24));
+        room.addView(mediaStage,flex(-1));
+        playbackState=NativeUi.line(this,"",12,0xffbabac2);
+        NativeUi.icon(playbackState,R.drawable.ic_equalizer,16,7);
+        nowIdentity.addView(playbackState,box(-1,22));
+        nowTitle=NativeUi.text(this,"",32,NativeUi.INK);
+        NativeUi.weight(nowTitle,700);nowTitle.setLetterSpacing(-.035f);nowTitle.setMaxLines(2);
+        nowIdentity.addView(nowTitle,box(-1,-2));
+        artistLink=new NowPlayingLink(this,covers,true,()->openPlayingLink(NativeCollection.Kind.ARTIST));
+        albumLink=new NowPlayingLink(this,covers,false,()->openPlayingLink(NativeCollection.Kind.ALBUM));
+        LinearLayout.LayoutParams artistBounds=box(-1,64);artistBounds.topMargin=dp(16);
+        LinearLayout.LayoutParams albumBounds=box(-1,64);albumBounds.topMargin=dp(8);
+        nowIdentity.addView(artistLink,artistBounds);nowIdentity.addView(albumLink,albumBounds);
         LinearLayout controls=nowControls=row();controls.setGravity(Gravity.CENTER);
-        controls.setBackground(NativeUi.shape(this,NativeUi.PANEL,10,NativeUi.LINE));
         skip(controls,-10);
         transport(controls,"Previous",R.drawable.ic_previous,34,this::previous);
-        play=transport(controls,"Play",R.drawable.ic_play,34,this::togglePlay);
+        play=transport(controls,"Play",R.drawable.ic_play,44,this::togglePlay);
         firstFocus.put(Screen.NOW,play);
         transport(controls,"Next",R.drawable.ic_next,34,this::next);
         skip(controls,10);
-        nowIdentity.addView(controls,box(280,56));
-        LinearLayout progress=nowProgress=row();
+        LinearLayout.LayoutParams controlBounds=box(-1,56);controlBounds.topMargin=dp(14);
+        nowIdentity.addView(controls,controlBounds);
+        LinearLayout progress=row();
         time=NativeUi.line(this,"0:00",11,NativeUi.SCREEN);endTime=NativeUi.line(this,"—",11,NativeUi.SCREEN);
         endTime.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);progress.addView(time,box(-2,36));
         seek=new SeekBar(this);styleSeek(seek);
@@ -524,23 +536,24 @@ public final class NativeTvActivity extends Activity {
             public void onStopTrackingTouch(SeekBar bar){seeking=false;if(controller!=null&&durationMs()>0)controller.seekTo(durationMs()*bar.getProgress()/1000);}
             public void onProgressChanged(SeekBar bar,int value,boolean fromUser){}
         });
-        progress.addView(seek,flex(36));progress.addView(endTime,box(-2,36));nowIdentity.addView(progress,box(280,36));
-        // Across the artwork, Android's nearest focus candidate can be in the rail.
+        progress.addView(seek,flex(36));progress.addView(endTime,box(-2,36));nowIdentity.addView(progress,box(-1,36));
         for(int i=0;i<controls.getChildCount();i++){
             View button=controls.getChildAt(i);
-            button.setNextFocusUpId(lyricsButton.getId());
             button.setNextFocusDownId(seek.getId());
+            LinearLayout.LayoutParams bounds=(LinearLayout.LayoutParams)button.getLayoutParams();
+            bounds.setMarginStart(i==0?0:dp(28));
         }
         seek.setNextFocusUpId(play.getId());
-        room.addView(nowIdentity,box(280,-1));
+        LinearLayout.LayoutParams details=flex(-1);details.setMarginStart(dp(36));
+        room.addView(nowIdentity,details);
         lyrics=new NativeLyricsPanel(this,new NativeLyricsPanel.Clock(){
             public long position(){return controller==null?0:controller.getCurrentPosition();}
             public long duration(){return durationMs();}
             public boolean playing(){return controller!=null&&controller.isPlaying();}
             public void seek(long position){if(controller!=null){controller.seekTo(position);updateTransport();lyrics.updateClock();}}
         });
-        LinearLayout.LayoutParams lyricBounds=flex(-1);lyricBounds.setMarginStart(dp(24));
-        room.addView(lyrics,lyricBounds);page.addView(room,flexVertical());
+        mediaStage.addView(lyrics,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+        page.addView(room,flexVertical());
         createFullscreenOverlay();return page;
     }
     private void styleSeek(SeekBar bar){
@@ -685,7 +698,7 @@ public final class NativeTvActivity extends Activity {
             if(screen==Screen.ARTIST){cancelArtistPlay();artistSongRows.stopPaging();}
             if(screen==Screen.SEARCH)searchRows.stopPaging();
         }
-        if(screen==Screen.NOW&&destination!=Screen.NOW){cancelArtworkRepair();lyrics.stop();artwork.stopLoading();detachVideo();}
+        if(screen==Screen.NOW&&destination!=Screen.NOW){cancelPlayingLink();cancelArtworkRepair();lyrics.stop();artwork.stopLoading();detachVideo();}
         if(!moving.isEmpty()&&destination!=Screen.QUEUE)cancelMove();
         screen=destination;updateVideoVisibility();mini.setVisibility(destination==Screen.NOW?View.GONE:View.VISIBLE);
         status.setVisibility(View.VISIBLE);
@@ -780,6 +793,49 @@ public final class NativeTvActivity extends Activity {
     private void navigateSearch(String query,SearchKind kind){
         rememberNavigation();selectSearchKind(kind,false);search.setText(query);show(Screen.SEARCH,false);runSearch();
     }
+    private NativeCollection playingTarget(NativeCollection.Kind kind){
+        NativeCollection previous=kind==NativeCollection.Kind.ARTIST?selectedArtist:selectedAlbum;
+        NativeCollection target=NowPlayingLink.target(playing,kind,previous);
+        return target!=null?target:NowPlayingLink.target(resolvedLinks,kind,previous);
+    }
+    private void cancelPlayingLink(){
+        if(pendingLinkEntry.isEmpty())return;
+        pendingLinkEntry="";
+        provider.cancelPending();
+        status.setText(lastError);
+    }
+    private void openPlayingLink(NativeCollection.Kind kind){
+        if(playing==null||screen!=Screen.NOW||fullscreen)return;
+        cancelPlayingLink();
+        NativeCollection direct=playingTarget(kind);
+        if(direct!=null){openCollection(direct);return;}
+        cancelArtworkRepair();
+        String entry=currentEntryId();
+        pendingLinkEntry=entry;
+        boolean artist=kind==NativeCollection.Kind.ARTIST;
+        String name=artist?playing.artist:playing.album;
+        status.setText(artist?"Finding artist…":"Finding album…");
+        provider.recordingLinks(playing,new NativeMusicProvider.Callback<NativeTrack>(){
+            private boolean current(){
+                return !destroyed&&resumed&&screen==Screen.NOW&&!fullscreen&&entry.equals(pendingLinkEntry)
+                        &&entry.equals(currentEntryId())&&controller!=null&&controller.getCurrentMediaItem()!=null
+                        &&entry.equals(controller.getCurrentMediaItem().mediaId);
+            }
+            public void onSuccess(NativeTrack linked){
+                if(!current())return;
+                pendingLinkEntry="";resolvedLinks=linked;
+                NativeCollection collection=playingTarget(kind);
+                if(collection!=null){openCollection(collection);return;}
+                status.setText(lastError);
+                dialog(artist?"No artist page linked":"No album page linked",
+                        new String[]{artist?"Search artists":"Search albums"},
+                        which->navigateSearch(name,artist?SearchKind.ARTISTS:SearchKind.ALBUMS));
+            }
+            public void onError(String message){
+                if(current()){pendingLinkEntry="";status.setText(message);}
+            }
+        });
+    }
     private void openCollection(NativeCollection collection){
         if(collection==null)return;rememberNavigation();
         if(collection.kind==NativeCollection.Kind.ARTIST){
@@ -840,6 +896,7 @@ public final class NativeTvActivity extends Activity {
         pendingArtworkRepair="";
     }
     private void maybeRepairMissingArtwork(){
+        if(!pendingLinkEntry.isEmpty())return;
         if(!foreground||destroyed||screen!=Screen.NOW||videoMode||controller==null
                 ||!controller.isPlaying()||playing==null||!playing.thumbnailUrl.isEmpty()
                 ||playing.album.isEmpty()||playing.artist.isEmpty()){
@@ -959,6 +1016,7 @@ public final class NativeTvActivity extends Activity {
         if(data!=null){
             String previousCurrent=currentEntryId();entries.clear();
             for(Bundle item:data){NativeTrack track=NativeTrack.fromBundle(item.getBundle("track"));if(track!=null)entries.add(new Entry(item.getString("entryId",""),track,item.getBoolean("current"),item.getBoolean("past")));}
+            if(!previousCurrent.equals(currentEntryId())){cancelPlayingLink();resolvedLinks=null;}
             if(!moving.isEmpty()&&!previousCurrent.equals(currentEntryId())){cancelMove();status.setText("The queue advanced. Move cancelled; choose the item again.");}
             if(moving.isEmpty())queueRows.refresh();
             playing=null;for(Entry entry:entries)if(entry.current){playing=entry.track;break;}
@@ -976,7 +1034,7 @@ public final class NativeTvActivity extends Activity {
         videoQuality=snapshot.getInt("videoQuality",videoQuality);
         String error=snapshot.getString("error","");if(error.isEmpty())error=actionError;lastError=error;
         if(!error.isEmpty()){status.setText(error);status.setVisibility(fullscreen?View.GONE:View.VISIBLE);}
-        else if(screen==Screen.NOW)status.setText("");
+        else if(screen==Screen.NOW&&pendingLinkEntry.isEmpty())status.setText("");
         textChanged(backgroundValue,background?"On":"Off");
         textChanged(shuffleButton,shuffle?"Shuffle on":"Shuffle off");
         textChanged(repeatButton,repeat==Player.REPEAT_MODE_ONE?"Repeat one":repeat==Player.REPEAT_MODE_ALL?"Repeat all":"Repeat off");
@@ -995,6 +1053,25 @@ public final class NativeTvActivity extends Activity {
             requestSnapshot();
         },uiExecutor);
     }
+    private void updatePlayingLinks(){
+        boolean artist=playing!=null&&!playing.artist.isEmpty(),album=playing!=null&&!playing.album.isEmpty();
+        boolean lostFocus=(!artist&&artistLink.hasFocus())||(!album&&albumLink.hasFocus());
+        NativeCollection credit=artist?playingTarget(NativeCollection.Kind.ARTIST):null;
+        artistLink.bind(artist?playing.artist:"",credit==null?"":credit.thumbnailUrl);
+        albumLink.bind(album?playing.album:"",album?playing.thumbnailUrl:"");
+        View first=artist?artistLink:album?albumLink:play;
+        View last=album?albumLink:artist?artistLink:lyricsButton;
+        artistLink.setNextFocusUpId(lyricsButton.getId());
+        artistLink.setNextFocusDownId((album?albumLink:play).getId());
+        albumLink.setNextFocusUpId((artist?artistLink:lyricsButton).getId());
+        albumLink.setNextFocusDownId(play.getId());
+        for(int i=0;i<nowControls.getChildCount();i++)nowControls.getChildAt(i).setNextFocusUpId(last.getId());
+        for(int i=0;i<nowHeader.getChildCount();i++){
+            View button=nowHeader.getChildAt(i);
+            if(button.isFocusable())button.setNextFocusDownId(first.getId());
+        }
+        if(lostFocus&&screen==Screen.NOW&&!fullscreen)focusTarget(first);
+    }
     private void updateNow(){
         if(nowTitle==null)return;
         if(!videoMode)dismissQualityDialog();
@@ -1003,18 +1080,12 @@ public final class NativeTvActivity extends Activity {
         fullScreenButton.setVisibility(videoMode&&playing!=null?View.VISIBLE:View.GONE);
         fullScreenButton.setEnabled(controller!=null&&playing!=null);
         qualityButton.setVisibility(videoMode&&playing!=null?View.VISIBLE:View.GONE);qualityButton.setEnabled(controller!=null);
-        textChanged(nowTitle,playing==null?"Choose a song in Search":playing.title+(playing.artist.isEmpty()?"":" · "+playing.artist)
-                +(playing.type.label.isEmpty()?"":" · "+playing.type.label));
+        textChanged(nowTitle,playing==null?"Choose a song in Search":playing.title);
         textChanged(lyricsButton,lyricsShown?"Hide lyrics":"Lyrics");lyricsButton.setSelected(lyricsShown);
         textChanged(modeButton,videoMode?"Audio":"Video");
         textChanged(qualityButton,videoQuality==0?"Quality · Auto":"Quality · "+videoQuality+"p");
         lyrics.setVisibility(lyricsShown&&!fullscreen?View.VISIBLE:View.GONE);
-        for(int i=0;i<nowHeader.getChildCount();i++){
-            View button=nowHeader.getChildAt(i);
-            if(button.isFocusable())button.setNextFocusDownId(lyricsShown?View.NO_ID:play.getId());
-        }
-        int width=lyricsShown&&!fullscreen?dp(280):ViewGroup.LayoutParams.MATCH_PARENT;
-        if(nowIdentity.getLayoutParams().width!=width){nowIdentity.getLayoutParams().width=width;nowIdentity.requestLayout();}
+        updatePlayingLinks();
         sizeMediaFrame();
         updateLyrics();
         artwork.setVisibility(videoMode?View.GONE:View.VISIBLE);video.setVisibility(videoMode?View.VISIBLE:View.GONE);
@@ -1027,8 +1098,17 @@ public final class NativeTvActivity extends Activity {
         if(mediaStage==null||mediaStage.getWidth()<1||mediaStage.getHeight()<1)return;
         int width=videoMode?mediaStage.getWidth():Math.min(mediaStage.getWidth(),mediaStage.getHeight());
         int height=videoMode?mediaStage.getHeight():width;
-        FrameLayout.LayoutParams bounds=(FrameLayout.LayoutParams)artFrame.getLayoutParams();
-        if(bounds.width!=width||bounds.height!=height){bounds.width=width;bounds.height=height;bounds.gravity=Gravity.CENTER;artFrame.setLayoutParams(bounds);}
+        boolean split=videoMode&&lyricsShown&&!fullscreen;
+        int picture=split?Math.min(width*9/16,height*2/5):height;
+        placeMedia(artFrame,width,picture,split?Gravity.TOP|Gravity.CENTER_HORIZONTAL:Gravity.CENTER);
+        if(lyricsShown&&!fullscreen)placeMedia(lyrics,width,split?height-picture:height,
+                split?Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL:Gravity.CENTER);
+    }
+    private void placeMedia(View view,int width,int height,int gravity){
+        FrameLayout.LayoutParams bounds=(FrameLayout.LayoutParams)view.getLayoutParams();
+        if(bounds.width!=width||bounds.height!=height||bounds.gravity!=gravity){
+            bounds.width=width;bounds.height=height;bounds.gravity=gravity;view.setLayoutParams(bounds);
+        }
     }
     private void updateLyrics(){
         boolean visible=screen==Screen.NOW&&lyricsShown&&resumed&&foreground&&!fullscreen;
@@ -1052,7 +1132,8 @@ public final class NativeTvActivity extends Activity {
         fitVideoFrame();
         String state=!lastError.isEmpty()?lastError:controller.getPlayerError()!=null?"Playback interrupted · Retry or choose another track."
                 :controller.getPlaybackState()==Player.STATE_BUFFERING?"Getting your music ready…"
-                :playing==null?"":controller.isPlaying()?(videoMode?"VIDEO":"AUDIO"):"PAUSED";
+                :playing==null?"Nothing playing":(playing.type.label.isEmpty()?"Track":playing.type.label)
+                +(running?"":" · Paused");
         if(videoMode&&playing!=null&&lastError.isEmpty()&&controller.getPlayerError()==null)state+=" · "+videoQualityStatus();
         textChanged(playbackState,state);
         if(resumed&&screen==Screen.NOW&&lyricsShown&&!fullscreen)lyrics.updateClock();
@@ -1117,7 +1198,7 @@ public final class NativeTvActivity extends Activity {
     }
     private void enterFullscreen(){
         if(fullscreen||!foreground||screen!=Screen.NOW||!videoMode||playing==null||controller==null)return;
-        fullscreen=true;previousSystemUi=getWindow().getDecorView().getSystemUiVisibility();
+        cancelPlayingLink();fullscreen=true;previousSystemUi=getWindow().getDecorView().getSystemUiVisibility();
         fullscreenWasPlaying=controller.isPlaying();fullscreenHadError=fullscreenHasError();
         applyFullscreenLayout();lyrics.stop();artwork.stopLoading();updateNow();updateTransport();showFullscreenControls(true);
     }
@@ -1133,7 +1214,7 @@ public final class NativeTvActivity extends Activity {
         int side=fullscreen?0:dp(26);
         content.setPadding(side,fullscreen?0:dp(20),side,0);
         root.setBackgroundColor(fullscreen?android.graphics.Color.BLACK:NativeUi.BG);
-        for(View view:new View[]{header,nav,nowHeader,playbackState,nowControls,nowProgress})view.setVisibility(fullscreen?View.GONE:View.VISIBLE);
+        for(View view:new View[]{header,nav,nowHeader,nowIdentity})view.setVisibility(fullscreen?View.GONE:View.VISIBLE);
         mini.setVisibility(screen==Screen.NOW?View.GONE:View.VISIBLE);
         status.setVisibility(fullscreen?View.GONE:View.VISIBLE);
         lyrics.setVisibility(!fullscreen&&lyricsShown?View.VISIBLE:View.GONE);
@@ -1169,7 +1250,8 @@ public final class NativeTvActivity extends Activity {
     }
     private void updateFullscreenTransport(String progressText){
         if(!fullscreen||controller==null)return;
-        textChanged(fullscreenTitle,playing==null?"":nowTitle.getText().toString());
+        textChanged(fullscreenTitle,playing==null?"":playing.title+(playing.artist.isEmpty()?"":" · "+playing.artist)
+                +(playing.type.label.isEmpty()?"":" · "+playing.type.label));
         NativeUi.playing(fullscreenPlay,controller.isPlaying());
         if(fullscreenControlsVisible){
             textChanged(fullscreenTime,progressText);
@@ -1328,7 +1410,12 @@ public final class NativeTvActivity extends Activity {
         RecyclerView list=visibleList();
         if(list!=null&&state.scroll!=null&&list.getLayoutManager()!=null)list.getLayoutManager().onRestoreInstanceState(state.scroll);
         if(state.position>=0&&list!=null)restoreRowFocus(list,state.position,state.action,0);
-        else if(state.focus!=null)content.post(()->{if(state.focus.isShown())focusTarget(state.focus);else content.requestFocus(View.FOCUS_DOWN);});
+        else if(state.focus!=null)content.post(()->{
+            if(screen!=state.screen)return;
+            if(state.focus.isShown())focusTarget(state.focus);
+            else if(screen==Screen.NOW)focusTarget(play);
+            else content.requestFocus(View.FOCUS_DOWN);
+        });
         if(!state.loaded){if(screen==Screen.SEARCH&&!state.query.trim().isEmpty())runSearch();else if(screen==Screen.ARTIST)loadArtist();else if(screen==Screen.ALBUM)loadAlbum();}
     }
     private void restoreRowFocus(RecyclerView list,int position,boolean actions,int attempt){
@@ -1507,7 +1594,7 @@ public final class NativeTvActivity extends Activity {
     @Override protected void onPause(){
         if(phones!=null)phones.close();
         cancelArtistPlay();
-        resumed=false;refreshPreloads();main.removeCallbacks(tick);lyrics.stop();covers.setRunning(false);
+        cancelPlayingLink();resumed=false;refreshPreloads();main.removeCallbacks(tick);lyrics.stop();covers.setRunning(false);
         super.onPause();
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
@@ -1641,6 +1728,7 @@ public final class NativeTvActivity extends Activity {
         return super.dispatchKeyEvent(event);
     }
     @Override public void onBackPressed(){
+        if(!pendingLinkEntry.isEmpty()){cancelPlayingLink();return;}
         if(fullscreen){if(fullscreenControlsVisible)hideFullscreenControls();else exitFullscreen(true);return;}
         if(!moving.isEmpty()){cancelMove();return;}
         if(!back.isEmpty()){forward.addLast(captureNavigation());restoreNavigation(back.removeLast());}

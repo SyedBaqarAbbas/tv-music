@@ -45,6 +45,8 @@ public final class NativeLyricsPanel extends LinearLayout {
 
     public NativeLyricsPanel(Context context,Clock clock){
         super(context);this.clock=clock;setOrientation(VERTICAL);
+        setPadding(dp(12),dp(6),dp(12),0);
+        setBackground(NativeUi.shape(context,0xd5080709,12,0));
         LinearLayout controls=new LinearLayout(context);
         controls.setGravity(android.view.Gravity.CENTER_VERTICAL);
         title=NativeUi.line(context,"Lyrics",14,NativeUi.SCREEN);NativeUi.heading(title);
@@ -59,11 +61,10 @@ public final class NativeLyricsPanel extends LinearLayout {
         controls.addView(again,action);addView(controls,new LayoutParams(-1,dp(40)));
         list=new RecyclerView(context);list.setLayoutManager(new LinearLayoutManager(context));
         list.setAdapter(adapter);list.setItemAnimator(null);
-        list.setPadding(dp(12),dp(12),dp(12),dp(12));
-        list.setBackground(NativeUi.shape(context,NativeUi.PANEL,12,NativeUi.LINE));
+        list.setPadding(0,dp(4),0,dp(4));
         addView(list,new LayoutParams(-1,0,1));
         status=NativeUi.text(context,"Play a track to see lyrics.",12,NativeUi.MUTED);status.setMaxLines(3);
-        addView(status,new LayoutParams(-1,dp(56)));
+        addView(status,new LayoutParams(-1,dp(46)));
         setFollowing(true);
     }
     private int dp(int value){return NativeUi.dp(getContext(),value);}
