@@ -26,7 +26,6 @@ import androidx.media3.exoplayer.drm.DrmSessionManagerProvider;
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
 import androidx.media3.exoplayer.source.MediaSource;
-import androidx.media3.exoplayer.source.MergingMediaSource;
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
 import dev.ytmusictv.nativeapp.model.NativeStreamResolver;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
@@ -88,11 +87,9 @@ public final class NativePlaybackEngine implements AutoCloseable {
                 NativeTrack track = NativeTrack.fromBundle(item.mediaMetadata.extras);
                 if (track == null) throw new IllegalArgumentException("Queue entry has no track metadata");
                 long epoch = sourceEpoch;
-                MediaSource audio = new ResolvingMediaSource(NativePlaybackEngine.this.context, item, track,
-                        resolver, resolutions, false, 0);
                 MediaSource picture = new OptionalVideoSource(item,
-                        () -> new ResolvingMediaSource(NativePlaybackEngine.this.context, item, track,
-                                resolver, resolutions, true, videoQuality),
+                        () -> new ResolvingMediaSource(NativePlaybackEngine.this.context, item, resolutions,
+                                () -> resolver.resolve(track, true, videoQuality), null),
                         () -> main.post(() -> {
                             if (closed || epoch != sourceEpoch || !video || !item.mediaId.equals(currentId())) return;
                             video = false;
@@ -100,7 +97,8 @@ public final class NativePlaybackEngine implements AutoCloseable {
                             applyVideoSelection();
                             signal();
                         }));
-                return new MergingMediaSource(true, audio, picture);
+                return new ResolvingMediaSource(NativePlaybackEngine.this.context, item, resolutions,
+                        () -> resolver.resolve(track, false, videoQuality), picture);
             }
         };
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this.context)

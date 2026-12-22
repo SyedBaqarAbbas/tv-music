@@ -1,13 +1,16 @@
 package dev.ytmusictv.nativeapp.playback;
 
 import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
 
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Looper;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.Player;
+import androidx.media3.common.Timeline;
 import androidx.media3.datasource.ByteArrayDataSource;
 import androidx.media3.decoder.DecoderInputBuffer;
 import androidx.media3.exoplayer.FormatHolder;
@@ -23,7 +26,11 @@ import androidx.media3.exoplayer.trackselection.ExoTrackSelection;
 import androidx.media3.exoplayer.trackselection.FixedTrackSelection;
 import androidx.media3.exoplayer.upstream.DefaultAllocator;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
+import dev.ytmusictv.nativeapp.model.PlaybackSource;
 import java.io.IOException;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -56,6 +63,29 @@ public class VideoSwitchTest {
                     assertEquals(Player.STATE_IDLE, engine.player.getPlaybackState());
                 }
             }
+        }
+    }
+
+    @Test public void muxedRecordingUsesOneSourceForBothTracks() throws Exception {
+        ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(1));
+        String url = "https://example.invalid/combined.mp4";
+        MediaSource extraVideo = new WrappingMediaSource(new SilenceMediaSource(60_000_000)) {
+            @Override protected void prepareSourceInternal() { fail("Muxed playback opened a second source"); }
+        };
+        MediaSource source = new ResolvingMediaSource(RuntimeEnvironment.getApplication(), MediaItem.EMPTY, worker,
+                () -> new PlaybackSource("", url, "", "video/mp4", null, 0), extraVideo);
+        Timeline.Window window = new Timeline.Window();
+        MediaSource.MediaSourceCaller caller = (sender, timeline) -> timeline.getWindow(0, window);
+        try {
+            // Preparing the timeline does not fetch any bytes until a period is created.
+            source.prepareSource(caller, null, PlayerId.UNSET);
+            worker.submit(() -> { }).get(5, TimeUnit.SECONDS);
+            shadowOf(Looper.getMainLooper()).idle();
+            source.maybeThrowSourceInfoRefreshError();
+            assertEquals(Uri.parse(url), window.mediaItem.localConfiguration.uri);
+        } finally {
+            source.releaseSource(caller);
+            worker.shutdownNow();
         }
     }
 

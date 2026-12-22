@@ -13,11 +13,11 @@ import androidx.media3.exoplayer.source.CompositeMediaSource;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.source.MediaPeriod;
 import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.exoplayer.source.MergingMediaSource;
 import androidx.media3.exoplayer.upstream.Allocator;
-import dev.ytmusictv.nativeapp.model.NativeStreamResolver;
-import dev.ytmusictv.nativeapp.model.NativeTrack;
 import dev.ytmusictv.nativeapp.model.PlaybackSource;
 import java.io.IOException;
+import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
 
@@ -26,20 +26,21 @@ import java.util.concurrent.ThreadPoolExecutor;
 final class ResolvingMediaSource extends CompositeMediaSource<Void> {
     private final Context context;
     private final MediaItem item;
-    private final NativeTrack track;
-    private final NativeStreamResolver resolver;
     private final ThreadPoolExecutor worker;
-    private final boolean video;
-    private final int videoQuality;
+    private final Callable<PlaybackSource> resolve;
+    private final MediaSource optionalVideo;
     private MediaSource child;
     private Future<?> pending;
     private IOException failure;
     private long generation;
 
-    ResolvingMediaSource(Context context, MediaItem item, NativeTrack track, NativeStreamResolver resolver,
-            ThreadPoolExecutor worker, boolean video, int videoQuality) {
-        this.context = context; this.item = item; this.track = track; this.resolver = resolver;
-        this.worker = worker; this.video = video; this.videoQuality = videoQuality;
+    ResolvingMediaSource(Context context, MediaItem item, ThreadPoolExecutor worker,
+            Callable<PlaybackSource> resolve, MediaSource optionalVideo) {
+        this.context = context;
+        this.item = item;
+        this.worker = worker;
+        this.resolve = resolve;
+        this.optionalVideo = optionalVideo;
     }
     @Override public MediaItem getMediaItem() { return item; }
 
@@ -50,11 +51,11 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
         try {
             pending = worker.submit(() -> {
                 try {
-                    PlaybackSource source = resolver.resolve(track, video, videoQuality);
+                    PlaybackSource source = resolve.call();
                     // Avoid preparing a URL that is already expired or about to expire.
                     if (source != null && source.expiresAtMillis > 0
                             && source.expiresAtMillis <= System.currentTimeMillis() + 5000) {
-                        source = resolver.resolve(track, video, videoQuality);
+                        source = resolve.call();
                     }
                     final PlaybackSource resolved = source;
                     if (Thread.currentThread().isInterrupted()) return;
@@ -66,9 +67,13 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
                                     .setConnectTimeoutMs(10000).setReadTimeoutMs(15000)
                                     .setAllowCrossProtocolRedirects(false).setDefaultRequestProperties(resolved.headers);
                             DefaultMediaSourceFactory factory = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(context, http));
-                            MediaItem stream = video ? sourceItem(resolved.videoUrl, resolved.videoMimeType)
-                                    : sourceItem(resolved.audioUrl, resolved.audioMimeType);
-                            child = factory.createMediaSource(stream);
+                            if (optionalVideo != null && !resolved.audioUrl.isEmpty()) {
+                                MediaSource audio = factory.createMediaSource(sourceItem(resolved.audioUrl, resolved.audioMimeType));
+                                child = new MergingMediaSource(true, audio, optionalVideo);
+                            } else {
+                                // A muxed recording already has both tracks. Let Media3 switch video in place.
+                                child = factory.createMediaSource(sourceItem(resolved.videoUrl, resolved.videoMimeType));
+                            }
                             prepareChildSource(null, child);
                         } catch (Exception error) { failure = safeFailure(error); }
                     });
