@@ -45,7 +45,7 @@ import java.util.concurrent.TimeUnit;
 public final class NativePlaybackEngine implements AutoCloseable {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
-    private final NativeStreamResolver resolver;
+    private static final String VIDEO_UNAVAILABLE = "Video unavailable for this recording. Staying in audio mode.";
     private final ThreadPoolExecutor resolutions = new ThreadPoolExecutor(1, 1, 15,
             TimeUnit.SECONDS, new ArrayBlockingQueue<>(2), new ThreadPoolExecutor.AbortPolicy());
     private final QueueCheckpoint storage;
@@ -55,7 +55,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
     private List<String> traversal = new ArrayList<>();
     private boolean shuffle, background, foreground, closed;
     private boolean videoVisible;
-    private volatile boolean video;
+    private boolean video;
     private volatile int videoQuality;
     private volatile long sourceEpoch;
     private String error = "";
@@ -76,7 +76,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
     };
 
     public NativePlaybackEngine(Context context, NativeStreamResolver resolver) {
-        this.context = context.getApplicationContext(); this.resolver = resolver;
+        this.context = context.getApplicationContext();
         storage = new QueueCheckpoint(context);
         resolutions.allowCoreThreadTimeOut(true);
         MediaSource.Factory sources = new MediaSource.Factory() {
@@ -87,17 +87,22 @@ public final class NativePlaybackEngine implements AutoCloseable {
                 NativeTrack track = NativeTrack.fromBundle(item.mediaMetadata.extras);
                 if (track == null) throw new IllegalArgumentException("Queue entry has no track metadata");
                 long epoch = sourceEpoch;
-                return new ResolvingMediaSource(NativePlaybackEngine.this.context, item, track,
-                        NativePlaybackEngine.this.resolver, resolutions, () -> video, () -> videoQuality, () -> main.post(() -> {
+                MediaSource picture = new OptionalVideoSource(item,
+                        () -> new ResolvingMediaSource(NativePlaybackEngine.this.context, item, resolutions,
+                                () -> resolver.resolve(track, true, videoQuality), null),
+                        () -> main.post(() -> {
                             if (closed || epoch != sourceEpoch || !video || !item.mediaId.equals(currentId())) return;
-                            video = false; error = "Video is unavailable for this recording. Audio is playing.";
-                            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
-                                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build());
+                            video = false;
+                            error = VIDEO_UNAVAILABLE;
+                            applyVideoSelection();
                             signal();
                         }));
+                return new ResolvingMediaSource(NativePlaybackEngine.this.context, item, resolutions,
+                        () -> resolver.resolve(track, false, videoQuality), picture);
             }
         };
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this.context)
+                .setAllowedVideoJoiningTimeMs(OptionalVideoSource.JOIN_TIMEOUT_MS + 2000)
                 .setEnableDecoderFallback(false)
                 .setMediaCodecSelector((mime, secure, tunneling) -> {
                     List<MediaCodecInfo> codecs = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling);
@@ -360,8 +365,9 @@ public final class NativePlaybackEngine implements AutoCloseable {
     private void setVideo(boolean wanted) {
         if (video == wanted) return;
         video = wanted;
+        if (wanted && VIDEO_UNAVAILABLE.equals(error)) error = "";
+        // Media3 retains the selected audio stream and joins video at the running clock.
         applyVideoSelection();
-        rebuildCurrent();
     }
     private void applyVideoSelection() {
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()

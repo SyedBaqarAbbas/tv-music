@@ -19,6 +19,7 @@ import java.net.URI;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 
 /** Native stream extraction through GPL-3.0-or-later NewPipeExtractor; no website player. */
 public final class YouTubeStreamResolver implements NativeStreamResolver {
@@ -48,23 +49,30 @@ public final class YouTubeStreamResolver implements NativeStreamResolver {
         if (track == null || !track.videoId.matches("[A-Za-z0-9_-]{11}")) throw new IOException("Invalid track identity.");
         StreamExtractor extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=" + track.videoId);
         extractor.fetchPage();
-        AudioStream audio = chooseAudio(extractor.getAudioStreams());
+        return selectSource(extractor.getAudioStreams(), video, maximumVideoHeight,
+                extractor::getVideoStreams, extractor::getVideoOnlyStreams);
+    }
+
+    static PlaybackSource selectSource(List<AudioStream> audioStreams, boolean video, int maximumVideoHeight,
+            Callable<List<VideoStream>> muxed, Callable<List<VideoStream>> videoOnly) throws Exception {
+        AudioStream audio = chooseAudio(audioStreams);
         Map<String, String> headers = new HashMap<>();
         headers.put("User-Agent", ProviderHttp.USER_AGENT);
         headers.put("Referer", "https://www.youtube.com/");
-        if (!video) {
-            if (audio == null) throw new IOException("No playable audio source is available for this recording.");
+        if (!video && audio != null) {
             return new PlaybackSource(audio.getContent(), "", mime(audio, "audio/mp4"), "",
                     headers, expires(audio.getContent()));
         }
-        VideoStream picture = chooseVideo(extractor.getVideoStreams(), extractor.getVideoOnlyStreams(),
+        // A combined stream may be the only source of audio, even in audio mode.
+        VideoStream picture = chooseVideo(muxed.call(), audio == null ? null : videoOnly.call(),
                 maximumVideoHeight, audio != null, new HardwareVideoSupport(), new LegacyVp9Probe());
         if (picture != null && !picture.isVideoOnly()) {
             // A muxed source already contains audio: the player must not merge a duplicate.
             return new PlaybackSource("", picture.getContent(), "", mime(picture, "video/mp4"),
                     headers, expires(picture.getContent()));
         }
-        if (picture == null || audio == null) throw new IOException("Video is unavailable for this recording. Audio can still play.");
+        if (audio == null) throw new IOException("No playable audio source is available for this recording.");
+        if (picture == null) throw new IOException("Video is unavailable for this recording. Audio can still play.");
         return new PlaybackSource(audio.getContent(), picture.getContent(), mime(audio, "audio/mp4"),
                 mime(picture, "video/mp4"), headers, Math.min(expires(audio.getContent()), expires(picture.getContent())));
     }
