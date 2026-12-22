@@ -12,6 +12,9 @@ import org.json.JSONObject;
 
 /** TV-local catalogue entries, independent of the queue and the signed-in account. */
 final class TvFavourites {
+    static final Comparator<NativeTrack> ORDER = Comparator
+            .comparing((NativeTrack t) -> t.title, String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(t -> t.artist, String.CASE_INSENSITIVE_ORDER).thenComparing(t -> t.videoId);
     private final SharedPreferences records;
 
     TvFavourites(Context context) {
@@ -43,8 +46,7 @@ final class TvFavourites {
                 if (track.videoId.equals(entry.getKey())) tracks.add(track);
             } catch (JSONException ignored) { /* A bad row must not hide the rest of the list. */ }
         }
-        tracks.sort(Comparator.comparing((NativeTrack t) -> t.title, String.CASE_INSENSITIVE_ORDER)
-                .thenComparing(t -> t.artist, String.CASE_INSENSITIVE_ORDER).thenComparing(t -> t.videoId));
+        tracks.sort(ORDER);
         return tracks;
     }
 }

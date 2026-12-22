@@ -61,6 +61,10 @@ public class NowPlayingControlsTest {
             Button heart = getField(app, "heart");
             ArrayList<NativeTrack> liked = getField(app, "library");
             TvFavourites saved = getField(app, "favourites");
+            Button tab = getField(app, "favouritesTab");
+            tab.performClick();
+            RecyclerView grid = getField(app, "libraryList");
+            assertEquals(0, grid.getAdapter().getItemCount());
             snapshot(app, "song_id_100", Player.REPEAT_MODE_OFF);
             NativeTrack original = getField(app, "playing");
             heart.performClick();
@@ -69,6 +73,7 @@ public class NowPlayingControlsTest {
             assertEquals("https://music.youtube.com/youtubei/v1/like/like?prettyPrint=false", MusicHttpShadow.url);
             assertEquals(original.videoId, new JSONObject(MusicHttpShadow.body).getJSONObject("target").getString("videoId"));
             assertTrue(saved.contains(original));
+            assertEquals(1, grid.getAdapter().getItemCount());
             assertEquals(original.videoId, liked.get(0).videoId);
             assertFalse(heart.isSelected());
             snapshot(app, original.videoId, Player.REPEAT_MODE_OFF);
@@ -77,6 +82,7 @@ public class NowPlayingControlsTest {
             assertTrue(MusicHttpShadow.url.contains("/like/removelike?"));
             assertTrue(liked.isEmpty());
             assertFalse(saved.contains(original));
+            assertEquals(0, grid.getAdapter().getItemCount());
             MusicHttpShadow.reject = true;
             heart.performClick();
             awaitWrite(app);

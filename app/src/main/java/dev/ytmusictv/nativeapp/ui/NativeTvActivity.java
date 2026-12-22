@@ -75,6 +75,7 @@ import java.util.concurrent.Executor;
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
 public final class NativeTvActivity extends Activity {
     private enum Screen { HOME, SEARCH, ARTIST, ALBUM, NOW, QUEUE, ACCOUNT, PREFERENCES, GUIDE }
+    private enum FavouriteTarget { TV, ACCOUNT, BOTH }
     private enum SearchKind {
         SONGS, VIDEOS, ARTISTS, ALBUMS;
         boolean tracks(){return this==SONGS||this==VIDEOS;}
@@ -95,7 +96,7 @@ public final class NativeTvActivity extends Activity {
     private NativeMusicProvider provider,likeWriter;
     private TvFavourites favourites;
     private Button heart,likedTab,favouritesTab;
-    private final TrackRows favouriteRows=new TrackRows(new ArrayList<>());
+    private TrackRows favouriteRows;
     private MediaController controller;
     private ListenableFuture<MediaController> connection;
     private LinearLayout root,nav,mini,header,nowHeader,nowIdentity,nowControls;
@@ -333,16 +334,11 @@ public final class NativeTvActivity extends Activity {
     private void showFavourites(boolean local){
         favouritesTab.setSelected(local);
         likedTab.setSelected(!local);
-        if(local)refreshFavourites();
+        if(local&&favouriteRows==null)favouriteRows=new TrackRows(favourites.tracks());
         TrackRows rows=local?favouriteRows:libraryRows;
         if(libraryList.getAdapter()!=rows)libraryList.setAdapter(rows);
         updateHome();
         status.setText(rows.getItemCount()>0?"Hold OK on a song for actions":"");
-    }
-    private void refreshFavourites(){
-        favouriteRows.tracks.clear();
-        favouriteRows.tracks.addAll(favourites.tracks());
-        favouriteRows.notifyDataSetChanged();
     }
     private void updateHome(){
         boolean local=favouritesTab.isSelected();
@@ -1028,26 +1024,27 @@ public final class NativeTvActivity extends Activity {
         if(playing==null)return;
         boolean saved=favourites.contains(playing);
         if(!saved&&accountLiked(playing)){favouriteOptions();return;}
-        changeFavourite(playing,!saved,true,true);
+        changeFavourite(playing,!saved,FavouriteTarget.BOTH);
     }
     private void favouriteOptions(){
         NativeTrack track=playing;if(track==null)return;
         boolean saved=favourites.contains(track),liked=accountLiked(track);
         dialog(track.title,new String[]{saved?"Remove from TV Favourites":"Save to TV Favourites",
                 liked?"Remove from Liked Songs":"Like on YouTube Music"},which->
-                changeFavourite(track,which==0?!saved:!liked,which==0,which==1));
+                changeFavourite(track,which==0?!saved:!liked,which==0?FavouriteTarget.TV:FavouriteTarget.ACCOUNT));
     }
     private void favouriteNotice(String message){
         if(resumed)Toast.makeText(this,message,Toast.LENGTH_SHORT).show();
     }
-    private void changeFavourite(NativeTrack track,boolean add,boolean local,boolean account){
-        if(likeWriter!=null){favouriteNotice("Finishing the previous change…");return;}
+    private void changeFavourite(NativeTrack track,boolean add,FavouriteTarget target){
+        if(target!=FavouriteTarget.TV&&likeWriter!=null){favouriteNotice("Finishing the previous change…");return;}
+        boolean local=target!=FavouriteTarget.ACCOUNT;
         String change=add?"Saved to TV Favourites":"Removed from TV Favourites";
         if(local){
             favourites.set(track,add);
-            if(favouritesTab.isSelected())refreshFavourites();
+            if(favouriteRows!=null)favouriteRows.updateSaved(track,add);
             updateHeart();updateHome();
-            if(!account){favouriteNotice(change);return;}
+            if(target==FavouriteTarget.TV){favouriteNotice(change);return;}
         }
         // Navigation cancels catalogue lookups. Keep this user-initiated write separate.
         likeWriter=new NativeMusicProvider(main,NativeTvActivity::musicCookies);
@@ -1059,9 +1056,7 @@ public final class NativeTvActivity extends Activity {
                     return;
                 }
                 libraryGeneration++;
-                library.removeIf(song->song.videoId.equals(track.videoId));
-                if(add)library.add(0,track);
-                libraryRows.notifyDataSetChanged();
+                libraryRows.updateSaved(track,add);
                 libraryMessage=library.isEmpty()?"No liked songs yet.":"Liked songs · "+library.size()+" tracks";
                 libraryNeedsRefresh=true;
                 updateHome();updateHeart();
@@ -1725,7 +1720,9 @@ public final class NativeTvActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(request==REQUEST_SIGN_IN){
             closeLikeWriter();
-            libraryGeneration++;library.clear();libraryRows.notifyDataSetChanged();updateHeart();
+            libraryGeneration++;
+            int count=library.size();
+            library.clear();libraryRows.notifyItemRangeRemoved(0,count);updateHeart();
             provider.invalidateAccount();
             libraryNeedsRefresh=true;
             if(screen==Screen.HOME||screen==Screen.ACCOUNT)loadLibrary();
@@ -1968,6 +1965,17 @@ public final class NativeTvActivity extends Activity {
         private boolean loadingMore;
         private long request;
         TrackRows(List<NativeTrack> tracks){this.tracks=tracks;}
+        void updateSaved(NativeTrack track,boolean saved){
+            int at=0;
+            for(int i=0;i<tracks.size();i++){
+                if(this==favouriteRows&&TvFavourites.ORDER.compare(tracks.get(i),track)<0)at++;
+                if(!tracks.get(i).videoId.equals(track.videoId))continue;
+                if(!saved){tracks.remove(i);notifyItemRemoved(i);}
+                return;
+            }
+            if(!saved)return;
+            tracks.add(at,track);notifyItemInserted(at);
+        }
         void setPage(NativeSongPage songs){
             request++;loadingMore=false;page=songs;
             tracks.clear();
