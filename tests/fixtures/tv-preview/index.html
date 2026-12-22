@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Music for TV — Android TV App</title>
+  <link rel="stylesheet" href="native.css" />
+</head>
+<body>
+  <div class="tv-stage">
+    <div class="tv-frame" role="application" aria-label="Music for TV Android TV App">
+      <!-- Sign-in / Window Header -->
+      <header class="tv-window-header">
+        <div class="brand-lockup">
+          <svg class="app-mark" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2" y="2" width="20" height="20" rx="5" fill="#eeeeee" />
+            <rect x="6" y="10" width="2" height="8" rx="1" fill="#080709" />
+            <rect x="9.5" y="6" width="2" height="12" rx="1" fill="#080709" />
+            <rect x="13" y="8" width="2" height="10" rx="1" fill="#080709" />
+            <rect x="16.5" y="12" width="2" height="6" rx="1" fill="#080709" />
+          </svg>
+          <span class="brand-title">Music for TV</span>
+        </div>
+        <div class="header-meta">
+          <span>Offline preview · No audio</span>
+          <button class="header-badge" data-focusable id="headerSignInBtn" onclick="navigateTo('account')">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
+            <span id="headerAccountLabel">Sign in</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="tv-body">
+        <!-- Collapsible Navigation Rail -->
+        <nav class="tv-nav" id="tvNav" aria-label="Main navigation">
+          <div class="nav-group">
+            <button class="nav-item active" data-focusable data-screen="home" onclick="navigateTo('home')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+              <span class="nav-label">Home</span>
+            </button>
+            <button class="nav-item" data-focusable data-screen="search" onclick="navigateTo('search')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+              <span class="nav-label">Search</span>
+            </button>
+            <button class="nav-item" data-focusable data-screen="now-playing" onclick="navigateTo('now-playing')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+              <span class="nav-label">Now Playing</span>
+            </button>
+            <button class="nav-item" data-focusable data-screen="queue" onclick="navigateTo('queue')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="14" y2="18"/></svg>
+              <span class="nav-label">Queue</span>
+            </button>
+            <button class="nav-item" data-focusable data-screen="artist" onclick="navigateTo('artist')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+              <span class="nav-label">Artist</span>
+            </button>
+            <button class="nav-item" data-focusable data-screen="album" onclick="navigateTo('album')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>
+              <span class="nav-label">Album</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <button class="nav-item" data-focusable data-screen="preferences" onclick="navigateTo('preferences')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
+              <span class="nav-label">Preferences</span>
+            </button>
+            <button class="nav-item" data-focusable data-screen="remote-guide" onclick="navigateTo('remote-guide')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="9" r="2"/></svg>
+              <span class="nav-label">Remote Guide</span>
+            </button>
+            <button class="nav-item" data-focusable id="collapseNavBtn" onclick="toggleNav()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              <span class="nav-label">Collapse</span>
+            </button>
+          </div>
+        </nav>
+
+        <!-- Navigable Full-Screen 16:9 Views -->
+        <main class="tv-screens" id="tvScreens">
+          <!-- 1. HOME SCREEN -->
+          <section class="screen active" id="screen-home">
+            <div class="screen-header">
+              <div>
+                <h1 class="screen-title">Home</h1>
+                <p class="screen-subtitle">Your music on this TV</p>
+              </div>
+              <div class="action-row">
+                <button class="btn" data-focusable onclick="navigateTo('search')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+                  Find music
+                </button>
+                <button class="btn" data-focusable onclick="showToast('Library refreshed')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                  Refresh
+                </button>
+                <button class="btn" data-focusable onclick="navigateTo('queue')">Resume saved queue</button>
+              </div>
+            </div>
+
+            <div class="home-banner">
+              <img src="covers/0.jpg" alt="Open skies album cover" />
+              <div class="home-banner-info">
+                <h2>Open skies</h2>
+                <p>TV Music Demo · Demo track</p>
+                <div class="action-row">
+                  <button class="btn btn-primary" data-focusable onclick="playDemoTrack()">Play Now</button>
+                  <button class="btn" data-focusable onclick="openTrackActions('Open skies', 'TV Music Demo')">Track Actions</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="section-label">Liked Songs</div>
+            <div class="card-grid">
+              <button class="media-card" data-focusable onclick="playDemoTrack()">
+                <img src="covers/1.jpg" alt="Open skies" />
+                <div class="media-title">Open skies</div>
+                <div class="media-meta">TV Music Demo</div>
+              </button>
+              <button class="media-card" data-focusable onclick="navigateTo('album')">
+                <img src="covers/2.jpg" alt="Air Mail" />
+                <div class="media-title">Air Mail</div>
+                <div class="media-meta">The Postal Service</div>
+              </button>
+              <button class="media-card" data-focusable onclick="navigateTo('artist')">
+                <img src="covers/3.jpg" alt="Reptiles" />
+                <div class="media-title">Reptiles</div>
+                <div class="media-meta">The Postal Service</div>
+              </button>
+              <button class="media-card" data-focusable onclick="navigateTo('album')">
+                <img src="covers/4.jpg" alt="Dust" />
+                <div class="media-title">Dust</div>
+                <div class="media-meta">The Postal Service</div>
+              </button>
+            </div>
+          </section>
+
+          <!-- 2. SEARCH SCREEN -->
+          <section class="screen" id="screen-search">
+            <div class="screen-header">
+              <div>
+                <h1 class="screen-title">Search</h1>
+                <p class="screen-subtitle">Text or voice search across your library</p>
+              </div>
+            </div>
+
+            <div class="search-bar">
+              <div class="search-input-wrap">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+                <input data-focusable type="text" id="searchInput" placeholder="Search songs, artists, albums..." oninput="filterSearch()" />
+              </div>
+              <button class="btn" data-focusable onclick="openModal('listeningModal')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                Voice
+              </button>
+            </div>
+
+            <div class="pills-row">
+              <button class="pill active" data-focusable onclick="setSearchFilter(this, 'all')">All</button>
+              <button class="pill" data-focusable onclick="setSearchFilter(this, 'songs')">Songs</button>
+              <button class="pill" data-focusable onclick="setSearchFilter(this, 'artists')">Artists</button>
+              <button class="pill" data-focusable onclick="setSearchFilter(this, 'albums')">Albums</button>
+            </div>
+
+            <div class="list-stack" id="searchResults">
+              <div class="list-row" data-focusable data-type="songs" onclick="playDemoTrack()">
+                <img class="thumb-42" src="covers/12.jpg" alt="Open skies" />
+                <div class="row-main">
+                  <div class="row-title">Open skies</div>
+                  <div class="row-sub">Song · TV Music Demo</div>
+                </div>
+                <span class="chip">Play</span>
+              </div>
+              <div class="list-row" data-focusable data-type="artists" onclick="navigateTo('artist')">
+                <img class="thumb-42" src="covers/13.jpg" alt="The Postal Service" />
+                <div class="row-main">
+                  <div class="row-title">The Postal Service</div>
+                  <div class="row-sub">Artist · 4 releases</div>
+                </div>
+                <span class="chip">View</span>
+              </div>
+              <div class="list-row" data-focusable data-type="albums" onclick="navigateTo('album')">
+                <img class="thumb-42" src="covers/14.jpg" alt="Dust" />
+                <div class="row-main">
+                  <div class="row-title">Dust</div>
+                  <div class="row-sub">Album · 2014</div>
+                </div>
+                <span class="chip">Open</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- 3. ARTIST SCREEN -->
+          <section class="screen" id="screen-artist">
+            <div class="screen-header">
+              <div style="display:flex;align-items:center;gap:14px;">
+                <img src="covers/5.jpg" alt="The Postal Service" style="width:64px;height:64px;border-radius:8px;object-fit:cover;" />
+                <div>
+                  <h1 class="screen-title">The Postal Service</h1>
+                  <p class="screen-subtitle">Alternative · 4 releases</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="section-label">Releases</div>
+            <div class="list-stack">
+              <div class="list-row" data-focusable onclick="navigateTo('album')">
+                <img class="thumb-64" src="covers/6.jpg" alt="Reptiles" />
+                <div class="row-main">
+                  <div class="row-title">Reptiles</div>
+                  <div class="row-sub">2017 · Album</div>
+                </div>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); navigateTo('album')">Open</button>
+              </div>
+              <div class="list-row" data-focusable onclick="navigateTo('album')">
+                <img class="thumb-64" src="covers/7.jpg" alt="The Fragile Things" />
+                <div class="row-main">
+                  <div class="row-title">The Fragile Things (Live at the Henry Martin)</div>
+                  <div class="row-sub">2015 · Album</div>
+                </div>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); navigateTo('album')">Open</button>
+              </div>
+              <div class="list-row" data-focusable onclick="navigateTo('album')">
+                <img class="thumb-64" src="covers/8.jpg" alt="Dust" />
+                <div class="row-main">
+                  <div class="row-title">Dust</div>
+                  <div class="row-sub">2014 · Album</div>
+                </div>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); navigateTo('album')">Open</button>
+              </div>
+              <div class="list-row" data-focusable onclick="navigateTo('album')">
+                <img class="thumb-64" src="covers/9.jpg" alt="Air Mail" />
+                <div class="row-main">
+                  <div class="row-title">Air Mail</div>
+                  <div class="row-sub">2013 · Album</div>
+                </div>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); navigateTo('album')">Open</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4. ALBUM SCREEN -->
+          <section class="screen" id="screen-album">
+            <div class="screen-header">
+              <div style="display:flex;align-items:center;gap:16px;">
+                <img src="covers/10.jpg" alt="Open skies album" style="width:76px;height:76px;border-radius:8px;object-fit:cover;" />
+                <div>
+                  <h1 class="screen-title">Open skies</h1>
+                  <p class="screen-subtitle">TV Music Demo · 3 tracks</p>
+                </div>
+              </div>
+              <div class="action-row">
+                <button class="btn btn-primary" data-focusable onclick="playAlbum()">Play all</button>
+                <button class="btn" data-focusable onclick="queueAlbum(true)">Play next</button>
+                <button class="btn" data-focusable onclick="queueAlbum(false)">Add all to queue</button>
+              </div>
+            </div>
+
+            <div class="list-stack">
+              <div class="list-row" data-focusable onclick="playAlbumTrack(0)">
+                <img class="thumb-42" src="covers/12.jpg" alt="Open skies" />
+                <div class="row-main">
+                  <div class="row-title">1. Open skies</div>
+                  <div class="row-sub">TV Music Demo · 3:42</div>
+                </div>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); openTrackActions('Open skies', 'TV Music Demo')">•••</button>
+              </div>
+              <div class="list-row" data-focusable onclick="playAlbumTrack(1)">
+                <img class="thumb-42" src="covers/16.jpg" alt="Air Mail" />
+                <div class="row-main">
+                  <div class="row-title">2. Air Mail</div>
+                  <div class="row-sub">The Postal Service · 5:08</div>
+                </div>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); openTrackActions('Air Mail', 'The Postal Service')">•••</button>
+              </div>
+              <div class="list-row" data-focusable onclick="playAlbumTrack(2)">
+                <img class="thumb-42" src="covers/14.jpg" alt="Dust" />
+                <div class="row-main">
+                  <div class="row-title">3. Cold Hard Fact</div>
+                  <div class="row-sub">The Postal Service · 4:15</div>
+                </div>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); openTrackActions('Cold Hard Fact', 'The Postal Service')">•••</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 5. NOW PLAYING SCREEN -->
+          <section class="screen" id="screen-now-playing">
+            <div class="screen-header">
+              <div>
+                <h1 class="screen-title">Now Playing</h1>
+                <p class="screen-subtitle">Open skies · TV Music Demo</p>
+              </div>
+              <div class="action-row">
+                <button class="chip" data-focusable id="toggleVideoBtn" onclick="toggleVideoMode()">Cover / Video</button>
+                <button class="chip" data-focusable onclick="toggleFullscreen()">Fullscreen Video</button>
+                <button class="chip" data-focusable id="qualityBtn" onclick="cycleQuality()">Quality · Auto</button>
+              </div>
+            </div>
+
+            <div class="now-playing-grid">
+              <div>
+                <div class="np-art-wrap">
+                  <img src="covers/11.jpg" alt="Open skies cover" />
+                  <div class="np-video-badge" id="npVideoBadge">
+                    <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.75"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                    <span>Video preview</span>
+                  </div>
+                </div>
+
+                <div class="np-controls-bar">
+                  <button class="icon-btn" data-focusable aria-label="Skip back 10s" onclick="seek(-10)">-10</button>
+                  <button class="icon-btn" data-focusable aria-label="Previous" onclick="stepTrack(-1)">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><rect x="5" y="4" width="2" height="16"/></svg>
+                  </button>
+                  <button class="play-circle" data-focusable id="npPlayBtn" aria-label="Play/Pause" onclick="togglePlay()">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                  </button>
+                  <button class="icon-btn" data-focusable aria-label="Next" onclick="stepTrack(1)">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><rect x="17" y="4" width="2" height="16"/></svg>
+                  </button>
+                  <button class="icon-btn" data-focusable aria-label="Skip forward 10s" onclick="seek(10)">+10</button>
+                </div>
+
+                <div class="seek-wrap">
+                  <span>1:04</span>
+                  <div class="seek-track" role="slider" aria-label="Playback position" data-focusable tabindex="0" onclick="seekTo(event)">
+                    <div class="seek-fill"></div>
+                  </div>
+                  <span>3:42</span>
+                </div>
+              </div>
+
+              <div>
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+                  <span class="section-label" style="margin:0;">Synced Lyrics</span>
+                  <button class="chip" data-focusable id="followLyricsBtn" onclick="toggleFollowLyrics()">Follow: ON</button>
+                </div>
+                <div class="lyrics-box">
+                  <div class="lyric-line">Open skies above the quiet town</div>
+                  <div class="lyric-line active">Signals drifting as the sun goes down</div>
+                  <div class="lyric-line">Every frequency is crystal clear</div>
+                  <div class="lyric-line">Nothing left to hold us down from here</div>
+                  <div class="lyric-line">Five-way steady in the living room</div>
+                  <div class="lyric-line">Warmth and stereo in midnight bloom</div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 6. QUEUE SCREEN -->
+          <section class="screen" id="screen-queue">
+            <div class="screen-header">
+              <div>
+                <h1 class="screen-title">Queue</h1>
+                <p class="screen-subtitle">Current &amp; upcoming tracks</p>
+              </div>
+              <div class="action-row">
+                <button class="chip" data-focusable onclick="shuffleQueue()">Shuffle</button>
+                <button class="chip" data-focusable onclick="repeatQueue(this)">Repeat</button>
+                <button class="chip" data-focusable onclick="clearQueue()">Clear</button>
+                <button class="chip" data-focusable id="undoBtn" onclick="undoLast()" hidden>Undo</button>
+              </div>
+            </div>
+
+            <div class="list-stack" id="queueList">
+              <div class="list-row queue-row" data-focusable onclick="selectQueue(this)">
+                <img class="thumb-42" src="covers/12.jpg" alt="Open skies" />
+                <div class="row-main">
+                  <div class="row-title">Open skies (Now Playing)</div>
+                  <div class="row-sub">TV Music Demo</div>
+                </div>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); moveQueueItem(this, -1)">↑</button>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); moveQueueItem(this, 1)">↓</button>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); removeQueueItem(this)">Remove</button>
+              </div>
+              <div class="list-row queue-row" data-focusable onclick="selectQueue(this)">
+                <img class="thumb-42" src="covers/16.jpg" alt="Air Mail" />
+                <div class="row-main">
+                  <div class="row-title">Air Mail</div>
+                  <div class="row-sub">The Postal Service</div>
+                </div>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); moveQueueItem(this, -1)">↑</button>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); moveQueueItem(this, 1)">↓</button>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); removeQueueItem(this)">Remove</button>
+              </div>
+              <div class="list-row queue-row" data-focusable onclick="selectQueue(this)">
+                <img class="thumb-42" src="covers/20.jpg" alt="Cold Hard Fact" />
+                <div class="row-main">
+                  <div class="row-title">Cold Hard Fact</div>
+                  <div class="row-sub">The Postal Service</div>
+                </div>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); moveQueueItem(this, -1)">↑</button>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); moveQueueItem(this, 1)">↓</button>
+                <button class="chip" data-focusable onclick="event.stopPropagation(); removeQueueItem(this)">Remove</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 7. ACCOUNT SCREEN -->
+          <section class="screen" id="screen-account">
+            <div class="screen-header">
+              <div>
+                <h1 class="screen-title">Account</h1>
+                <p class="screen-subtitle">Manage sign-in and streaming connections</p>
+              </div>
+            </div>
+            <div class="home-banner">
+              <div class="row-main">
+                <h2 id="accountStatusTitle">Not signed in</h2>
+                <p id="accountStatusSub">Sign in on your TV to see liked songs. This demo uses no credentials.</p>
+                <button class="btn btn-primary" data-focusable onclick="toggleSignIn()">Simulate sign-in</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 8. MORE PREFERENCES SCREEN -->
+          <section class="screen" id="screen-preferences">
+            <div class="screen-header">
+              <div>
+                <h1 class="screen-title">More Preferences</h1>
+                <p class="screen-subtitle">Playback and storage on this TV</p>
+              </div>
+            </div>
+            <div class="list-stack">
+              <div class="list-row" data-focusable onclick="navigateTo('queue')">
+                <div class="row-main">
+                  <div class="row-title">Saved queue</div>
+                  <div class="row-sub">Restore your last queue and playback position</div>
+                </div>
+                <span class="chip">Resume</span>
+              </div>
+              <div class="list-row" data-focusable onclick="togglePref(this)">
+                <div class="row-main">
+                  <div class="row-title">Background Playback</div>
+                  <div class="row-sub">Keep audio playing while browsing other TV apps</div>
+                </div>
+                <span class="chip">Off</span>
+              </div>
+              <div class="list-row" data-focusable onclick="showToast('Artwork cache cleared in preview')">
+                <div class="row-main">
+                  <div class="row-title">Artwork cache</div>
+                  <div class="row-sub">Free cached covers without changing your library</div>
+                </div>
+                <span class="chip">Clear Cache</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- 9. REMOTE GUIDE SCREEN -->
+          <section class="screen" id="screen-remote-guide">
+            <div class="screen-header">
+              <div>
+                <h1 class="screen-title">Remote Guide</h1>
+                <p class="screen-subtitle">Five-way D-pad navigation &amp; shortcuts</p>
+              </div>
+            </div>
+            <div style="display:flex;gap:28px;align-items:center;">
+              <div class="remote-diagram">
+                <div style="width:24px;height:24px;border-radius:50%;background:#1a1a1a;display:flex;align-items:center;justify-content:center;font-size:10px;">Mic</div>
+                <div class="remote-dpad">
+                  <div class="remote-center"></div>
+                </div>
+                <div style="display:flex;gap:8px;">
+                  <span class="chip">◀◀</span>
+                  <span class="chip">▶▶</span>
+                </div>
+                <div style="display:flex;gap:8px;">
+                  <span class="chip">Play / Pause</span>
+                </div>
+              </div>
+              <div class="list-stack" style="flex:1;">
+                <div class="list-row"><div class="row-main"><div class="row-title">Arrow Keys / D-Pad</div><div class="row-sub">Move blue focus ring between controls</div></div></div>
+                <div class="list-row"><div class="row-main"><div class="row-title">Enter / Center Select</div><div class="row-sub">Activate focused button, track, or menu</div></div></div>
+                <div class="list-row"><div class="row-main"><div class="row-title">Escape / Backspace</div><div class="row-sub">Close a dialog or return to the previous screen</div></div></div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <!-- Mini Player while browsing -->
+      <div class="mini-player" id="miniPlayer">
+        <div class="mini-left" data-focusable onclick="navigateTo('now-playing')">
+          <img src="covers/21.jpg" alt="Open skies" />
+          <div>
+            <div class="row-title">Open skies</div>
+            <div class="row-sub" style="color:var(--ink-mini);">TV Music Demo</div>
+          </div>
+        </div>
+        <div class="mini-controls">
+          <button class="icon-btn" data-focusable onclick="stepTrack(-1)">◀◀</button>
+          <button class="play-circle" data-focusable onclick="togglePlay()" style="width:28px;height:28px;">▶</button>
+          <button class="icon-btn" data-focusable onclick="stepTrack(1)">▶▶</button>
+        </div>
+      </div>
+
+      <!-- Track Actions Modal -->
+      <div class="modal-backdrop" role="dialog" aria-modal="true" id="trackActionsModal">
+        <div class="modal-card">
+          <div class="modal-title" id="trackModalTitle">Open skies — TV Music Demo</div>
+          <div class="list-stack">
+            <button class="list-row" data-focusable onclick="playSelected()">Play now</button>
+            <button class="list-row" data-focusable onclick="queueSelection(true)">Play next</button>
+            <button class="list-row" data-focusable onclick="queueSelection(false)">Add to queue</button>
+            <button class="list-row" data-focusable onclick="navigateTo('artist'); closeModals()">Go to Artist</button>
+            <button class="list-row" data-focusable onclick="closeModals()">Close</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Voice Listening Dialog -->
+      <div class="modal-backdrop" role="dialog" aria-modal="true" id="listeningModal">
+        <div class="modal-card" style="text-align:center;">
+          <div class="modal-title">Listening…</div>
+          <div class="voice-pulse">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#ffffff" stroke-width="1.75"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2"/></svg>
+          </div>
+          <p style="font-size:12px;color:var(--ink-muted);margin-bottom:14px;">Say a song, artist, or album name</p>
+          <button class="btn" data-focusable onclick="simulateVoiceSearch()">Simulate "Open skies"</button>
+          <button class="btn" data-focusable onclick="closeModals()">Cancel</button>
+        </div>
+      </div>
+
+      <!-- Undo / Feedback Toast -->
+      <div class="toast" id="toast" role="status">
+        <span id="toastMsg">Action completed</span>
+
+      </div>
+    </div>
+  </div>
+
+  <script src="native.js"></script>
+</body>
+</html>
