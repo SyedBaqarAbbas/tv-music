@@ -144,18 +144,19 @@ public class ActivePlaybackTest {
                     audio("second", wave, new AtomicInteger())));
             player.prepare();
             player.play();
-            await(player, "Measure silence", () -> levels.amplitude(0, 4) == 0);
-            assertEquals(-1, levels.amplitude(2, 4), 0);
+            await(player, "Measure silence", () -> levels.amplitude(0) == 0);
+            assertEquals(-1, levels.amplitude(86), 0);
+            // Each of the 160 bins spans 750 ms of this two-minute stream.
             player.seekTo(65_000);
-            await(player, "Measure half-scale PCM after seeking", () -> levels.amplitude(2, 4) == .5f);
-            assertEquals(0, levels.amplitude(0, 4), 0);
-            assertEquals(-1, levels.amplitude(1, 4), 0);
+            await(player, "Measure half-scale PCM after seeking", () -> levels.amplitude(86) == .5f);
+            assertEquals(0, levels.amplitude(0), 0);
+            assertEquals(-1, levels.amplitude(40), 0);
             engine.setWaveformVisible(false);
             player.seekTo(95_000);
             await(player, "Continue with controls hidden", () -> player.getCurrentPosition() > 95_250);
-            assertEquals(-1, levels.amplitude(3, 4), 0);
+            assertEquals(-1, levels.amplitude(126), 0);
             player.seekToNextMediaItem();
-            assertEquals(-1, levels.amplitude(0, 1), 0);
+            assertEquals(-1, levels.amplitude(86), 0);
         }
     }
 

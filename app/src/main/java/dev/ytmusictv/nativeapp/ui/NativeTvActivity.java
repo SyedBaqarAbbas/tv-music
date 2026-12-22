@@ -580,7 +580,6 @@ public final class NativeTvActivity extends Activity {
     private void styleSeek(SeekBar bar){
         bar.setId(View.generateViewId());bar.setMax(1000);bar.setContentDescription("Seek by 10 seconds");
         new WaveTrack(bar);
-        bar.setThumbTintList(ColorStateList.valueOf(0xffffffff));
         NativeUi.focusable(bar,0,NativeUi.TINT,8,0);
     }
     private void skip(LinearLayout row,int seconds){

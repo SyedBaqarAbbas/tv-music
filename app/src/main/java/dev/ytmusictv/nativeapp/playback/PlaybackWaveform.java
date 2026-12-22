@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicIntegerArray;
 /** A small amplitude envelope for one queue entry. No audio buffers leave the renderer. */
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
 public final class PlaybackWaveform {
-    private static final int BINS = 160;
+    public static final int BINS = 160;
     private static final class Levels {
         final long durationUs;
         // Zero is unmeasured. Store the highest block RMS plus one so silence is distinct.
@@ -30,15 +30,10 @@ public final class PlaybackWaveform {
         recording = enabled && durationMs > 0 ? current : null;
     }
 
-    /** Average measured peaks within a displayed half-wave, or -1 for an unheard region. */
-    public float amplitude(int index, int count) {
-        if (current == null) return -1;
-        int sum = 0, measured = 0;
-        for (int i = index * BINS / count; i < (index + 1) * BINS / count; i++) {
-            int value = current.peaks.get(i);
-            if (value > 0) { sum += value - 1; measured++; }
-        }
-        return measured == 0 ? -1 : sum / (32768f * measured);
+    /** Peak RMS for one fixed interval of song time, or -1 if it hasn't been decoded. */
+    public float amplitude(int index) {
+        int peak = current == null ? 0 : current.peaks.get(index);
+        return peak == 0 ? -1 : (peak - 1) / 32768f;
     }
 
     AudioSink wrap(AudioSink output) {

@@ -1,8 +1,9 @@
 package dev.ytmusictv.nativeapp.ui;
 
+import static dev.ytmusictv.nativeapp.playback.PlaybackWaveform.BINS;
+
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -15,11 +16,14 @@ import dev.ytmusictv.nativeapp.playback.PlaybackWaveform;
 
 /** Keep the platform slider, thumb positioning, accessibility and touch handling. */
 final class WaveTrack extends Drawable {
+    private static final double TAU = 2 * Math.PI;
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
+    private final float[] rms = new float[BINS], strength = new float[BINS], heights = new float[BINS];
     private final float scale;
     private int alpha = 255;
     private PlaybackWaveform waveform;
+    private long positionMs;
 
     WaveTrack(SeekBar bar) {
         Context context = bar.getContext();
@@ -30,8 +34,9 @@ final class WaveTrack extends Drawable {
         stroke.setStrokeJoin(Paint.Join.ROUND);
         bar.setProgressDrawable(this);
         bar.setSplitTrack(false);
-        GradientDrawable thumb = NativeUi.shape(context, Color.WHITE, 3, 0);
-        thumb.setSize(NativeUi.dp(context, 4), NativeUi.dp(context, 24));
+        GradientDrawable thumb = NativeUi.shape(context, 0xff91c1ff, 3, 0);
+        thumb.setSize(NativeUi.dp(context, 4), NativeUi.dp(context, 28));
+        bar.setThumbTintList(null);
         bar.setThumb(thumb);
         bar.setThumbOffset(NativeUi.dp(context, 2));
         int inset = NativeUi.dp(context, 12);
@@ -43,38 +48,77 @@ final class WaveTrack extends Drawable {
         invalidateSelf();
     }
 
-    @Override public int getIntrinsicHeight() { return Math.round(24 * scale); }
+    void setPosition(long positionMs) {
+        if (this.positionMs == positionMs) return;
+        this.positionMs = positionMs;
+        invalidateSelf();
+    }
+
+    @Override public int getIntrinsicHeight() { return Math.round(28 * scale); }
     @Override protected boolean onLevelChange(int level) { invalidateSelf(); return true; }
+
+    private void updateHeights() {
+        boolean changed = heights[0] == 0;
+        for (int i = 0; i < BINS; i++) {
+            float level = waveform == null ? -1 : waveform.amplitude(i);
+            if (rms[i] == level) continue;
+            rms[i] = level;
+            strength[i] = level < 0 ? -1 : (float) Math.min(1, Math.pow(level * 5.2, .86));
+            changed = true;
+        }
+        if (!changed) return;
+        // Smooth over adjacent timestamps without treating skipped regions as silence.
+        for (int i = 0; i < BINS; i++) {
+            float sum = 0;
+            int weight = 0;
+            for (int j = Math.max(0, i - 2); j <= Math.min(BINS - 1, i + 2); j++) {
+                if (strength[j] < 0) continue;
+                int w = 3 - Math.abs(i - j);
+                sum += w * strength[j];
+                weight += w;
+            }
+            heights[i] = weight == 0 ? 2.2f : 1.1f + 12 * sum / weight;
+        }
+    }
 
     @Override public void draw(Canvas canvas) {
         Rect bounds = getBounds();
         float width = bounds.width(), mid = bounds.exactCenterY();
         if (width <= 0) return;
-        int count = 2 * Math.max(1, Math.min(64, Math.round(width / (14 * scale))));
-        float step = width / count;
-        path.rewind();
-        path.moveTo(bounds.left, mid);
-        for (int i = 0; i < count; i++) {
-            float level = waveform == null ? -1 : waveform.amplitude(i, count);
-            float height = level < 0 ? 3.5f : 1.5f + 9f * Math.min(1f, level * 3);
-            float y = mid + (i % 2 == 0 ? -1 : 1) * height * scale * 4 / 3;
-            float x = bounds.left + step * i;
-            path.cubicTo(x + step * .32f, y, x + step * .68f, y, x + step, mid);
-        }
         float head = bounds.left + width * getLevel() / 10000f;
         float gap = 4 * scale;
-        canvas.save();
-        canvas.clipRect(bounds.left, mid - 14 * scale, head - gap, mid + 14 * scale);
-        stroke.setColor(Color.WHITE);
+        if (head + gap < bounds.right) {
+            stroke.setColor(0xff636c7d);
+            stroke.setAlpha(alpha);
+            canvas.drawLine(head + gap, mid, bounds.right, mid, stroke);
+        }
+        float length = (head - gap - bounds.left) / scale;
+        if (length <= 0) return;
+
+        updateHeights();
+        float span = width / scale;
+        // Only the phase travels. Sample the envelope against the entire song width.
+        double phase = TAU * positionMs * .00068;
+        double step = TAU / (span < 220 ? 15 : 20);
+        double sin = Math.sin(phase), cos = Math.cos(phase);
+        double sinStep = Math.sin(step), cosStep = Math.cos(step);
+        path.rewind();
+        path.moveTo(bounds.left, mid);
+        for (int x = 1; x < length; x++) {
+            // Advance one TV layout unit with a rotation instead of per-pixel trig.
+            double nextSin = sin * cosStep + cos * sinStep;
+            cos = cos * cosStep - sin * sinStep;
+            sin = nextSin;
+            float bin = Math.max(0, Math.min(BINS - 1, x / span * BINS - .5f));
+            int a = (int) bin, b = Math.min(BINS - 1, a + 1);
+            float height = heights[a] + (heights[b] - heights[a]) * (bin - a);
+            float fade = Math.min(1, Math.min(x, length - x) / 5);
+            path.lineTo(bounds.left + x * scale, mid + height * fade * scale * (float) sin);
+        }
+        path.lineTo(head - gap, mid);
+        stroke.setColor(0xfff6f8ff);
         stroke.setAlpha(alpha);
         canvas.drawPath(path, stroke);
-        canvas.restore();
-        canvas.save();
-        canvas.clipRect(head + gap, mid - 14 * scale, bounds.right, mid + 14 * scale);
-        stroke.setColor(0xff73737d);
-        stroke.setAlpha(alpha);
-        canvas.drawPath(path, stroke);
-        canvas.restore();
     }
 
     @Override public void setAlpha(int alpha) { this.alpha = alpha; invalidateSelf(); }
