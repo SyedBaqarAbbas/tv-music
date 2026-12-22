@@ -8,9 +8,13 @@ Choose **Connect phone** on the TV, scan the QR code or type the displayed addre
 
 ## Native preview
 
-The redesigned TV interface uses a collapsible navigation rail. Press **Menu** to expand or collapse it. A blue outline shows remote focus. Home features the current track or a liked song and provides search, library refresh and saved-queue actions. Open **Account** in the top bar to sign in. The **Artist** and **Album** shortcuts reopen the last selection or take you to the corresponding search filter. **Preferences** contains background playback, queue restore, retry, artwork cache and the remote guide.
+The redesigned TV interface uses a collapsible navigation rail. Press **Menu** to expand or collapse it. A blue outline shows remote focus. Home features the current track or a liked song and provides search, library refresh and saved-queue actions. Open **Account** in the top bar to sign in. The **Artist** and **Album** entries in the navigation rail reopen the last selection or take you to the corresponding search filter. **Preferences** contains background playback, queue restore, retry, artwork cache and the remote guide.
 
-Select a song to play it. Press Right to reach **•••** or hold OK on a song for its actions. In Now Playing, use **•••** for Restart and Retry. The white play button toggles playback. Use **Lyrics** to show the synchronized panel, select a timed line to seek and turn Follow back on to resume scrolling.
+Select a song to play it. Press Right to reach **•••** or hold OK on a song for its actions. In Now Playing, use **•••** for Restart and Retry. The white play button toggles playback.
+
+From the playback controls in **Now Playing**, press **Up** to reach **Album** and **Up** again for **Artist**. Press **OK** to browse while the track keeps playing. **Back** returns to the same shortcut. Videos without an album skip that row. For a song without a saved album title, select **Find album** to look up the exact recording. On a collaboration, the artist link opens the primary artist supplied by the catalogue. Older queues can require a lookup when you select a shortcut. If the recording has no matching link, you can choose to search by name.
+
+Use **Lyrics** to show the synchronized panel, select a timed line to seek and turn Follow back on to resume scrolling.
 
 In **Queue**, select **⇅ Reverse** to flip the upcoming songs without interrupting playback. It works with at least two upcoming songs and follows the displayed order when shuffle is on. Press it again to flip them back. Select **↑** or **↓** beside a song to move that copy one place, or select **Remove** to take it out of the queue. Use **••• → Move** to move it several places, then press **OK** to save or **Back** to cancel.
 
@@ -77,6 +81,8 @@ python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
 Open the [TV screen preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html) to browse the nine Juice-designed screens with the arrows, Enter and Escape. Use [Now Playing](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#now-playing) to go straight to the split player. Press Play to preview the word animation. The browser preview uses local fixtures. Voice input, sign-in, the queue and playback are simulated. It sends no account details and plays no media.
+
+Try the [Now Playing shortcuts prototype](http://127.0.0.1:8000/tests/fixtures/tv-preview/now-playing-links.html) to explore artist and album navigation using simulated tracks.
 
 The [website player preview](http://127.0.0.1:8000/dev/preview.html) still exercises the bundled lyrics renderer. Open Controls, choose Lyrics and use the arrows, Enter and Escape.
 
