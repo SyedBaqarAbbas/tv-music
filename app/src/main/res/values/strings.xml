@@ -2,6 +2,9 @@
 <resources>
     <string name="app_name">Music for TV</string>
     <string name="play_all">Play all</string>
+    <string name="reverse">Reverse</string>
+    <string name="reverse_upcoming">Reverse upcoming songs</string>
+    <string name="upcoming_reversed">Upcoming songs reversed.</string>
     <string name="loading">Loading…</string>
     <string name="player_connecting">Player is connecting. Try again shortly.</string>
     <string name="loading_artist_songs">Loading songs by %1$s…</string>
