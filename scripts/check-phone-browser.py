@@ -40,6 +40,9 @@ def exercise(browser, engine, width):
         if 'seq' in data:
             assert not writes or writes[-1]['seq'] < data['seq']
             writes.append(data)
+        if op == 'control' and data['action'] == 'reverse':
+            assert data['current'] == live['current'] and data['version'] == live['version']
+            live.update(queue=[songs[0], *songs[:0:-1]], version='2')
         if op == 'art':
             assert data['key'] in {song['art'] for song in songs}
             route.fulfill(json={'image': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='})
@@ -79,6 +82,12 @@ def exercise(browser, engine, width):
     click('Move down')
     page.wait_for_function('!writing')
     assert writes[-1]['entry'] == 'entry2' and writes[-1]['before'] == 'entry4'
+    reverse = page.get_by_role('button', name='Reverse upcoming songs')
+    reverse.click()
+    expect(page.locator('#upcoming strong')).to_have_text([song['title'] for song in songs[:0:-1]])
+    expect(page.locator('#pinned strong')).to_have_text(songs[0]['title'])
+    live.update(queue=songs[:2], version='3', slots=198)
+    expect(reverse).to_be_disabled()
     click('Search', 'nav')
     page.fill('#query', 'a song')
     click('Go')
@@ -88,7 +97,7 @@ def exercise(browser, engine, width):
     click('Review 2 songs')
     click('Replace queue and play')
     click('Close')
-    assert len(writes) == 1
+    assert [request['action'] for request in writes] == ['move', 'reverse']
     click('Review 2 songs')
     click('Play next')
     expect(page.locator('#selection')).to_be_hidden()

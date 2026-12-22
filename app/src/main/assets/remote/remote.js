@@ -7,6 +7,7 @@ const paths={
   play:'M7 4l12 8-12 8z',pause:'M8 5v14M16 5v14',
   previous:'M6 5v14M19 5 9 12l10 7z',next:'M18 5v14M5 5l10 7-10 7z',
   shuffle:'M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-2 4-4m4-5c1-2 2-3 4-3h3m-3-3 3 3-3 3',
+  reverse:'M7 20V4M3 8l4-4 4 4M17 4v16m-4-4 4 4 4-4',
   repeat:'M17 2l3 3-3 3M4 11V9a4 4 0 014-4h12M7 22l-3-3 3-3m13-3v2a4 4 0 01-4 4H4',
   now:'M4 9v6m5-11v16m6-14v12m5-8v4',
   search:'M17 10a7 7 0 11-14 0 7 7 0 0114 0zm-2 5 6 6',
@@ -317,7 +318,8 @@ function showQueue(){
     $('pinned').append(el('p','Your queue is empty.'),btn('Find music',()=>go('search'),'primary'));return;
   }
   $('pinned').append(track({...rows[0],artist:'Now playing · '+rows[0].artist},()=>go('now'),playButton()));
-  $('tools').append(btn('Save queue',()=>saveDestination(rows)),disabled(btn('Clear upcoming',()=>{
+  const reverse=btn('Reverse upcoming songs',()=>control('reverse',version),'','reverse');
+  $('tools').append(btn('Save queue',()=>saveDestination(rows)),disabled(reverse,upcoming<2),disabled(btn('Clear upcoming',()=>{
     sheet('Clear '+count(upcoming)+'?',el('p','The current song will keep its place.'),
       btn('Clear upcoming',()=>control('clear',version),'danger'));
   }),!upcoming));

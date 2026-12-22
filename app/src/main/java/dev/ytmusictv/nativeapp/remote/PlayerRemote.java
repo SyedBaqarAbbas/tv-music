@@ -126,6 +126,7 @@ final class PlayerRemote {
         String entry=r.optString("entry");
         switch(action){
             case "remove":command(REMOVE,entryArgs(entry));break;
+            case "reverse":command(REVERSE_UPCOMING,Bundle.EMPTY);break;
             case "clear":command(CLEAR_UPCOMING,Bundle.EMPTY);break;
             case "move":command(MOVE,moveArgs(entry,r.getString("before")));break;
             case "jump":
