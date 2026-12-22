@@ -1037,6 +1037,16 @@ public final class NativeMusicProvider implements AutoCloseable {
                 String detail = text(columnText(columns.optJSONObject(1)));
                 type = detail.startsWith("Video") ? NativeTrack.Type.VIDEO : NativeTrack.Type.UNKNOWN;
         }
+        // Compact Songs responses omit browse endpoints. Only art tracks use the
+        // artist • release • time layout. Videos put their view count in that slot.
+        if (type == NativeTrack.Type.SONG && album.isEmpty()) {
+            String[] parts = text(columnText(columns.optJSONObject(1))).split("\\s*•\\s*");
+            int last = parts.length - 1;
+            if ((last == 2 || last == 3 && parts[0].equals("Song")) && duration(parts[last]) > 0
+                    && !parts[last - 1].matches("(?i)[\\d.,]+[KMB]?\\s+(plays|views|likes)")) {
+                album = parts[last - 1];
+            }
+        }
         return new NativeTrack(id, title, artist, album, duration, image, type);
     }
 

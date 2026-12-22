@@ -101,6 +101,31 @@ public final class NativeSongPagingTest {
             throw new AssertionError("An empty artist cannot replace the queue");
         } catch (IOException expected) { check(expected.getMessage().contains("No playable songs")); }
 
+        JSONArray compact = songs(1, 4);
+        for (int i = 0; i < 3; i++) {
+            JSONObject row = compact.getJSONObject(i).getJSONObject("musicResponsiveListItemRenderer");
+            row.put("navigationEndpoint", new JSONObject().put("watchEndpoint", new JSONObject()
+                    .put("watchEndpointMusicSupportedConfigs", new JSONObject().put("watchEndpointMusicConfig",
+                            new JSONObject().put("musicVideoType", i == 2 ? "MUSIC_VIDEO_TYPE_OMV" : "MUSIC_VIDEO_TYPE_ATV")))));
+            JSONArray columns = row.getJSONArray("flexColumns");
+            columns.getJSONObject(0).getJSONObject("musicResponsiveListItemFlexColumnRenderer")
+                    .put("text", text(i == 0 ? "Example (Live)" : "Example"));
+            JSONArray runs = new JSONArray();
+            for (String part : new String[]{"Artist", " • ", i == 2 ? "1M views" : "Release", " • ", "3:35"})
+                runs.put(new JSONObject().put("text", part));
+            columns.put(new JSONObject().put("musicResponsiveListItemFlexColumnRenderer",
+                    new JSONObject().put("text", new JSONObject().put("runs", runs))));
+        }
+        JSONObject tracks = new JSONObject().put("title", text("Songs")).put("contents", compact);
+        JSONObject response = section(new JSONArray().put(new JSONObject().put("musicShelfRenderer", tracks)));
+        List<NativeTrack> releases = NativeMusicProvider.firstPage("example", Filter.SONG, response).tracks;
+        check(releases.size() == 2 && releases.get(0).title.equals("Example"));
+        check(releases.get(0).album.equals("Release") && releases.get(0).durationSeconds == 215);
+        check(NativeMusicProvider.firstPage("example live", Filter.SONG, response).tracks.get(0).title.endsWith("(Live)"));
+        tracks.put("title", text("Videos"));
+        List<NativeTrack> clips = NativeMusicProvider.firstPage("example", Filter.VIDEO, response).tracks;
+        check(clips.size() == 1 && clips.get(0).album.isEmpty() && clips.get(0).type == NativeTrack.Type.MUSIC_VIDEO);
+
         NativeSongPage search = NativeSongPage.search(preview.tracks, "graham", Filter.SONG, "first");
         JSONObject shelf = new JSONObject().put("title", text("Songs")).put("contents", songs(2, 10))
                 .put("continuations", new JSONArray().put(new JSONObject().put("nextContinuationData",
