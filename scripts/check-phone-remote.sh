@@ -17,3 +17,8 @@ javac -J-Xmx256m --release 17 -d "$classes" -cp "$framework" \
 for test in PhoneRemoteTest GoogleListsTest; do
     java -Xmx96m -cp "$classes:$framework" dev.ytmusictv.nativeapp.remote."$test"
 done
+# This identity exists only in the temporary test directory and expires after one day.
+keytool -genkeypair -alias test -keyalg EC -groupname secp256r1 -storetype PKCS12 \
+    -keystore "$classes/phone-remote.p12" -storepass local-test -validity 1 \
+    -dname CN=tv.test -ext SAN=dns:tv.test -noprompt
+java -Xmx96m -cp "$classes:$framework" dev.ytmusictv.nativeapp.remote.RemoteTlsTest "$classes"
