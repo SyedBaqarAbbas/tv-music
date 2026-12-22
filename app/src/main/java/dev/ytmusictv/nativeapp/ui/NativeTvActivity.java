@@ -6,6 +6,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.Manifest;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.speech.SpeechRecognizer;
 import dev.ytmusictv.R;
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -116,6 +117,7 @@ public final class NativeTvActivity extends Activity {
     private SeekBar seek,fullscreenSeek;
     private boolean fullscreenSeeking;
     private Button play,miniPlay,modeButton,lyricsButton,undoButton,shuffleButton,repeatButton,reverseButton,fullScreenButton,qualityButton;
+    private Button nowRepeat;
     private FrameLayout fullscreenOverlay;
     private Button fullscreenPlay,fullscreenRetry,fullscreenQuality;
     private AlertDialog qualityDialog;
@@ -521,6 +523,7 @@ public final class NativeTvActivity extends Activity {
         firstFocus.put(Screen.NOW,play);
         transport(controls,"Next",R.drawable.ic_next,34,this::next);
         skip(controls,10);
+        nowRepeat=transport(controls,"Repeat off",R.drawable.ic_repeat,34,this::cycleRepeat);
         LinearLayout.LayoutParams controlBounds=box(-1,56);controlBounds.topMargin=dp(14);
         nowIdentity.addView(controls,controlBounds);
         LinearLayout progress=row();
@@ -542,8 +545,6 @@ public final class NativeTvActivity extends Activity {
         for(int i=0;i<controls.getChildCount();i++){
             View button=controls.getChildAt(i);
             button.setNextFocusDownId(seek.getId());
-            LinearLayout.LayoutParams bounds=(LinearLayout.LayoutParams)button.getLayoutParams();
-            bounds.setMarginStart(i==0?0:dp(28));
         }
         seek.setNextFocusUpId(play.getId());
         LinearLayout.LayoutParams details=flex(-1);details.setMarginStart(dp(36));
@@ -571,12 +572,25 @@ public final class NativeTvActivity extends Activity {
         b.setPadding(0,0,0,0);b.getLayoutParams().width=dp(36);
         NativeUi.focusable(b,0,NativeUi.CARD,6,0);
     }
+    private void cycleRepeat(){
+        send(NativePlaybackCommands.SET_REPEAT,NativePlaybackCommands.repeatArgs((repeat+1)%3),"");
+    }
+    private void updateRepeat(){
+        boolean one=repeat==Player.REPEAT_MODE_ONE;
+        String label=one?"Repeat one":repeat==Player.REPEAT_MODE_ALL?"Repeat all":"Repeat off";
+        textChanged(repeatButton,label);
+        if(label.contentEquals(nowRepeat.getContentDescription()))return;
+        nowRepeat.setContentDescription(label);
+        nowRepeat.setSelected(repeat!=Player.REPEAT_MODE_OFF);
+        NativeUi.icon(nowRepeat,one?R.drawable.ic_repeat_one:R.drawable.ic_repeat,18,0);
+        nowRepeat.setCompoundDrawableTintList(ColorStateList.valueOf(nowRepeat.isSelected()?0xff79adff:NativeUi.INK));
+    }
     private View createQueue(){
         LinearLayout page=vertical();
         queueHint=subtitle("Current and upcoming tracks");
         LinearLayout tools=pageHeader(page,"Queue",queueHint);
         shuffleButton=chip(tools,"Shuffle off",()->send(NativePlaybackCommands.SET_SHUFFLE,NativePlaybackCommands.boolArgs(!shuffle),""));
-        repeatButton=chip(tools,"Repeat off",()->send(NativePlaybackCommands.SET_REPEAT,NativePlaybackCommands.repeatArgs((repeat+1)%3),""));
+        repeatButton=chip(tools,"Repeat off",this::cycleRepeat);
         reverseButton=chip(tools,getString(R.string.reverse),()->send(NativePlaybackCommands.REVERSE_UPCOMING,
                 Bundle.EMPTY,getString(R.string.upcoming_reversed)));
         NativeUi.icon(reverseButton,R.drawable.ic_reverse,15,5);
@@ -1042,7 +1056,7 @@ public final class NativeTvActivity extends Activity {
         else if(screen==Screen.NOW&&pendingLinkEntry.isEmpty())status.setText("");
         textChanged(backgroundValue,background?"On":"Off");
         textChanged(shuffleButton,shuffle?"Shuffle on":"Shuffle off");
-        textChanged(repeatButton,repeat==Player.REPEAT_MODE_ONE?"Repeat one":repeat==Player.REPEAT_MODE_ALL?"Repeat all":"Repeat off");
+        updateRepeat();
         updateNow();updateTransport();
     }
     private void send(String action,Bundle args,String success){
@@ -1144,6 +1158,7 @@ public final class NativeTvActivity extends Activity {
                 :playing==null?"Nothing playing":(playing.type.label.isEmpty()?"Track":playing.type.label)
                 +(running?"":" · Paused");
         if(videoMode&&playing!=null&&lastError.isEmpty()&&controller.getPlayerError()==null)state+=" · "+videoQualityStatus();
+        if(playing!=null&&nowRepeat.isSelected()&&lastError.isEmpty())state+=" · "+nowRepeat.getContentDescription();
         textChanged(playbackState,state);
         if(resumed&&screen==Screen.NOW&&lyricsShown&&!fullscreen)lyrics.updateClock();
         if(fullscreen){status.setVisibility(View.GONE);updateFullscreenTransport(elapsed+" / "+total);}
