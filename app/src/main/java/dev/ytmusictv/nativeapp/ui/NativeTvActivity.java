@@ -583,9 +583,8 @@ public final class NativeTvActivity extends Activity {
     }
     private void styleSeek(SeekBar bar){
         bar.setId(View.generateViewId());bar.setMax(1000);bar.setContentDescription("Seek by 10 seconds");
-        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
-        bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(NativeUi.BORDER));
-        bar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
+        new WaveTrack(bar);
+        bar.setThumbTintList(ColorStateList.valueOf(0xffffffff));
         NativeUi.focusable(bar,0,NativeUi.TINT,8,0);
     }
     private void skip(LinearLayout row,int seconds){
@@ -1266,7 +1265,16 @@ public final class NativeTvActivity extends Activity {
         if(bounds.width!=width||bounds.height!=height){bounds.width=width;bounds.height=height;bounds.gravity=Gravity.CENTER;video.setLayoutParams(bounds);}
     }
     private long durationMs(){if(controller==null)return 0;long d=controller.getDuration();return d==C.TIME_UNSET||d<0?0:d;}
-    private void scheduleClock(){main.removeCallbacks(tick);if(resumed&&foreground&&screen==Screen.NOW&&controller!=null&&controller.isPlaying()&&(!fullscreen||fullscreenControlsVisible))main.postDelayed(tick,500);}
+    private void scheduleClock(){
+        main.removeCallbacks(tick);
+        boolean visible=resumed&&foreground&&screen==Screen.NOW&&controller!=null&&(!fullscreen||fullscreenControlsVisible);
+        var engine=NativePlaybackService.foregroundPlayer();
+        if(engine!=null){
+            var waveform=engine.setWaveformVisible(visible);
+            if(visible)((WaveTrack)(fullscreen?fullscreenSeek:seek).getProgressDrawable()).bind(waveform);
+        }
+        if(visible&&controller.isPlaying())main.postDelayed(tick,500);
+    }
     private void createFullscreenOverlay(){
         fullscreenOverlay=new FrameLayout(this);fullscreenOverlay.setVisibility(View.GONE);
         LinearLayout panel=vertical();panel.setPadding(dp(24),dp(14),dp(24),dp(14));panel.setBackgroundColor(0xf0101012);
@@ -1360,8 +1368,9 @@ public final class NativeTvActivity extends Activity {
         updateTransport();scheduleClock();armFullscreenHide();
     }
     private void hideFullscreenControls(){
-        if(!fullscreen)return;main.removeCallbacks(hideFullscreenControlsTask);main.removeCallbacks(tick);
+        if(!fullscreen)return;main.removeCallbacks(hideFullscreenControlsTask);
         fullscreenControlsVisible=false;fullscreenOverlay.setVisibility(View.GONE);mediaStage.setFocusable(true);focusTarget(mediaStage);
+        scheduleClock();
     }
     private void updateFullscreenTransport(String progressText){
         if(!fullscreen||controller==null)return;
@@ -1709,7 +1718,7 @@ public final class NativeTvActivity extends Activity {
     @Override protected void onPause(){
         if(phones!=null)phones.close();
         cancelArtistPlay();
-        cancelPlayingLink();resumed=false;refreshPreloads();main.removeCallbacks(tick);lyrics.stop();covers.setRunning(false);
+        cancelPlayingLink();resumed=false;refreshPreloads();scheduleClock();lyrics.stop();covers.setRunning(false);
         super.onPause();
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
