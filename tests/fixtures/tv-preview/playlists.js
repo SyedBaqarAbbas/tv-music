@@ -31,6 +31,7 @@ function renderPlaylists() {
     if (!list.button) list.button = listButton('', () => {
       navigateTo('playlist');
       renderPlaylist(list);
+      $(list.tracks.length ? '#playPlaylist' : '#findMusic').focus();
     });
     list.button.textContent = list.title + ' · ' + songCount(list);
     rows.append(list.button);
@@ -75,6 +76,7 @@ function namePlaylist(existing, tracks = []) {
 }
 
 function choosePlaylist(tracks) {
+  if (!playlists.length) return namePlaylist(null, tracks);
   playlistDialog('Add to playlist', listButton('New playlist', () => namePlaylist(null, tracks)),
     ...playlists.map(list => listButton(list.title + ' · ' + songCount(list), () => {
       closeModals();
@@ -109,7 +111,7 @@ function renderPlaylist(list = activePlaylist) {
   const focused = [...songs.children].indexOf(document.activeElement.closest('.list-row'));
   songs.replaceChildren();
   for (const button of $$('#screen-playlist > .action-row button:not(#findMusic)')) {
-    button.hidden = !list.tracks.length;
+    button.disabled = !list.tracks.length;
   }
   if (!list.tracks.length) songs.textContent = 'Choose Find music, then open a song’s actions and select Add to playlist.';
   list.tracks.forEach((track, i) => {
@@ -141,6 +143,7 @@ function renderPlaylist(list = activePlaylist) {
 }
 
 function queuePlaylist(next) {
+  if (activePlaylist.tracks.length + queue.children.length > 200) return showToast('The queue holds up to 200 songs.');
   addToQueue(activePlaylist.tracks, next);
   showToast(next ? 'Playlist will play next' : 'Playlist added to queue');
 }

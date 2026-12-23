@@ -793,6 +793,7 @@ button.list-row { background: transparent; color: inherit; border: 0; border-bot
 #playlistRows button, #playlistOptions button { display: block; }
 #playlistRows button { padding: 16px 10px; }
 #playlistSongs { margin-top: 14px; }
+#screen-playlist button:disabled { opacity: .5; cursor: default; }
 #playlistModal .modal-card { max-height: 90%; overflow-y: auto; }
 #playlistPrompt { overflow-wrap: anywhere; }
 #playlistName {

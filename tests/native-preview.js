@@ -116,7 +116,7 @@
     key('Enter');
     check('New empty list has a literal name and a way to find music',
       active()==='screen-playlist' && button('#playlistTitle').textContent==='Evening <mix>' &&
-      inside(button('#findMusic')) && button('#playPlaylist').hidden);
+      inside(button('#findMusic')) && document.activeElement===button('#findMusic') && button('#playPlaylist').disabled);
     button('#findMusic').click();
     const songAction=button('#searchResults button');
     songAction.focus();songAction.click();
@@ -138,7 +138,7 @@
     playlistNav.click();
     button('#playlistRows button').click();
     const playlistSongs=button('#playlistSongs');
-    check('Save queue includes current, upcoming and duplicates',playlistSongs.children.length===5 &&
+    check('Save queue includes current, upcoming and duplicates',document.activeElement===button('#playPlaylist') && playlistSongs.children.length===5 &&
       playlistSongs.children[1].textContent.includes('Open skies') && playlistSongs.lastElementChild.textContent.includes('Cold Hard Fact'));
     playlistSongs.lastElementChild.querySelector('button').click();
     button('#playlistEdits button').click();
