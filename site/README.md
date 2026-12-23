@@ -16,3 +16,7 @@ Open [the local guide](http://127.0.0.1:8000/). After editing the source in `sit
 1. In the repository’s **Settings → Pages**, under **Build and deployment**, [set **Source** to **GitHub Actions**](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#publishing-with-a-custom-github-actions-workflow). The [publishing workflow](../.github/workflows/pages.yml) is already included.
 2. Once the workflow is on `main`, changes there to `site/`, `dev/color-study/fonts/` or the workflow itself trigger a deployment. To publish manually, choose **Actions → Publish TV Music guide → Run workflow** and select `main`.
 3. Follow the deployment link in the completed run. The default address is [syedbaqarabbas.github.io/tv-music/](https://syedbaqarabbas.github.io/tv-music/).
+
+## Screenshots
+
+The TV screenshots in `site/assets/screens/` come from the Android views rendered with Robolectric and sample catalogue data. The Jade, Iris and Ember comparisons use `dev/color-study/` with the same cover, font and playback position. The phone screenshots show the packaged browser remote with a simulated TV, using the approach in `scripts/check-phone-browser.py`. Use sample artwork from `tests/fixtures/tv-preview/covers/` and keep personal library data, pairing codes and addresses out of captures.
