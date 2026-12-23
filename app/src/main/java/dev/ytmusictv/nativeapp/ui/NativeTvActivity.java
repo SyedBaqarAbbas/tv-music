@@ -75,7 +75,7 @@ import java.util.function.LongSupplier;
 /** Real native catalogue, session controls and recycled lyrics. No Music website is loaded. */
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
 public final class NativeTvActivity extends Activity {
-    private enum Screen { HOME, SEARCH, ARTIST, ALBUM, NOW, QUEUE, ACCOUNT, PREFERENCES, GUIDE }
+    private enum Screen { HOME, SEARCH, ARTIST, ALBUM, NOW, QUEUE, ACCOUNT, PREFERENCES, GUIDE, FAVOURITES }
     private enum FavouriteTarget { TV, ACCOUNT, BOTH }
     private enum SearchKind {
         SONGS, VIDEOS, ARTISTS, ALBUMS;
@@ -99,6 +99,9 @@ public final class NativeTvActivity extends Activity {
     private TvFavourites favourites;
     private Button heart,likedTab,favouritesTab;
     private TrackRows favouriteRows;
+    private RecyclerView favouritesList;
+    private TextView favouritesHint;
+    private View favouritesEmpty;
     private AccountPage account;
     private AccountPage.State accountState=AccountPage.State.CHECKING;
     private NativeMusicProvider.AccountProfile profile;
@@ -228,6 +231,7 @@ public final class NativeTvActivity extends Activity {
         body.addView(nav,box(210,-1));
         destination(Screen.HOME,"Home",R.drawable.ic_home);
         destination(Screen.SEARCH,"Search",R.drawable.ic_search);
+        destination(Screen.FAVOURITES,"Favourites",R.drawable.ic_heart);
         destination(Screen.NOW,"Now Playing",R.drawable.ic_now);
         destination(Screen.QUEUE,"Queue",R.drawable.ic_queue);
         destination(Screen.ARTIST,"Artist",R.drawable.ic_artist);
@@ -272,7 +276,7 @@ public final class NativeTvActivity extends Activity {
             if(target==Screen.ALBUM&&!albumLoaded)loadAlbum();
         });
         button.setContentDescription(label);button.setTag(icon);destinations.put(target,button);
-        LinearLayout.LayoutParams params=box(-1,40);params.bottomMargin=dp(4);nav.addView(button,params);
+        LinearLayout.LayoutParams params=box(-1,33);params.bottomMargin=dp(4);nav.addView(button,params);
     }
     private void browse(SearchKind kind){
         show(Screen.SEARCH,true);selectSearchKind(kind,false);search.requestFocus();
@@ -343,11 +347,39 @@ public final class NativeTvActivity extends Activity {
         libraryList=recycler(libraryRows);libraryList.setLayoutManager(new GridLayoutManager(this,4));
         page.addView(libraryList,flexVertical());updateHome();return page;
     }
+    // Home and the sidebar share the same adapter. Only read the TV saves on first use.
+    private TrackRows favouriteRows(){
+        if(favouriteRows==null)favouriteRows=new TrackRows(favourites.tracks());
+        return favouriteRows;
+    }
+    private void prepareFavourites(){
+        if(favouritesList==null){
+            LinearLayout page=vertical();
+            favouritesHint=subtitle("");
+            LinearLayout heading=pageHeader(page,"Favourites",favouritesHint);
+            Button find=add(heading,"Find music",this::findMusic);
+            NativeUi.icon(find,R.drawable.ic_search,15,8);
+            firstFocus.put(Screen.FAVOURITES,find);
+            LinearLayout empty=banner(page,112);
+            TextView icon=subtitle("");
+            NativeUi.icon(icon,R.drawable.ic_heart,44,0);
+            empty.addView(icon,box(62,-1));
+            labels(empty,title("No favourites yet"),subtitle("Select the heart in Now Playing to save a song here."));
+            favouritesEmpty=empty;
+            favouritesList=recycler(favouriteRows());
+            favouritesList.setLayoutManager(new GridLayoutManager(this,chromeExpanded?4:5));
+            page.addView(favouritesList,flexVertical());
+            pages.put(Screen.FAVOURITES,page);
+        }
+        int count=favouriteRows.getItemCount();
+        favouritesEmpty.setVisibility(count==0?View.VISIBLE:View.GONE);
+        favouritesHint.setText(count==0?"Songs saved on this TV"
+                :count+(count==1?" song":" songs")+" saved on this TV · Hold OK for actions");
+    }
     private void showFavourites(boolean local){
         favouritesTab.setSelected(local);
         likedTab.setSelected(!local);
-        if(local&&favouriteRows==null)favouriteRows=new TrackRows(favourites.tracks());
-        TrackRows rows=local?favouriteRows:libraryRows;
+        TrackRows rows=local?favouriteRows():libraryRows;
         if(libraryList.getAdapter()!=rows)libraryList.setAdapter(rows);
         updateHome();
         status.setText(rows.getItemCount()>0?"Hold OK on a song for actions":"");
@@ -791,6 +823,7 @@ public final class NativeTvActivity extends Activity {
         accountButton.setSelected(destination==Screen.ACCOUNT);
         status.setText(!lastError.isEmpty()?lastError:destination==Screen.HOME&&libraryList.getAdapter().getItemCount()>0?"Hold OK on a song for actions":"");
         if(destination==Screen.HOME)updateHome();
+        if(destination==Screen.FAVOURITES)prepareFavourites();
         content.removeAllViews();
         View page=pages.get(destination);
         content.addView(page,new FrameLayout.LayoutParams(-1,-1));
@@ -804,6 +837,7 @@ public final class NativeTvActivity extends Activity {
             if(screen!=destination||destroyed)return;
             View restore=retainedFocus.get(destination);
             if(restore!=null&&restore.isShown()&&isWithin(page,restore))focusTarget(restore);
+            else if(destination==Screen.FAVOURITES&&favouriteRows.getItemCount()>0)focusRow(favouritesList,0,true,0);
             else if(firstFocus.containsKey(destination))focusTarget(firstFocus.get(destination));
             else page.requestFocus(View.FOCUS_DOWN);
         });
@@ -1620,6 +1654,7 @@ public final class NativeTvActivity extends Activity {
         back.addLast(captureNavigation());while(back.size()>32)back.removeFirst();forward.clear();
     }
     private RecyclerView visibleList(){
+        if(screen==Screen.FAVOURITES)return favouritesList;
         return screen==Screen.HOME?libraryList:screen==Screen.SEARCH?resultList:screen==Screen.ARTIST?artistList:screen==Screen.ALBUM?albumList:screen==Screen.QUEUE?queueList:null;
     }
     private NavigationState captureNavigation(){
@@ -1638,6 +1673,7 @@ public final class NativeTvActivity extends Activity {
             RecyclerView.ViewHolder holder=state.focus==null?null:list.findContainingViewHolder(state.focus);
             if(holder!=null){state.position=holder.getBindingAdapterPosition();state.action=holder instanceof TrackHolder&&state.focus==((TrackHolder)holder).actions;}
         }
+        if(screen==Screen.FAVOURITES&&state.position>=0)state.favouriteId=favouriteRows.tracks.get(state.position).videoId;
         return state;
     }
     private void restoreNavigation(NavigationState state){
@@ -1663,7 +1699,15 @@ public final class NativeTvActivity extends Activity {
         }
         RecyclerView list=visibleList();
         if(list!=null&&state.scroll!=null&&list.getLayoutManager()!=null)list.getLayoutManager().onRestoreInstanceState(state.scroll);
-        if(state.position>=0&&list!=null)restoreRowFocus(list,state.position,state.action,0);
+        if(state.favouriteId!=null){
+            // Saving another song can shift the sorted grid. If removed, focus its neighbour.
+            int position=Math.min(state.position,favouriteRows.getItemCount()-1);
+            for(int i=0;i<favouriteRows.getItemCount();i++){
+                if(state.favouriteId.equals(favouriteRows.tracks.get(i).videoId)){position=i;break;}
+            }
+            if(position<0)focusTarget(firstFocus.get(screen));
+            else restoreRowFocus(list,position,state.action,0);
+        }else if(state.position>=0&&list!=null)restoreRowFocus(list,state.position,state.action,0);
         else if(state.focus!=null)content.post(()->{
             if(screen!=state.screen)return;
             if(state.focus.isShown())focusTarget(state.focus);
@@ -1690,6 +1734,7 @@ public final class NativeTvActivity extends Activity {
         NativeSongPage songs;boolean showSongs;
         List<NativeTrack> tracks=new ArrayList<>();List<NativeCollection> collections=new ArrayList<>();
         boolean loaded,complete,action;int position=-1;Parcelable scroll;View focus;
+        String favouriteId;
     }
     private static void focusTarget(View target){
         target.setFocusableInTouchMode(true);
@@ -1930,6 +1975,7 @@ public final class NativeTvActivity extends Activity {
             b.setCompoundDrawableTintList(tint);NativeUi.focusable(b,0,NativeUi.CARD,10,0);
         }
         ((GridLayoutManager)libraryList.getLayoutManager()).setSpanCount(expanded?4:5);
+        if(favouritesList!=null)((GridLayoutManager)favouritesList.getLayoutManager()).setSpanCount(expanded?4:5);
         nav.requestLayout();
         getPreferences(MODE_PRIVATE).edit().putBoolean("nativeChromeExpanded",expanded).apply();
         if(transferFocus){
