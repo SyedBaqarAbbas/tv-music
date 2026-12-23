@@ -174,6 +174,22 @@ public class FollowedArtistsPageTest {
         assertEquals(1, grid.getAdapter().getItemCount());
     }
 
+    @Test public void followingFromSearchUpdatesAnAlreadyOpenedGridInAlphabeticalOrder() {
+        click(tab);
+        open(artist("UC_z"));
+        click(follow);
+        back();
+        open(artist("UC_a"));
+        click(follow);
+        back();
+        assertEquals(2, grid.getAdapter().getItemCount());
+        click(card(0));
+        assertEquals("UC_a", ((NativeCollection) getField(app, "selectedArtist")).id);
+        back();
+        click(card(1));
+        assertEquals("UC_z", ((NativeCollection) getField(app, "selectedArtist")).id);
+    }
+
     @Test public void offlineArtistCanStillBeRemoved() {
         new TvFollowedArtists(app).follow(artist("UC_offline"));
         click(tab);
