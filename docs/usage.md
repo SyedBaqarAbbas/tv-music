@@ -6,9 +6,21 @@
 
 1. Open **Home → Find music**. Type a title or artist and choose **Search**. To speak instead, choose **Voice** and allow microphone access when asked.
 2. Choose **Songs** for a recording or **Videos** for a music video or live performance. Changing filters keeps your search. Select **Show more** for more matches.
-3. Move the blue outline to a result and press **OK** to play. To keep listening to the current song, hold **OK** on the result and choose **Play next** or **Add to queue**.
+3. Move the focus ring to a result and press **OK** to play. To keep listening to the current song, hold **OK** on the result and choose **Play next** or **Add to queue**.
 
 Press **Back** to return to your results. Music continues while you browse. **Menu** expands or collapses the sidebar. If you leave the app, playback pauses unless you turn on **Preferences → Background playback**.
+
+## Change the theme and text
+
+Open **Preferences → Appearance**. The TV starts with **Jade**, **Space Grotesk** and **Large** text. Choose **Theme** to try Iris, Ember or a saved palette. Choose **Display font** for Space Grotesk, Inter or Fraunces. **Text size** switches between Standard and Large. Controls and timestamps use Inter.
+
+To make a custom theme, start with a palette and highlight one of its five colors.
+
+- Press **OK** on the color to enter a three- or six-digit hex code, such as `#76E5BE`.
+- To use the wheel, move right and press **OK**. Left and right change hue. Up and down change saturation. Press **OK** or **Back** to leave the wheel, then move down to adjust brightness.
+- Check the preview and contrast warning. Choose **Save as new…**, give the theme a name and select **Save and apply**. **Update theme** changes only the selected custom theme.
+
+Use **Apply** to switch themes or change typography. The TV remembers the font and size when you change palettes. Themes stay on this TV. Deleting the active custom theme switches back to Jade.
 
 ## Save music on this TV
 
