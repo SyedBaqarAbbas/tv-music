@@ -58,6 +58,10 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>
               <span class="nav-label">Album</span>
             </button>
+            <button class="nav-item" data-focusable data-screen="playlists" onclick="navigateTo('playlists')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h14M3 10h10M3 15h6M17 18V9l4 1"/><circle cx="14" cy="18" r="3"/></svg>
+              <span class="nav-label">Playlists</span>
+            </button>
           </div>
 
           <div class="nav-group">
@@ -173,7 +177,7 @@
                   <div class="row-title">Open skies</div>
                   <div class="row-sub">Song · TV Music Demo</div>
                 </div>
-                <span class="chip">Play</span>
+                <button class="chip" data-focusable aria-label="Song actions" onclick="event.stopPropagation(); openTrackActions('Open skies', 'TV Music Demo')">•••</button>
               </div>
               <div class="list-row" data-focusable data-type="artists" onclick="navigateTo('artist')">
                 <img class="thumb-42" src="covers/13.jpg" alt="The Postal Service" />
@@ -289,6 +293,42 @@
             </div>
           </section>
 
+          <section class="screen" id="screen-playlists">
+            <div class="screen-header">
+              <div>
+                <h1 class="screen-title">Playlists</h1>
+                <p class="screen-subtitle">Saved on this TV</p>
+              </div>
+              <div class="action-row">
+                <button class="btn" id="newPlaylist" data-focusable onclick="namePlaylist()">New playlist</button>
+                <button class="btn" data-focusable onclick="renderPlaylists()">Refresh</button>
+              </div>
+            </div>
+            <div class="list-stack" id="playlistRows"></div>
+          </section>
+
+          <section class="screen" id="screen-playlist">
+            <div class="screen-header">
+              <div class="row-main">
+                <h1 class="screen-title" id="playlistTitle"></h1>
+                <p class="screen-subtitle" id="playlistCount"></p>
+              </div>
+              <div class="action-row">
+                <button class="btn" data-focusable onclick="backToPlaylists()">All playlists</button>
+                <button class="btn" data-focusable onclick="renderPlaylist()">Refresh</button>
+                <button class="btn" id="renamePlaylist" data-focusable onclick="namePlaylist(activePlaylist)">Rename</button>
+                <button class="btn" id="deletePlaylist" data-focusable onclick="confirmDeletePlaylist()">Delete</button>
+              </div>
+            </div>
+            <div class="action-row">
+              <button class="btn" id="playPlaylist" data-focusable onclick="playCollection(activePlaylist.tracks)">Play all</button>
+              <button class="btn" data-focusable onclick="queuePlaylist(true)">Play next</button>
+              <button class="btn" data-focusable onclick="queuePlaylist(false)">Add all to queue</button>
+              <button class="btn" id="findMusic" data-focusable onclick="navigateTo('search')">Find music</button>
+            </div>
+            <div class="list-stack" id="playlistSongs"></div>
+          </section>
+
           <!-- 5. NOW PLAYING SCREEN -->
           <section class="screen" id="screen-now-playing">
             <div class="screen-header">
@@ -300,6 +340,7 @@
                 <button class="chip" data-focusable id="toggleVideoBtn" onclick="toggleVideoMode()">Cover / Video</button>
                 <button class="chip" data-focusable onclick="toggleFullscreen()">Fullscreen Video</button>
                 <button class="chip" data-focusable id="qualityBtn" onclick="cycleQuality()">Quality · Auto</button>
+                <button class="chip" data-focusable id="playingActions" aria-label="Song actions" onclick="openTrackActions(currentTrack.title,currentTrack.artist)">•••</button>
               </div>
             </div>
 
@@ -371,6 +412,7 @@
                 </button>
                 <button class="chip" data-focusable id="clearBtn" onclick="clearQueue()">Clear</button>
                 <button class="chip" data-focusable id="undoBtn" onclick="undoLast()" hidden>Undo</button>
+                <button class="chip" id="saveQueue" data-focusable onclick="saveQueue()">Save queue</button>
               </div>
             </div>
 
@@ -384,6 +426,7 @@
                 <button class="chip" data-focusable onclick="event.stopPropagation(); moveQueueItem(this, -1)">↑</button>
                 <button class="chip" data-focusable onclick="event.stopPropagation(); moveQueueItem(this, 1)">↓</button>
                 <button class="chip" data-focusable onclick="event.stopPropagation(); removeQueueItem(this)">Remove</button>
+                <button class="chip" data-focusable aria-label="Add to playlist" onclick="event.stopPropagation(); choosePlaylist([queueTrack(this.parentNode)])">•••</button>
               </div>
               <div class="list-row queue-row" data-focusable onclick="selectQueue(this)">
                 <img class="thumb-42" src="covers/16.jpg" alt="Air Mail" />
@@ -394,6 +437,7 @@
                 <button class="chip" data-focusable onclick="event.stopPropagation(); moveQueueItem(this, -1)">↑</button>
                 <button class="chip" data-focusable onclick="event.stopPropagation(); moveQueueItem(this, 1)">↓</button>
                 <button class="chip" data-focusable onclick="event.stopPropagation(); removeQueueItem(this)">Remove</button>
+                <button class="chip" data-focusable aria-label="Add to playlist" onclick="event.stopPropagation(); choosePlaylist([queueTrack(this.parentNode)])">•••</button>
               </div>
               <div class="list-row queue-row" data-focusable onclick="selectQueue(this)">
                 <img class="thumb-42" src="covers/20.jpg" alt="Cold Hard Fact" />
@@ -404,6 +448,7 @@
                 <button class="chip" data-focusable onclick="event.stopPropagation(); moveQueueItem(this, -1)">↑</button>
                 <button class="chip" data-focusable onclick="event.stopPropagation(); moveQueueItem(this, 1)">↓</button>
                 <button class="chip" data-focusable onclick="event.stopPropagation(); removeQueueItem(this)">Remove</button>
+                <button class="chip" data-focusable aria-label="Add to playlist" onclick="event.stopPropagation(); choosePlaylist([queueTrack(this.parentNode)])">•••</button>
               </div>
             </div>
           </section>
@@ -545,9 +590,18 @@
             <button class="list-row" data-focusable onclick="playSelected()">Play now</button>
             <button class="list-row" data-focusable onclick="queueSelection(true)">Play next</button>
             <button class="list-row" data-focusable onclick="queueSelection(false)">Add to queue</button>
+            <button class="list-row" id="addToPlaylist" data-focusable onclick="choosePlaylist([selection])">Add to playlist</button>
+            <div class="list-stack" id="playlistEdits"></div>
             <button class="list-row" data-focusable onclick="navigateTo('artist'); closeModals()">Go to Artist</button>
             <button class="list-row" data-focusable onclick="closeModals()">Close</button>
           </div>
+        </div>
+      </div>
+
+      <div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="playlistPrompt" id="playlistModal">
+        <div class="modal-card">
+          <div class="modal-title" id="playlistPrompt"></div>
+          <div class="list-stack" id="playlistOptions"></div>
         </div>
       </div>
 
@@ -574,5 +628,6 @@
 
   <script src="player.js"></script>
   <script src="native.js"></script>
+  <script src="playlists.js"></script>
 </body>
 </html>

@@ -25,12 +25,15 @@ function navigateTo(id, restore) {
   closeModals();
   if ($('.fullscreen')) toggleFullscreen();
   if (!restore && id !== currentScreen) {
-    historyStack.push({ screen: currentScreen, focus: document.activeElement, scroll: screens.scrollTop });
+    historyStack.push({ screen: currentScreen, focus: document.activeElement, scroll: screens.scrollTop,
+      playlist: currentScreen === 'playlist' ? activePlaylist : null });
     if (historyStack.length > 32) historyStack.shift();
   }
   currentScreen = id;
   $$('.screen').forEach(s => s.classList.toggle('active', s === target));
-  $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.screen === id));
+  const rail = id === 'playlist' ? 'playlists' : id;
+  $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.screen === rail));
+  if (restore?.playlist && activePlaylist !== restore.playlist) renderPlaylist(restore.playlist);
   $('#miniPlayer').classList.toggle('hidden', id === 'now-playing');
   screens.scrollTop = restore ? restore.scroll : 0;
   const preferred = restore?.focus?.offsetWidth ? restore.focus : null;
@@ -264,6 +267,7 @@ function showFavourites(local) {
 }
 let selection = demo, removed;
 function openTrackActions(title, artist) {
+  $('#playlistEdits').replaceChildren();
   selection = album.find(t => t.title === title) || {title,artist,cover:demo.cover};
   $('#trackModalTitle').textContent = title + ' — ' + artist;
   openModal('trackActionsModal');
@@ -410,13 +414,14 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (key === 'Enter' && !active.matches('button')) {
-    if (active.matches('input')) $('#searchResults .list-row:not([hidden])')?.focus();
+    if (active.matches('#playlistName')) $('#playlistOptions button').click();
+    else if (active.matches('input')) $('#searchResults .list-row:not([hidden])')?.focus();
     else active.click();
     event.preventDefault();
     return;
   }
   if (key === 'Tab' && modal) {
-    const items = [...modal.querySelectorAll('button')];
+    const items = [...modal.querySelectorAll('input, button')];
     items[(items.indexOf(active)+(event.shiftKey?-1:1)+items.length)%items.length].focus();
     event.preventDefault();
     return;
@@ -446,4 +451,5 @@ document.addEventListener('keydown', event => {
   target?.focus();
 });
 refreshQueue();
-navigateTo(location.hash.slice(1) || 'home');
+const initialScreen = location.hash.slice(1) || 'home';
+navigateTo(initialScreen === 'playlist' ? 'playlists' : initialScreen);

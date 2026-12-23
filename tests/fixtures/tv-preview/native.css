@@ -787,6 +787,18 @@ html, body {
 
 button, input { font-family: inherit; }
 button.list-row { background: transparent; color: inherit; border: 0; border-bottom: 1px solid var(--bg-divider); }
+#playlistTitle, #playlistRows button, #playlistOptions button {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;
+}
+#playlistRows button, #playlistOptions button { display: block; }
+#playlistRows button { padding: 16px 10px; }
+#playlistSongs { margin-top: 14px; }
+#playlistModal .modal-card { max-height: 90%; overflow-y: auto; }
+#playlistPrompt { overflow-wrap: anywhere; }
+#playlistName {
+  background: var(--bg-page); color: inherit; padding: 12px; margin-bottom: 10px;
+  border-radius: 6px; border: 1px solid var(--border-pill);
+}
 [hidden] { display: none !important; }
 .tv-nav { padding-bottom: 70px; }
 .tv-body:has(#screen-now-playing.active) .tv-nav { padding-bottom: 12px; }

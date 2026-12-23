@@ -86,7 +86,7 @@
     check('Play next inserts after current',queue.children.length===4 && upcoming.textContent.includes('Open skies'));
     upcoming.querySelector('button:nth-of-type(2)').click();
     check('Move keeps current pinned',queue.children[2]===upcoming && queue.firstElementChild===current);
-    upcoming.querySelector('button:last-child').click();button('#undoBtn').click();
+    upcoming.querySelector('button:nth-of-type(3)').click();button('#undoBtn').click();
     check('Undo restores original slot',queue.children[2]===upcoming);
     const reverse=button('#reverseBtn'), order=[...queue.children];
     reverse.previousElementSibling.focus();key('ArrowRight');
