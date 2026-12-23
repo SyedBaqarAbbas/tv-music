@@ -66,6 +66,18 @@ public class CoverPlayerTest {
         backdrop.finish();
     }
 
+    private void checkFocusedPlay(View play, int accent) {
+        assertTrue(play.requestFocusFromTouch());
+        Bitmap face = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+        var background = play.getBackground();
+        var original = background.copyBounds();
+        background.setBounds(0, 0, 64, 64);
+        background.draw(new Canvas(face));
+        background.setBounds(original);
+        assertEquals(accent, face.getPixel(32, 32));
+        assertEquals(accent, face.getPixel(1, 32));
+    }
+
     private void checkPlayer(boolean sleek) throws Exception {
         ThemeStore prefs = new ThemeStore(RuntimeEnvironment.getApplication());
         prefs.setSleek(sleek);
@@ -88,6 +100,7 @@ public class CoverPlayerTest {
             settle(loader, backdrop);
             assertSame(backdrop, root.getBackground());
             assertEquals(CoverColors.accent(Color.RED), state.getCurrentTextColor());
+            checkFocusedPlay(getField(app, "play"), state.getCurrentTextColor());
             assertEquals(state.getCurrentTextColor(), (int) getField(wave, "accent"));
 
             // The previous cover may have completed on the worker just before a skip.
@@ -103,6 +116,7 @@ public class CoverPlayerTest {
             callInstanceMethod(app, "updateNow");
             settle(loader, backdrop);
             assertEquals(CoverColors.accent(Color.BLUE), state.getCurrentTextColor());
+            checkFocusedPlay(getField(app, "play"), state.getCurrentTextColor());
             assertEquals(state.getCurrentTextColor(), (int) getField(wave, "accent"));
 
             setField(app, "playing", null);

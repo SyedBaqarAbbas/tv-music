@@ -102,16 +102,18 @@ final class NativeUi {
     static IntConsumer playerTint(Button button){
         Context c=button.getContext();
         TvTheme t=theme(c);
-        GradientDrawable rim=shape(c,t.bg,32,t.accent);
-        GradientDrawable center=shape(c,t.accent,32,0);
         GradientDrawable normal=shape(c,t.accent,32,0);
-        LayerDrawable ring=new LayerDrawable(new Drawable[]{rim,center});
+        LayerDrawable ring=new LayerDrawable(new Drawable[]{
+                shape(c,t.bg,32,t.accent),shape(c,t.accent,32,0)});
         int gap=dp(c,((NativeTvActivity)c).sleek?7:5);
         ring.setLayerInset(1,gap,gap,gap,gap);
         StateListDrawable states=new StateListDrawable();
         states.addState(FOCUSED,ring);
         states.addState(DEFAULT,normal);
         button.setBackground(states);
+        // Adding a LayerDrawable to the state list can clone its children.
+        GradientDrawable rim=(GradientDrawable)ring.getDrawable(0);
+        GradientDrawable center=(GradientDrawable)ring.getDrawable(1);
         return accent->{
             rim.setStroke(dp(c,2.5f),accent);
             center.setColor(accent);
