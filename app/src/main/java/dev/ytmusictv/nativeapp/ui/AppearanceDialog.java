@@ -146,7 +146,7 @@ final class AppearanceDialog extends Dialog {
         TextView heading = text("Colors from album art", 18, UI.ink);
         NativeUi.heading(heading);
         right.addView(heading, box(-1, 40));
-        right.addView(text("The background and player controls follow each cover.", 15, UI.ink), box(-1, 36));
+        right.addView(text("The current cover colors every page and its controls.", 15, UI.ink), box(-1, 36));
         right.addView(text("Missing or monochrome artwork uses soft blue.", 13, UI.muted), box(-1, 30));
         right.addView(text("Preview a color change", 14, UI.muted), box(-1, 58));
         int[] colors = {0xffdc1934, 0xff3348e0, 0xffe7a12d};

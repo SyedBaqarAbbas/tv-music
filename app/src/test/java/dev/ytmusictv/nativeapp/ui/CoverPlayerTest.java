@@ -7,11 +7,14 @@ import android.animation.ValueAnimator;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.os.Bundle;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.TextView;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
+import java.util.ArrayList;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Test;
@@ -56,7 +59,7 @@ public class CoverPlayerTest {
         String url = "https://example.invalid/" + id;
         Bitmap bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
         bitmap.eraseColor(color);
-        loader.cache.put(url + "#640", bitmap);
+        for (int size : new int[]{96, 288, 640, 720}) loader.cache.put(url + "#" + size, bitmap);
         return new NativeTrack(id, id, "", "", 250, url, false);
     }
 
@@ -90,6 +93,7 @@ public class CoverPlayerTest {
             TextView state = getField(app, "playbackState");
             WaveTrack wave = getField(app, "seekTrack");
             View root = getField(app, "root");
+            View scene = sleek ? (View) root.getParent() : root;
             NativeTrack red = cachedTrack(loader, "rose", Color.RED);
             NativeTrack blue = cachedTrack(loader, "sea", Color.BLUE);
             setField(app, "playing", red);
@@ -98,7 +102,8 @@ public class CoverPlayerTest {
             app.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_INFO));
             app.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_INFO));
             settle(loader, backdrop);
-            assertSame(backdrop, root.getBackground());
+            assertSame(backdrop, scene.getBackground());
+            if (sleek) assertNull(root.getBackground());
             assertEquals(CoverColors.accent(Color.RED), state.getCurrentTextColor());
             checkFocusedPlay(getField(app, "play"), state.getCurrentTextColor());
             assertEquals(state.getCurrentTextColor(), (int) getField(wave, "accent"));
@@ -123,10 +128,11 @@ public class CoverPlayerTest {
             callInstanceMethod(app, "updateNow");
             settle(loader, backdrop);
             assertEquals(CoverColors.FALLBACK, state.getCurrentTextColor());
-            backdrop.transitionTo(Color.GREEN);
             if (sleek) app.onBackPressed();
             app.onBackPressed();
-            assertNotSame(backdrop, root.getBackground());
+            assertSame(backdrop, scene.getBackground());
+            backdrop.transitionTo(Color.GREEN);
+            callInstanceMethod(app, "onPause");
             assertFalse(((ValueAnimator) getField(backdrop, "fade")).isStarted());
         } finally {
             setField(app, "foreground", false);
@@ -134,6 +140,74 @@ public class CoverPlayerTest {
         }
     }
 
+    private void play(NativeTvActivity app, NativeTrack track) {
+        Bundle entry = new Bundle();
+        entry.putBundle("track", track.toBundle());
+        entry.putString("entryId", track.videoId);
+        entry.putBoolean("current", true);
+        ArrayList<Bundle> rows = new ArrayList<>();
+        rows.add(entry);
+        Bundle snapshot = new Bundle();
+        snapshot.putParcelableArrayList("entries", rows);
+        callInstanceMethod(app, "applySnapshot", ClassParameter.from(Bundle.class, snapshot));
+    }
+
+    private void visit(NativeTvActivity app, String name) {
+        Map<?, View> buttons = getField(app, "destinations");
+        buttons.values().stream().filter(b -> name.contentEquals(b.getContentDescription()))
+                .findFirst().orElseThrow().performClick();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private void checkBrowsing(boolean sleek) throws Exception {
+        ThemeStore prefs = new ThemeStore(RuntimeEnvironment.getApplication());
+        prefs.setSleek(sleek);
+        prefs.select(TvTheme.DYNAMIC, prefs.face(), prefs.large());
+        var host = Robolectric.buildActivity(NativeTvActivity.class).create().visible().windowFocusChanged(true);
+        NativeTvActivity app = host.get();
+        try {
+            NativeArtworkView.Loader loader = getField(app, "covers");
+            CoverBackdrop backdrop = getField(app, "coverBackdrop");
+            View root = getField(app, "root");
+            View scene = sleek ? (View) root.getParent() : root;
+            NativeTrack red = cachedTrack(loader, "rose", Color.RED);
+            NativeTrack blue = cachedTrack(loader, "sea", Color.BLUE);
+            setField(app, "foreground", true);
+            loader.setRunning(true);
+            play(app, red);
+            settle(loader, backdrop);
+            assertSame(backdrop, scene.getBackground());
+            assertEquals(CoverColors.accent(Color.RED), backdrop.accent());
+            assertTrue(((View) getField(app, "heroArt")).isShown());
+            visit(app, "Queue");
+            settle(loader, backdrop);
+            assertEquals(CoverColors.accent(Color.RED), backdrop.accent());
+            play(app, blue);
+            settle(loader, backdrop);
+            int accent = CoverColors.accent(Color.BLUE);
+            assertEquals(accent, backdrop.accent());
+            for (String page : new String[]{"Search", "Preferences", "Remote Guide", "Home", "Now Playing"}) {
+                visit(app, page);
+                settle(loader, backdrop);
+                assertSame(backdrop, scene.getBackground());
+                assertEquals(page, accent, backdrop.accent());
+            }
+            visit(app, "Queue");
+            play(app, red);
+            play(app, blue);
+            settle(loader, backdrop);
+            assertEquals(accent, backdrop.accent());
+            play(app, new NativeTrack("plain", "Plain", "", "", 120, "", false));
+            settle(loader, backdrop);
+            assertEquals(CoverColors.FALLBACK, backdrop.accent());
+        } finally {
+            setField(app, "foreground", false);
+            host.destroy();
+        }
+    }
+
+    @Test public void classicFollowsPlaybackAcrossPages() throws Exception { checkBrowsing(false); }
+    @Test public void sleekFollowsPlaybackAcrossPages() throws Exception { checkBrowsing(true); }
     @Test public void classicUsesTheVisibleCoversColor() throws Exception { checkPlayer(false); }
 
     @Test public void sleekUsesTheVisibleCoversColor() throws Exception { checkPlayer(true); }

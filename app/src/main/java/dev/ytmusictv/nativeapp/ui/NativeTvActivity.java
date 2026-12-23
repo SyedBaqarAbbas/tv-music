@@ -13,6 +13,7 @@ import dev.ytmusictv.R;
 import androidx.recyclerview.widget.GridLayoutManager;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.view.PixelCopy;
 import android.util.Log;
 import java.io.File;
@@ -239,17 +240,21 @@ public final class NativeTvActivity extends Activity {
     private PlaylistEditor playlistEditor;
     private PhonePanel phones;
     private void buildUi(){
-        root=vertical();root.setBackground(theme.backdrop(dp(590)));
+        root=vertical();
+        if(theme==TvTheme.DYNAMIC)coverBackdrop=new CoverBackdrop(this::tintPlayer);
+        Drawable background=coverBackdrop==null?theme.backdrop(dp(590)):coverBackdrop;
         if(sleek){
             FrameLayout scene=new FrameLayout(this);
-            scene.setBackground(root.getBackground());
-            root.setBackground(null);
+            scene.setBackground(background);
             heroArt=new NativeArtworkView(this,covers,720,0);
             heroArt.fadeAsBackdrop();
             scene.addView(heroArt,new FrameLayout.LayoutParams(dp(650),dp(336),Gravity.TOP|Gravity.END));
             scene.addView(root);
             setContentView(scene);
-        }else setContentView(root);
+        }else{
+            root.setBackground(background);
+            setContentView(root);
+        }
         header=row();
         TextView brand=NativeUi.line(this,"Music for TV",17,theme.ink);NativeUi.heading(brand);
         NativeUi.icon(brand,sleek?R.drawable.ic_sleek_mark:R.drawable.ic_music_mark,sleek?27:22,10);
@@ -328,6 +333,17 @@ public final class NativeTvActivity extends Activity {
         add(mini,"Lyrics",()->{lyricsShown=true;show(Screen.NOW,true);});
         add(mini,"Queue",()->show(Screen.QUEUE,true));
         root.addView(mini,box(-1,58));
+        if(coverBackdrop!=null){
+            // Only visible playback artwork can drive the theme. Browsing a row never changes it.
+            for(NativeArtworkView cover:new NativeArtworkView[]{heroArt,miniArt,artwork}){
+                cover.onColor(color->{
+                    if(!fullscreen&&cover==themeCover())coverBackdrop.transitionTo(color);
+                });
+            }
+        }
+    }
+    private NativeArtworkView themeCover(){
+        return screen==Screen.HOME?heroArt:screen==Screen.NOW?artwork:miniArt;
     }
     private Button createMast(TextView brand){
         mast=new FrameLayout(this);
@@ -835,11 +851,7 @@ public final class NativeTvActivity extends Activity {
             public void seek(long position){if(controller!=null){controller.seekTo(position);updateTransport();lyrics.updateClock();}}
         });
         createFullscreenOverlay();
-        if(theme==TvTheme.DYNAMIC){
-            playTint=NativeUi.playerTint(play);
-            coverBackdrop=new CoverBackdrop(this::tintPlayer);
-            artwork.onColor(coverBackdrop::transitionTo);
-        }
+        if(coverBackdrop!=null)playTint=NativeUi.playerTint(play);
         if(sleek){
             sleekPlayer=new SleekPlayer(this,mediaStage,lyrics,controls,nowHeader,videoTools,playbackState,
                     nowTitle,artistLink,albumLink,seek,time,endTime,play,lyricsButton);
@@ -1206,7 +1218,7 @@ public final class NativeTvActivity extends Activity {
         option(page,"Saved queue","Restore your last queue and playback position","Resume",this::restoreQueue);
         option(page,"Retry playback","Try loading the current track again","Retry",this::retryPlayback);
         option(page,"Artwork cache","Free cached covers without changing your library","Clear cache",()->{
-            covers.cache.evictAll();status.setText("Artwork cache cleared.");
+            covers.cache.evictAll();covers.colors.evictAll();status.setText("Artwork cache cleared.");
         });
         option(page,"Remote Guide","Learn the controls and shortcuts","Open",()->show(Screen.GUIDE,true));
         return page;
@@ -1292,7 +1304,6 @@ public final class NativeTvActivity extends Activity {
         if(screen==Screen.NOW&&destination!=Screen.NOW){cancelPlayingLink();cancelArtworkRepair();lyrics.stop();artwork.stopLoading();detachVideo();}
         if(!moving.isEmpty()&&destination!=Screen.QUEUE)cancelMove();
         screen=destination;updateVideoVisibility();
-        if(coverBackdrop!=null)updatePlayerBackground();
         if(sleek)updateMast();
         else mini.setVisibility(destination==Screen.NOW?View.GONE:View.VISIBLE);
         status.setVisibility(View.VISIBLE);
@@ -1307,6 +1318,7 @@ public final class NativeTvActivity extends Activity {
         refreshPreloads();
         if(destination==Screen.NOW)updateNow();
         else if(destination!=Screen.ARTIST&&(controller==null||!controller.isPlaying()))playingArtist.stop();
+        if(coverBackdrop!=null)themeCover().reportColor();
         if(destination==Screen.QUEUE)requestSnapshot();
         if(libraryNeedsRefresh&&(destination==Screen.HOME||destination==Screen.ACCOUNT))loadLibrary();
         else if(destination==Screen.ACCOUNT)updateAccount();
@@ -2032,10 +2044,11 @@ public final class NativeTvActivity extends Activity {
         if(restoreFocus&&foreground&&screen==Screen.NOW)main.post(()->{if(!fullscreen&&foreground&&fullScreenButton.isShown())focusTarget(fullScreenButton);});
     }
     private void updatePlayerBackground(){
-        boolean player=coverBackdrop!=null&&screen==Screen.NOW&&!fullscreen;
-        if(!player&&coverBackdrop!=null)coverBackdrop.finish();
-        if(fullscreen)root.setBackgroundColor(android.graphics.Color.BLACK);
-        else root.setBackground(player?coverBackdrop:sleek?null:theme.backdrop(dp(590)));
+        if(fullscreen){
+            if(coverBackdrop!=null)coverBackdrop.finish();
+            root.setBackgroundColor(android.graphics.Color.BLACK);
+        }else if(sleek)root.setBackground(null);
+        else root.setBackground(coverBackdrop!=null?coverBackdrop:theme.backdrop(dp(590)));
     }
     private void applyFullscreenLayout(){
         int side=fullscreen?0:dp(26);
