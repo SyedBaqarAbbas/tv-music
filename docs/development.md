@@ -15,7 +15,7 @@ Open [the TV preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html
 - Use the [website player preview](http://127.0.0.1:8000/dev/preview.html) for the legacy lyrics display.
 - Open the [design preview](http://127.0.0.1:8000/dev/color-study/) to compare Jade, Iris and Ember on Home, Now Playing and Lyrics. The first visit uses Jade with Space Grotesk for titles and lyrics. Choose **Aa** to compare fonts or press **T** to cycle through them. **S** changes text sizes without changing the theme. The browser remembers the theme, font and type size. **B** shows a recreation of the original screen.
 
-In the design preview, **Customize** opens a live theme builder. Select a color and use the wheel and brightness slider or type a three- or six-digit hex code. **Save theme** replaces the local Custom slot and leaves the three presets intact. **Cancel** discards the draft.
+In the design preview, **Customize** opens a live theme builder. Select a color and use the wheel and brightness slider or type a three- or six-digit hex code. Give it a name and choose **Save as new**. Open **Custom** to switch between saved palettes. Check **Update** to change the selected palette. Browser themes are stored separately from [themes on the TV](usage.md#change-the-theme-and-text).
 
 The [TV preview files](../tests/fixtures/tv-preview/) simulate navigation with sample data. Reloading resets your changes. There’s no audio, real account or connection to the Android app. Changes to Java screens won’t appear here automatically.
 

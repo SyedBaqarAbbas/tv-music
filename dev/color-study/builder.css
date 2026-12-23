@@ -154,6 +154,21 @@
 #fields input[aria-invalid=true] { outline: 2px solid #ff997a; }
 #color-hint { margin: 14px 4px 18px; font-size: 12px; color: #babad0; line-height: 1.5; }
 #color-hint.warning { color: #ffc58e; }
+.name-field, #update-choice { margin: 0 4px 14px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+#theme-name {
+  min-width: 0;
+  flex: 1;
+  background: #151519;
+  border: 1px solid #45454b;
+  border-radius: 7px;
+  color: inherit;
+  font: inherit;
+  padding: 8px;
+}
+#theme-name:disabled { opacity: .45; }
+#saved-list { margin-top: 18px; display: grid; gap: 5px; }
+#saved-list button { justify-content: flex-start; height: 42px; }
+#saved-list button::before { content: ""; width: 18px; height: 18px; border-radius: 50%; background: var(--swatch); }
 .editor-actions {
   margin-top: auto;
   position: sticky;

@@ -56,6 +56,36 @@
     check('Jade is unchanged', accent('#gallery') === jade);
     click('#compare');
     check('Compare includes the saved theme', accent('.tile[data-palette="custom"]') === '#CD45EF');
+    click('.tile[data-palette="custom"]');
+    click('#customize');
+    edit('FAB');
+    click('#save-colors');
+    const secondLoad = loaded();
+    preview.contentWindow.location.reload();
+    await secondLoad;
+    click('#custom');
+    check('Both custom themes survive reload', find('#saved-list').childElementCount === 2);
+    click('#saved-list button:first-child');
+    check('Selecting the first restores its colors', accent('#gallery') === '#CD45EF');
+    click('#customize');
+    edit('ABC');
+    click('#update-existing');
+    click('#save-colors');
+    check('Update applies to the selected theme', accent('#gallery') === '#AABBCC');
+    click('#custom');
+    click('#saved-list button:last-child');
+    check('Updating the first keeps the second intact', accent('#gallery') === '#FFAABB');
+    preview.contentWindow.localStorage.setItem('music-for-tv.design.v1', JSON.stringify({
+      palette: 'custom', face: 'inter',
+      custom: { accent: '#39F', bg: '#001', glow: '#113', ink: '#FFF', secondary: '#CDF' }
+    }));
+    const migrated = loaded();
+    preview.contentWindow.location.reload();
+    await migrated;
+    click('#custom');
+    check('Earlier single-slot themes migrate without losing the active color or font',
+      find('#saved-list').childElementCount === 1 && accent('#gallery') === '#3399FF' &&
+      find('#gallery .tv').dataset.face === 'inter');
   } catch (error) {
     results.push({ name: 'design preview error', pass: false, detail: error.stack });
   }

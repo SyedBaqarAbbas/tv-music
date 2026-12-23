@@ -177,10 +177,25 @@ const themeBuilder = (() => {
 
   dialog.onclose = () => { if (!dialog.open) preview.replaceChildren(); };
 
-  function open(base, view, render, commit) {
+  function open(base, view, render, names, current, commit) {
     const style = getComputedStyle(base);
-    save.textContent = !document.getElementById('custom').hidden && base.id !== 'custom'
-      ? 'Replace custom' : 'Save theme';
+    const name = document.getElementById('theme-name');
+    const choice = document.getElementById('update-choice');
+    const updateExisting = document.getElementById('update-existing');
+    const taken = new Set([...names, 'Jade', 'Iris', 'Ember'].map(n => n.toLowerCase()));
+    let next = 1;
+    while (taken.has('custom ' + next)) next++;
+    name.value = 'Custom ' + next;
+    name.setCustomValidity('');
+    name.oninput = () => name.setCustomValidity('');
+    choice.hidden = !current;
+    choice.querySelector('span').textContent = current;
+    updateExisting.checked = false;
+    updateExisting.onchange = () => {
+      name.disabled = updateExisting.checked;
+      save.textContent = updateExisting.checked ? 'Update theme' : 'Save as new';
+    };
+    updateExisting.onchange();
     initial = Object.fromEntries(keys.map(key => [key, hex(style.getPropertyValue('--' + key))]));
     const tabs = dialog.querySelectorAll('[data-view]');
     function show(next) {
@@ -193,8 +208,14 @@ const themeBuilder = (() => {
     document.getElementById('editor').onsubmit = event => {
       event.preventDefault();
       if (save.disabled) return;
+      const title = name.value.trim();
+      if (!updateExisting.checked && (!title || taken.has(title.toLowerCase()))) {
+        name.setCustomValidity('Choose a unique theme name.');
+        name.reportValidity();
+        return;
+      }
       dialog.close();
-      commit(draft, view);
+      commit(draft, view, title, updateExisting.checked);
     };
     reset();
     dialog.showModal();

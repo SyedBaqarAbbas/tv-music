@@ -11,7 +11,12 @@ function readPreferences() {
   catch { return {}; }
 }
 const preferences = readPreferences();
-let custom = themeBuilder.restore(preferences.custom);
+// Import the earlier single-slot preview on the first visit after upgrading.
+const saved = (Array.isArray(preferences.themes) ? preferences.themes : [{ name: 'Custom 1', colors: preferences.custom }])
+  .map(entry => ({ name: entry?.name, colors: themeBuilder.restore(entry?.colors) }))
+  .filter(entry => typeof entry.name === 'string' && entry.name.trim() && entry.colors);
+let selected = saved.find(entry => entry.name === preferences.selected) || saved[0];
+let custom = selected?.colors;
 if (custom) showCustom();
 let face = faces.find(el => el.dataset.face === preferences.face) || faces[0];
 let scale = preferences.scale === 'current' ? 'current' : 'large';
@@ -21,7 +26,7 @@ let before = false, comparing = false;
 
 function savePreferences() {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ palette, face: face.dataset.face, scale, custom }));
+    localStorage.setItem(storageKey, JSON.stringify({ palette, face: face.dataset.face, scale, themes: saved, selected: selected?.name }));
   } catch {
     $('storage-note').hidden = false;
   }
@@ -44,12 +49,34 @@ function frame(mode, view = screen) {
 }
 
 function showCustom() {
+  $('custom').title = selected.name;
   themeBuilder.apply(document.documentElement, custom);
   if ($('custom').hidden) {
     $('custom').hidden = false;
     paletteButtons.push($('custom'));
     colors.push('custom');
   }
+}
+
+function savedThemes() {
+  const list = $('saved-list');
+  list.replaceChildren();
+  for (const entry of saved) {
+    const button = document.createElement('button');
+    button.textContent = entry.name;
+    button.style.setProperty('--swatch', entry.colors.accent);
+    button.setAttribute('aria-pressed', entry === selected);
+    button.onclick = () => {
+      selected = entry;
+      custom = entry.colors;
+      showCustom();
+      $('saved').close();
+      choose('custom');
+    };
+    list.append(button);
+  }
+  $('saved').showModal();
+  list.querySelector('[aria-pressed=true]').focus();
 }
 
 function draw() {
@@ -138,6 +165,7 @@ document.addEventListener('click', event => {
   if (!button) return;
   const data = button.dataset;
   if (data.palette) {
+    if (button.id === 'custom') return savedThemes();
     if (data.palette === 'original') {
       $('before').click();
       $('before').focus();
@@ -162,7 +190,13 @@ $('full').onclick = fullScreen;
 $('type').onclick = () => { $('typography').showModal(); face.focus(); };
 $('customize').onclick = () => {
   const base = paletteButtons[colors.indexOf(palette)];
-  themeBuilder.open(base, screen, view => frame('refined', view), (theme, view) => {
+  themeBuilder.open(base, screen, view => frame('refined', view), saved.map(entry => entry.name),
+    palette === 'custom' ? selected.name : null, (theme, view, name, update) => {
+    if (update) selected.colors = theme;
+    else {
+      selected = { name, colors: theme };
+      saved.push(selected);
+    }
     custom = theme;
     showCustom();
     screen = view;

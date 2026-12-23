@@ -43,7 +43,7 @@
       <button data-palette="jade"><i></i>Jade</button>
       <button data-palette="iris"><i></i>Iris</button>
       <button data-palette="ember"><i></i>Ember</button>
-      <button data-palette="custom" id="custom" hidden><i></i>Custom</button>
+      <button data-palette="custom" id="custom" aria-haspopup="dialog" aria-controls="saved" hidden><i></i>Custom ▾</button>
       <button id="customize" aria-haspopup="dialog" aria-controls="builder" title="Theme builder (C)"><span></span>Customize</button>
       <button id="compare"><span data-icon="grid"></span>Compare</button>
     </div>
@@ -51,6 +51,11 @@
   </footer>
   <div id="status" role="status"></div>
   <div id="storage-note" role="status" hidden>Browser storage is unavailable. Changes last until you reload.</div>
+  <dialog id="saved" aria-labelledby="saved-heading">
+    <form method="dialog"><button data-icon="close" aria-label="Close"></button></form>
+    <h2 id="saved-heading">Saved themes</h2>
+    <div id="saved-list"></div>
+  </dialog>
   <dialog id="builder" aria-labelledby="builder-title">
     <section id="live">
       <div class="segment" role="group" aria-label="Preview screen">
@@ -74,6 +79,10 @@
       </div>
       <div id="fields"></div>
       <div id="color-hint" role="status"></div>
+      <label class="name-field">Theme name
+        <input id="theme-name" maxlength="28" autocomplete="off" required>
+      </label>
+      <label id="update-choice" hidden><input id="update-existing" type="checkbox"> Update <span></span></label>
       <div class="editor-actions">
         <button type="button" id="reset-colors">Reset</button>
         <button type="button" id="cancel-colors">Cancel</button>
@@ -109,7 +118,7 @@
     <form method="dialog"><button data-icon="close" aria-label="Close"></button></form>
     <h2 id="about">Music for TV</h2>
     <p>These silent previews start with Jade and Space Grotesk. Compare shows the three presets alongside your custom theme or the original Android layout.</p>
-    <p>Customize starts from the selected theme. Save updates the single Custom slot in this browser. Use the wheel, brightness slider or hex fields. Cancel discards edits.</p>
+    <p>Customize starts from the selected theme. Give each new theme a name and choose Custom to reopen it. Check Update to change the selected copy. Themes stay in this browser.</p>
     <p>Choose <b>Current layout</b> to isolate the color change. Switch to <b>Refined</b> to see the same palette with more room for the music. Select a preview to enlarge it.</p>
     <dl>
       <dt>← →</dt><dd>Change palette</dd>
