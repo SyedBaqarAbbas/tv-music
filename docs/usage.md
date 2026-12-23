@@ -10,6 +10,8 @@
 
 Press **Back** to return to your results. Music continues while you browse. **Menu** opens the sidebar in Sleek and changes its width in Classic. If you leave the app, playback pauses unless you turn on **Preferences → Background playback**.
 
+With a song loaded, hold **OK** on a control such as **Open player** or **Shuffle** to pause or resume without leaving the page. A short press still selects the control. Holding **OK** on a song or the heart opens its actions. The playback shortcut stays off while you type or move a queue entry.
+
 ## Switch to Sleek
 
 Open **Preferences → Appearance → Layout**, select **Sleek**, then choose **Apply**. The layout works with every theme and display font. Choose **Classic** in the same place to restore the original layout.
@@ -23,7 +25,7 @@ Open **Preferences → Appearance → Layout**, select **Sleek**, then choose **
 
 Open **Preferences → Appearance**. The TV starts with **Jade**, **Space Grotesk** and **Large** text. Choose **Theme** to try Iris, Ember or a saved palette. Choose **Display font** for Space Grotesk, Inter or Fraunces. **Text size** switches between Standard and Large. Controls and timestamps use Inter.
 
-Choose **Theme → Dynamic · Album art → Apply** to match the player to each song. The background, waveform and playback controls fade to a color from the cover. Missing or monochrome artwork uses soft blue. Choose any other theme to return to fixed colors.
+The dot beside each theme shows its accent color. Choose **Theme → Dynamic · Album art → Apply** to use the current cover across the app. As songs change, the background and controls on Home, Queue and other pages fade to the new color, along with the player and waveform. Missing or monochrome artwork uses soft blue. Choose any other theme to return to fixed colors.
 
 To make a custom theme, start with a fixed palette and highlight one of its five colors.
 
