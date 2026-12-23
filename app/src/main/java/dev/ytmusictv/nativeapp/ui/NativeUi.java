@@ -182,15 +182,20 @@ final class NativeUi {
         next.setBounds(previous.getBounds());
         setStartIcon(b,next);
     }
+    static void iconButton(Button b,boolean filled){
+        TvTheme t=theme(b.getContext());
+        b.setPadding(0,0,0,0);
+        focusable(b,filled?t.card:0,filled?t.tint:t.card,ICON_RADIUS,filled?t.border:0);
+    }
     static void glyph(Button b,int id,String label,int width,boolean circle){
         Context c=b.getContext();
         b.setText("");b.setContentDescription(label);
         int edge=circle?16:18;
         icon(b,id,edge,0);
         int inset=(dp(c,width)-dp(c,edge))/2;
-        b.setPadding(inset,0,inset,0);
         if(circle)primary(b);
-        else focusable(b,0,theme(c).card,8,0);
+        else iconButton(b,false);
+        b.setPadding(inset,0,inset,0);
     }
     static void playing(Button b,boolean running){
         String label=running?"Pause":"Play";

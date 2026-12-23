@@ -224,7 +224,8 @@ public class NowPlayingControlsTest {
             for (int i=0; i<row.getChildCount(); i++) {
                 View control = row.getChildAt(i);
                 assertTrue(control.getLeft() >= 0 && control.getRight() <= row.getWidth());
-                assertTrue(control.getWidth() >= 34);
+                assertEquals(control == getField(app, "play") ? 44 : 36, control.getWidth());
+                assertEquals(control.getWidth(), control.getHeight());
                 assertEquals(seek.getId(), control.getNextFocusDownId());
             }
         } finally { activity.destroy(); }

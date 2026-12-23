@@ -187,13 +187,17 @@ final class SleekPlayer extends FrameLayout {
         LinearLayout.LayoutParams buttons = line(words ? 60 : 74);
         buttons.topMargin = dp(words ? 0 : 5);
         controls.setLayoutParams(buttons);
+        int playSize = words ? 57 : 68;
+        // Split the remaining pixels after scaling so rounding can't clip Repeat.
+        int sideButtons = controls.getChildCount() - 1;
+        int gap = words ? dp(17) : (details.getLayoutParams().width - dp(playSize)) / sideButtons - dp(NativeUi.ICON_SIZE);
         for (int i = 0; i < controls.getChildCount(); i++) {
             Button b = (Button) controls.getChildAt(i);
             boolean skip = i == 1 || i == 5;
             b.setVisibility(words && skip ? GONE : VISIBLE);
-            int width = b == play ? (words ? 57 : 68) : skip ? 36 : 34;
+            int width = b == play ? playSize : NativeUi.ICON_SIZE;
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(width), dp(width));
-            if (i > 0) p.setMarginStart(dp(17));
+            if (i > 0) p.setMarginStart(gap);
             b.setLayoutParams(p);
             if (skip) NativeUi.size(b, 15);
             else {

@@ -40,9 +40,9 @@ final class SleekUi {
         return b;
     }
 
-    static Button icon(Context c, int icon, String name, int edge, Runnable action) {
+    static Button icon(Context c, int icon, String name, Runnable action) {
         Button b = NativeUi.button(c, "", action);
-        NativeUi.glyph(b, icon, name, edge, false);
+        NativeUi.glyph(b, icon, name, NativeUi.ICON_SIZE, false);
         return b;
     }
 

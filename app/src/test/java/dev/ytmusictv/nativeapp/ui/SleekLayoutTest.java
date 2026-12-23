@@ -74,6 +74,14 @@ public class SleekLayoutTest {
 
     private void checkTransport(int diameter) {
         LinearLayout controls = getField(app, "nowControls");
+        for (int i = 0; i < controls.getChildCount(); i++) {
+            View b = controls.getChildAt(i);
+            if (b == view("play") || !b.isShown()) continue;
+            assertEquals(36, b.getWidth());
+            assertEquals(b.getWidth(), b.getHeight());
+            assertTrue(b.getLeft() >= 0 && b.getRight() <= controls.getWidth());
+            assertEquals(9f, ((GradientDrawable) b.getBackground().getCurrent()).getCornerRadius(), 0f);
+        }
         for (int i : new int[]{0, 2, 3, 4, 6}) {
             Button b = (Button) controls.getChildAt(i);
             assertTrue(b.isShown());

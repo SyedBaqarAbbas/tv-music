@@ -344,11 +344,11 @@ public final class NativeTvActivity extends Activity {
             header.addView(b,p);
         }
         LinearLayout right=row();right.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
-        Button connect=SleekUi.icon(this,R.drawable.ic_sleek_phone,"Connect phone",36,this::connectPhone);
-        right.addView(connect,box(36,36));
-        accountButton=SleekUi.icon(this,R.drawable.ic_account,"Account",34,()->show(Screen.ACCOUNT,true));
-        NativeUi.focusable(accountButton,theme.card,theme.tint,20,0);
-        LinearLayout.LayoutParams icon=box(34,34);icon.setMarginStart(dp(14));
+        Button connect=SleekUi.icon(this,R.drawable.ic_sleek_phone,"Connect phone",this::connectPhone);
+        right.addView(connect,iconBox());
+        accountButton=SleekUi.icon(this,R.drawable.ic_account,"Account",()->show(Screen.ACCOUNT,true));
+        NativeUi.focusable(accountButton,theme.card,theme.tint,NativeUi.PILL_RADIUS,0);
+        LinearLayout.LayoutParams icon=iconBox();icon.setMarginStart(dp(14));
         right.addView(accountButton,icon);
         header.addView(right,flex(44));
         mast.addView(header,new FrameLayout.LayoutParams(-1,-1));
@@ -437,10 +437,10 @@ public final class NativeTvActivity extends Activity {
         heroPlay.setPadding(dp(25),0,dp(25),0);
         firstFocus.put(Screen.HOME,heroPlay);
         choices.addView(heroPlay,box(-2,52));
-        heroActions=SleekUi.icon(this,R.drawable.ic_sleek_more,"Track actions",40,()->{
+        heroActions=SleekUi.icon(this,R.drawable.ic_sleek_more,"Track actions",()->{
             if(featured!=null)trackActions(featured);else signIn();
         });
-        choices.addView(heroActions,box(40,40));
+        choices.addView(heroActions,iconBox());
         LinearLayout.LayoutParams actionBounds=box(-1,54);actionBounds.topMargin=dp(14);
         feature.addView(choices,actionBounds);
         page.addView(feature,box(510,198));
@@ -455,7 +455,7 @@ public final class NativeTvActivity extends Activity {
         tabs.addView(new View(this),flex(1));
         findArtists=add(tabs,"Find artists",()->browse(SearchKind.ARTISTS));
         findArtists.setVisibility(View.GONE);
-        tabs.addView(SleekUi.icon(this,R.drawable.ic_sleek_back,"Refresh",36,this::loadLibrary),box(36,36));
+        tabs.addView(SleekUi.icon(this,R.drawable.ic_sleek_back,"Refresh",this::loadLibrary),iconBox());
         page.addView(tabs,box(-1,40));
         libraryHint=NativeUi.text(this,"",15,theme.muted);libraryHint.setMaxLines(3);
         libraryHint.setPadding(dp(52),0,dp(52),0);
@@ -789,13 +789,13 @@ public final class NativeTvActivity extends Activity {
         fullScreenButton=add(videoTools,"Full screen",this::enterFullscreen);
         qualityButton=add(videoTools,"Quality",this::showVideoQuality);
         if(!sleek)add(nowHeader,"Queue",()->show(Screen.QUEUE,true));
-        Button more=add(nowHeader,sleek?"More":"•••",this::playbackOptions);
+        Button more=sleek?add(nowHeader,"More",this::playbackOptions)
+                :squareAction(nowHeader,"•••",this::playbackOptions);
         more.setContentDescription("More playback options");
         if(sleek){
             SleekUi.utility(lyricsButton,R.drawable.ic_sleek_lyrics);
             SleekUi.utility(modeButton,R.drawable.ic_sleek_video);
             SleekUi.utility(more,R.drawable.ic_sleek_more);
-            for(Button b:new Button[]{lyricsButton,modeButton,more})b.getLayoutParams().height=dp(36);
         }
         artFrame=new FrameLayout(this);artFrame.setBackground(NativeUi.shape(this,theme.panel,12,theme.line));
         artwork=new NativeArtworkView(this,covers,640,12);
@@ -815,16 +815,16 @@ public final class NativeTvActivity extends Activity {
         View.OnFocusChangeListener cancelOnMove=(view,focused)->{if(!focused)cancelPlayingLink();};
         artistLink.setOnFocusChangeListener(cancelOnMove);albumLink.setOnFocusChangeListener(cancelOnMove);
         LinearLayout controls=nowControls=row();controls.setGravity(Gravity.CENTER);
-        heart=transport(controls,"Add to favourites",R.drawable.ic_heart,34,this::toggleFavourite);
+        heart=transport(controls,"Add to favourites",R.drawable.ic_heart,NativeUi.ICON_SIZE,this::toggleFavourite);
         heart.setOnLongClickListener(v->{favouriteOptions();return true;});
         updateHeart();
         skip(controls,-10);
-        transport(controls,"Previous",R.drawable.ic_previous,34,this::previous);
+        transport(controls,"Previous",R.drawable.ic_previous,NativeUi.ICON_SIZE,this::previous);
         play=transport(controls,"Play",R.drawable.ic_play,44,this::togglePlay);
         firstFocus.put(Screen.NOW,play);
-        transport(controls,"Next",R.drawable.ic_next,34,this::next);
+        transport(controls,"Next",R.drawable.ic_next,NativeUi.ICON_SIZE,this::next);
         skip(controls,10);
-        nowRepeat=transport(controls,"Repeat off",R.drawable.ic_repeat,34,this::cycleRepeat);
+        nowRepeat=transport(controls,"Repeat off",R.drawable.ic_repeat,NativeUi.ICON_SIZE,this::cycleRepeat);
         time=NativeUi.line(this,"0:00",11,theme.ink);endTime=NativeUi.line(this,"—",11,theme.ink);
         endTime.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         seek=new SeekBar(this);seekTrack=styleSeek(seek);
@@ -920,8 +920,8 @@ public final class NativeTvActivity extends Activity {
     private void skip(LinearLayout row,int seconds){
         Button b=add(row,seconds<0?"−10":"+10",()->seekRelative(seconds*1000L));
         b.setContentDescription(seconds<0?"Rewind 10 seconds":"Forward 10 seconds");
-        b.setPadding(0,0,0,0);b.getLayoutParams().width=dp(36);
-        NativeUi.focusable(b,0,theme.card,6,0);
+        b.getLayoutParams().width=b.getLayoutParams().height=dp(NativeUi.ICON_SIZE);
+        NativeUi.iconButton(b,false);
     }
     private void cycleRepeat(){
         send(NativePlaybackCommands.SET_REPEAT,NativePlaybackCommands.repeatArgs((repeat+1)%3),"");
@@ -1126,8 +1126,10 @@ public final class NativeTvActivity extends Activity {
         }
 
         @Override public int getItemCount(){return current==null?index.size():current.tracks.size();}
+        // A playlist's Open label needs a wider button than a track's menu.
+        @Override public int getItemViewType(int position){return current==null?0:1;}
         @Override public TrackHolder onCreateViewHolder(ViewGroup parent,int type){
-            return new TrackHolder(false,42,false);
+            return new TrackHolder(false,42,type==0?RowAction.OPEN:RowAction.MENU);
         }
         @Override public void onBindViewHolder(TrackHolder holder,int position){
             Playlist item=current;
@@ -1148,7 +1150,6 @@ public final class NativeTvActivity extends Activity {
                 String duration=track.durationSeconds>0?NativeUi.time(track.durationSeconds*1000L):"";
                 holder.detail.setText(track.artist.isEmpty()?duration:duration.isEmpty()?track.artist
                         :getString(R.string.artist_and_duration,track.artist,duration));
-                holder.actions.setText("•••");holder.actions.setContentDescription("Actions");
                 holder.main.setOnClickListener(v->queueTrack(track,NativePlaybackCommands.PLAY_NOW));
                 holder.actions.setOnClickListener(v->options(holder));
                 holder.main.setOnLongClickListener(v->{options(holder);return true;});
@@ -1258,6 +1259,12 @@ public final class NativeTvActivity extends Activity {
         Button b=NativeUi.button(this,label,action);LinearLayout.LayoutParams p=box(-2,NativeUi.ACTION_HEIGHT);
         if(row.getChildCount()>0)p.setMarginStart(dp(10));
         row.addView(b,p);return b;
+    }
+    private LinearLayout.LayoutParams iconBox(){return box(NativeUi.ICON_SIZE,NativeUi.ICON_SIZE);}
+    private Button squareAction(LinearLayout row,String label,Runnable action){
+        Button b=add(row,label,action);
+        b.getLayoutParams().width=b.getLayoutParams().height=dp(NativeUi.ICON_SIZE);
+        NativeUi.iconButton(b,true);return b;
     }
     private Button primaryAction(LinearLayout row,String label,Runnable action){
         Button b=add(row,label,action);NativeUi.primary(b);return b;
@@ -1989,9 +1996,9 @@ public final class NativeTvActivity extends Activity {
         fullscreenState=NativeUi.text(this,"",12,theme.muted);fullscreenState.setMaxLines(2);
         panel.addView(fullscreenState,new LinearLayout.LayoutParams(-1,dp(34)));
         LinearLayout buttons=row();
-        skip(buttons,-10);transport(buttons,"Previous",R.drawable.ic_previous,34,this::previous);
-        fullscreenPlay=transport(buttons,"Play",R.drawable.ic_play,34,this::togglePlay);
-        transport(buttons,"Next",R.drawable.ic_next,34,this::next);skip(buttons,10);
+        skip(buttons,-10);transport(buttons,"Previous",R.drawable.ic_previous,NativeUi.ICON_SIZE,this::previous);
+        fullscreenPlay=transport(buttons,"Play",R.drawable.ic_play,44,this::togglePlay);
+        transport(buttons,"Next",R.drawable.ic_next,NativeUi.ICON_SIZE,this::next);skip(buttons,10);
         fullscreenRetry=add(buttons,"Retry",()->send(NativePlaybackCommands.RETRY,Bundle.EMPTY,"Retrying playback…"));
         fullscreenRetry.setVisibility(View.GONE);
         fullscreenQuality=add(buttons,"Quality",this::showVideoQuality);
@@ -2808,7 +2815,7 @@ public final class NativeTvActivity extends Activity {
         @Override public int getItemViewType(int position){return position==tracks.size()?1:0;}
         @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent,int type){
             if(type==1)return new MoreHolder(this::more);
-            TrackHolder holder=new TrackHolder(this==libraryRows||this==favouriteRows,42,false);
+            TrackHolder holder=new TrackHolder(this==libraryRows||this==favouriteRows,42,RowAction.MENU);
             if(this==searchRows){
                 holder.main.setOnFocusChangeListener(NativeTvActivity.this::searchFocusChanged);
                 holder.actions.setOnFocusChangeListener(NativeTvActivity.this::searchFocusChanged);
@@ -2843,7 +2850,7 @@ public final class NativeTvActivity extends Activity {
         private final List<NativeCollection> items;
         CollectionRows(List<NativeCollection> items){this.items=items;}
         @Override public TrackHolder onCreateViewHolder(ViewGroup parent,int type){
-            TrackHolder holder=new TrackHolder(this==followedRows,items==artistAlbums?56:42,false);
+            TrackHolder holder=new TrackHolder(this==followedRows,items==artistAlbums?56:42,RowAction.OPEN);
             if(this==followedRows){
                 holder.actions.setVisibility(View.GONE);
                 holder.main.setNextFocusRightId(View.NO_ID);
@@ -2860,12 +2867,13 @@ public final class NativeTvActivity extends Activity {
         }
         @Override public int getItemCount(){return items.size();}
     }
+    private enum RowAction { OPEN, MENU, QUEUE }
     private class TrackHolder extends RecyclerView.ViewHolder{
         final LinearLayout main;
         final TextView title,detail;
         final Button actions;
         final NativeArtworkView art;
-        TrackHolder(boolean card,int side,boolean queue){
+        TrackHolder(boolean card,int side,RowAction action){
             super(new LinearLayout(NativeTvActivity.this));
             LinearLayout container=(LinearLayout)itemView;container.setGravity(Gravity.CENTER_VERTICAL);container.setBaselineAligned(false);
             boolean shelf=sleek&&card;
@@ -2881,7 +2889,7 @@ public final class NativeTvActivity extends Activity {
             container.setLayoutParams(p);
             main=card?vertical():row();main.setGravity(Gravity.CENTER);
             main.setPadding(dp(card?6:10),card?dp(6):0,dp(card?6:10),card?dp(6):0);
-            NativeUi.focusable(main,0,queue?theme.tint:theme.card,card?10:6,0);
+            NativeUi.focusable(main,0,action==RowAction.QUEUE?theme.tint:theme.card,card?10:6,0);
             title=NativeUi.line(NativeTvActivity.this,"",card&&largeType?14:13,theme.ink);NativeUi.weight(title,600);
             detail=NativeUi.line(NativeTvActivity.this,"",card&&largeType?12:11,theme.muted);
             if(card){
@@ -2889,7 +2897,7 @@ public final class NativeTvActivity extends Activity {
                 FrameLayout sleeve=new FrameLayout(NativeTvActivity.this);
                 sleeve.addView(art,new FrameLayout.LayoutParams(-1,-1));
                 actions=NativeUi.button(NativeTvActivity.this,"•••",()->{});
-                NativeUi.chip(actions);actions.setContentDescription("Actions");
+                NativeUi.iconButton(actions,true);actions.setContentDescription("Actions");
                 if(shelf){
                     // Keep the shortcut available on a focused card without covering every sleeve.
                     actions.setVisibility(View.INVISIBLE);
@@ -2901,15 +2909,20 @@ public final class NativeTvActivity extends Activity {
                     NativeUi.size(title,largeType?15:12);NativeUi.size(detail,largeType?13:11);
                     title.setLetterSpacing(-.025f);
                 }
-                FrameLayout.LayoutParams menu=new FrameLayout.LayoutParams(dp(40),dp(28),Gravity.END|Gravity.BOTTOM);
+                int edge=dp(NativeUi.ICON_SIZE);
+                FrameLayout.LayoutParams menu=new FrameLayout.LayoutParams(edge,edge,Gravity.END|Gravity.BOTTOM);
                 menu.setMarginEnd(dp(4));menu.bottomMargin=dp(4);sleeve.addView(actions,menu);
                 main.setId(View.generateViewId());main.setNextFocusRightId(actions.getId());
                 actions.setNextFocusLeftId(main.getId());main.addView(sleeve,shelf?box(-1,128):box(114,114));
                 title.setPadding(0,dp(shelf?7:4),0,0);main.addView(title,box(-1,shelf?28:24));main.addView(detail,box(-1,shelf?20:17));
             }else{
                 art=cover(main,side,side>42?144:96);labels(main,title,detail);
-                LinearLayout commands=row();commands.setBackgroundColor(theme.bg);commands.setPadding(0,0,dp(6),0);
-                actions=chip(commands,"•••",()->{});actions.setContentDescription("Actions");
+                LinearLayout commands=row();commands.setBackgroundColor(theme.bg);commands.setPadding(dp(10),0,dp(6),0);
+                if(action==RowAction.OPEN)actions=add(commands,"Open",()->{});
+                else{
+                    actions=squareAction(commands,"•••",()->{});
+                    actions.setContentDescription("Actions");
+                }
                 container.addView(commands,box(-2,-1));
             }
             container.addView(main,0,flex(-1));
@@ -2989,11 +3002,12 @@ public final class NativeTvActivity extends Activity {
     private final class QueueHolder extends TrackHolder{
         final Button up,down,remove;
         QueueHolder(){
-            super(false,42,true);
+            super(false,42,RowAction.QUEUE);
             LinearLayout commands=(LinearLayout)actions.getParent();
-            up=chip(commands,"↑",()->{});up.setContentDescription("Move up");
-            down=chip(commands,"↓",()->{});down.setContentDescription("Move down");
-            remove=chip(commands,"Remove",()->{});
+            up=squareAction(commands,"↑",()->{});up.setContentDescription("Move up");
+            down=squareAction(commands,"↓",()->{});down.setContentDescription("Move down");
+            NativeUi.size(up,16);NativeUi.size(down,16);
+            remove=add(commands,"Remove",()->{});
         }
     }
 }
