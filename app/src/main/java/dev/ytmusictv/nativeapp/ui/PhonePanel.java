@@ -84,7 +84,7 @@ final class PhonePanel implements RemoteHost.Listener {
         if(host==null)return;
         int approved=0;
         for(Phone p:host.devices())if(p.allowed())approved++;
-        header.setText(approved==0?"Connect phone":"Phones · "+approved);
+        headerLabel(approved==0?"Connect phone":"Phones · "+approved);
         if(panel==null)return;
         String origin=host.origin();
         if(!origin.isEmpty()&&!origin.equals(rendered)){
@@ -183,6 +183,10 @@ final class PhonePanel implements RemoteHost.Listener {
         if(confirmation!=null)confirmation.dismiss();
         if(panel!=null){panel.dismiss();panel=null;}
         if(host!=null){host.close();host=null;}
-        header.setText("Connect phone");
+        headerLabel("Connect phone");
+    }
+    private void headerLabel(String label){
+        if(header.length()==0)header.setContentDescription(label);
+        else header.setText(label);
     }
 }

@@ -6,9 +6,14 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.BitmapRegionDecoder;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
 import android.os.Handler;
 import android.os.Looper;
@@ -220,11 +225,55 @@ final class NativeArtworkView extends ImageView {
         if(pending!=null){pending.cancel(true);pending=null;loader.worker.purge();}
         HttpURLConnection request=active;if(request!=null)request.disconnect();
     }
+    private Backdrop backdrop;
+
+    void fadeAsBackdrop(){
+        setBackground(null);
+        setClipToOutline(false);
+        backdrop=new Backdrop();
+    }
+
+    /** Crop the cached cover at 38% and feather both axes into the actual page background. */
+    private static final class Backdrop {
+        private final Paint cover=new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final Paint mask=new Paint();
+        private final RectF bounds=new RectF();
+        private Shader horizontal,vertical;
+        Backdrop(){
+            cover.setAlpha(222);
+            mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+        }
+        void size(int width,int height){
+            if(width==0||height==0)return;
+            horizontal=new LinearGradient(0,0,width*.52f,0,0,0xff000000,Shader.TileMode.CLAMP);
+            vertical=new LinearGradient(0,0,0,height,new int[]{0,0xff000000,0xff000000,0},
+                    new float[]{.08f,.35f,.64f,.98f},Shader.TileMode.CLAMP);
+        }
+        void draw(Canvas canvas,Bitmap bitmap,int width,int height){
+            float scale=Math.max((float)width/bitmap.getWidth(),(float)height/bitmap.getHeight());
+            float w=bitmap.getWidth()*scale,h=bitmap.getHeight()*scale;
+            bounds.set(0,0,w,h);
+            bounds.offset((width-w)/2,(height-h)*.38f);
+            int saved=canvas.saveLayer(0,0,width,height,null);
+            canvas.drawBitmap(bitmap,null,bounds,cover);
+            mask.setShader(horizontal);
+            canvas.drawRect(0,0,width,height,mask);
+            mask.setShader(vertical);
+            canvas.drawRect(0,0,width,height,mask);
+            canvas.restoreToCount(saved);
+        }
+    }
     @Override protected void onSizeChanged(int width,int height,int oldWidth,int oldHeight){
         super.onSizeChanged(width,height,oldWidth,oldHeight);
+        if(backdrop!=null)backdrop.size(width,height);
         softwareClip=null;
     }
     @Override protected void onDraw(Canvas canvas){
+        if(backdrop!=null){
+            if(getDrawable() instanceof BitmapDrawable)
+                backdrop.draw(canvas,((BitmapDrawable)getDrawable()).getBitmap(),getWidth(),getHeight());
+            return;
+        }
         // Android's outline clip only applies to hardware-accelerated canvases.
         if(!canvas.isHardwareAccelerated()&&cornerRadius>0){
             if(softwareClip==null){

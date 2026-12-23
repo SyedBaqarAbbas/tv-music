@@ -2,6 +2,7 @@ package dev.ytmusictv.nativeapp.ui;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.Manifest;
@@ -123,6 +124,10 @@ public final class NativeTvActivity extends Activity {
     private String pendingLinkEntry="";
     private FrameLayout content,artFrame,mediaStage;
     private Button controlsHandle;
+    private Dialog libraryDrawer;
+    private FrameLayout mast;
+    private Button mastHome,mastSearch,mastLibrary,mastQueue;
+    private TextView heroKicker;
     private boolean chromeExpanded;
     private TextView status,miniTitle,time,nowTitle,queueHint,playbackState;
     private EditText search;
@@ -230,26 +235,53 @@ public final class NativeTvActivity extends Activity {
     private PlaylistEditor playlistEditor;
     private PhonePanel phones;
     private void buildUi(){
-        root=vertical();root.setBackground(theme.backdrop(dp(590)));setContentView(root);
+        root=vertical();root.setBackground(theme.backdrop(dp(590)));
+        if(sleek){
+            FrameLayout scene=new FrameLayout(this);
+            scene.setBackground(root.getBackground());
+            root.setBackground(null);
+            heroArt=new NativeArtworkView(this,covers,720,0);
+            heroArt.fadeAsBackdrop();
+            scene.addView(heroArt,new FrameLayout.LayoutParams(dp(650),dp(336),Gravity.TOP|Gravity.END));
+            scene.addView(root);
+            setContentView(scene);
+        }else setContentView(root);
         header=row();
-        header.setPadding(dp(20),0,dp(20),0);
         TextView brand=NativeUi.line(this,"Music for TV",17,theme.ink);NativeUi.heading(brand);
-        NativeUi.icon(brand,R.drawable.ic_music,22,10);brand.setCompoundDrawableTintList(ColorStateList.valueOf(theme.accent));
-        header.addView(brand,box(-2,44));
+        NativeUi.icon(brand,sleek?R.drawable.ic_sleek_mark:R.drawable.ic_music,sleek?27:22,10);
+        brand.setCompoundDrawableTintList(ColorStateList.valueOf(theme.accent));
         status=NativeUi.text(this,"Getting ready…",12,theme.muted);
         status.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);status.setMaxLines(2);
         status.setPadding(dp(15),0,0,0);
-        header.addView(status,flex(44));
-        Button connect=chip(header,"Connect phone",this::connectPhone);
+        Button connect;
+        if(sleek)connect=createMast(brand);
+        else{
+            header.setPadding(dp(20),0,dp(20),0);
+            header.addView(brand,box(-2,44));
+            header.addView(status,flex(44));
+            connect=chip(header,"Connect phone",this::connectPhone);
+            accountButton=chip(header,"Account",()->show(Screen.ACCOUNT,true));
+            NativeUi.icon(accountButton,R.drawable.ic_account,13,6);
+            root.addView(header,box(-1,44));
+        }
         phones=new PhonePanel(this,connect);
         playlistEditor=new PlaylistEditor(this);
-        accountButton=chip(header,"Account",()->show(Screen.ACCOUNT,true));
-        NativeUi.icon(accountButton,R.drawable.ic_account,13,6);
-        root.addView(header,box(-1,44));
 
         LinearLayout body=row();root.addView(body,flexVertical());
         nav=vertical();
-        body.addView(nav,box(174,-1));
+        if(sleek){
+            libraryDrawer=new Dialog(this,R.style.AppTheme);
+            libraryDrawer.setContentView(nav);
+            libraryDrawer.getWindow().setGravity(Gravity.START);
+            libraryDrawer.getWindow().setBackgroundDrawable(NativeUi.shape(this,theme.panel,0,0));
+            libraryDrawer.getWindow().setDimAmount(.68f);
+            libraryDrawer.getWindow().addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            libraryDrawer.setOnKeyListener((dialog,key,event)->{
+                if(key!=KeyEvent.KEYCODE_MENU)return false;
+                if(event.getAction()==KeyEvent.ACTION_UP)dialog.dismiss();
+                return true;
+            });
+        }else body.addView(nav,box(174,-1));
         destination(Screen.HOME,"Home",R.drawable.ic_home);
         destination(Screen.SEARCH,"Search",R.drawable.ic_search);
         destination(Screen.FAVOURITES,"Favourites",R.drawable.ic_heart);
@@ -261,12 +293,15 @@ public final class NativeTvActivity extends Activity {
         nav.addView(new View(this),flexVertical());
         destination(Screen.PREFERENCES,"Preferences",R.drawable.ic_preferences);
         destination(Screen.GUIDE,"Remote Guide",R.drawable.ic_remote);
-        controlsHandle=NativeUi.button(this,"Collapse",()->setChrome(!chromeExpanded,false));
+        controlsHandle=NativeUi.button(this,"Collapse",()->{
+            if(sleek){libraryDrawer.dismiss();restoreQueue();}
+            else setChrome(!chromeExpanded,false);
+        });
         nav.addView(controlsHandle,box(-1,40));
 
         content=new FrameLayout(this);content.setPadding(dp(26),dp(20),dp(26),0);
         body.addView(content,flex(-1));
-        pages.put(Screen.HOME,createHome());pages.put(Screen.SEARCH,createSearch());
+        pages.put(Screen.HOME,sleek?createSleekHome():createHome());pages.put(Screen.SEARCH,createSearch());
         pages.put(Screen.ARTIST,createArtist());pages.put(Screen.ALBUM,createAlbum());
         pages.put(Screen.NOW,createNow());pages.put(Screen.QUEUE,createQueue());
         pages.put(Screen.ACCOUNT,createAccount());pages.put(Screen.PREFERENCES,createPreferences());
@@ -290,8 +325,43 @@ public final class NativeTvActivity extends Activity {
         chip(mini,"Queue",()->show(Screen.QUEUE,true));
         root.addView(mini,box(-1,58));
     }
+    private Button createMast(TextView brand){
+        mast=new FrameLayout(this);
+        header.setPadding(dp(52),0,dp(52),0);
+        NativeUi.weight(brand,650);
+        header.addView(brand,flex(44));
+        mastHome=SleekUi.tab(this,"Home",false,()->show(Screen.HOME,true));
+        mastSearch=SleekUi.tab(this,"Search",false,this::findMusic);
+        mastLibrary=SleekUi.tab(this,"Library",false,this::openLibraryDrawer);
+        mastQueue=SleekUi.tab(this,"Queue",false,()->show(Screen.QUEUE,true));
+        for(Button b:new Button[]{mastHome,mastSearch,mastLibrary,mastQueue}){
+            LinearLayout.LayoutParams p=box(-2,38);
+            if(b!=mastHome)p.setMarginStart(dp(16));
+            header.addView(b,p);
+        }
+        LinearLayout right=row();right.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        Button connect=SleekUi.icon(this,R.drawable.ic_sleek_phone,"Connect phone",36,this::connectPhone);
+        right.addView(connect,box(36,36));
+        accountButton=SleekUi.icon(this,R.drawable.ic_account,"Account",34,()->show(Screen.ACCOUNT,true));
+        NativeUi.focusable(accountButton,theme.card,theme.tint,20,0);
+        LinearLayout.LayoutParams icon=box(34,34);icon.setMarginStart(dp(14));
+        right.addView(accountButton,icon);
+        header.addView(right,flex(44));
+        mast.addView(header,new FrameLayout.LayoutParams(-1,-1));
+        status.setGravity(Gravity.CENTER);status.setMaxLines(1);
+        mast.addView(status,new FrameLayout.LayoutParams(-1,dp(20),Gravity.BOTTOM));
+        root.addView(mast,box(-1,86));
+        return connect;
+    }
+    private void openLibraryDrawer(){
+        hideKeyboard();
+        libraryDrawer.show();
+        libraryDrawer.getWindow().setLayout(dp(224),-1);
+        focusTarget(destinations.getOrDefault(screen,destinations.get(Screen.HOME)));
+    }
     private void destination(Screen target,String label,int icon){
         Button button=NativeUi.button(this,label,()->{
+            if(sleek)libraryDrawer.dismiss();
             if(target==Screen.PLAYLISTS&&screen==target&&!playlists.id.isEmpty()){onBackPressed();return;}
             if(target==Screen.ARTIST&&selectedArtist==null){browse(SearchKind.ARTISTS);return;}
             if(target==Screen.ALBUM&&selectedAlbum==null){browse(SearchKind.ALBUMS);return;}
@@ -339,6 +409,59 @@ public final class NativeTvActivity extends Activity {
         LinearLayout banner=row();banner.setPadding(dp(14),dp(14),dp(14),dp(14));
         banner.setBackground(NativeUi.shape(this,theme.panel,12,theme.line));
         page.addView(banner,box(-1,height));return banner;
+    }
+    private View createSleekHome(){
+        LinearLayout page=vertical();
+        LinearLayout feature=vertical();
+        feature.setPadding(dp(52),dp(9),0,0);
+        heroKicker=NativeUi.line(this,"",12,theme.accent);
+        SleekUi.kicker(heroKicker,R.drawable.ic_sleek_mark);
+        feature.addView(heroKicker,box(-1,20));
+        heroTitle=NativeUi.line(this,"",48,theme.ink);SleekUi.title(heroTitle);
+        feature.addView(heroTitle,box(-1,62));
+        heroArtist=NativeUi.line(this,"",largeType?18:12,theme.ink);
+        heroArtist.setLetterSpacing(-.025f);
+        feature.addView(heroArtist,box(-1,26));
+        LinearLayout choices=row();
+        heroPlay=NativeUi.button(this,"Open player",()->{
+            if(featured==null)findMusic();
+            else if(featured==playing)show(Screen.NOW,true);
+            else queueTrack(featured,NativePlaybackCommands.PLAY_NOW);
+        });
+        NativeUi.primary(heroPlay);NativeUi.size(heroPlay,15);
+        NativeUi.icon(heroPlay,R.drawable.ic_now,19,8);
+        heroPlay.setPadding(dp(25),0,dp(25),0);
+        firstFocus.put(Screen.HOME,heroPlay);
+        choices.addView(heroPlay,box(-2,52));
+        heroActions=SleekUi.icon(this,R.drawable.ic_sleek_more,"Track actions",40,()->{
+            if(featured!=null)trackActions(featured);else signIn();
+        });
+        choices.addView(heroActions,box(40,40));
+        LinearLayout.LayoutParams actionBounds=box(-1,54);actionBounds.topMargin=dp(14);
+        feature.addView(choices,actionBounds);
+        page.addView(feature,box(510,198));
+        LinearLayout tabs=row();tabs.setPadding(dp(43),0,dp(43),0);
+        likedTab=SleekUi.tab(this,"Liked songs",true,()->selectHomeSection(HomeSection.LIKES));
+        favouritesTab=SleekUi.tab(this,"TV favourites",true,()->selectHomeSection(HomeSection.FAVOURITES));
+        followedTab=SleekUi.tab(this,"Followed artists",true,()->selectHomeSection(HomeSection.ARTISTS));
+        likedTab.setSelected(true);
+        for(Button tab:new Button[]{likedTab,favouritesTab,followedTab}){
+            LinearLayout.LayoutParams bounds=box(-2,38);bounds.setMarginEnd(dp(8));tabs.addView(tab,bounds);
+        }
+        tabs.addView(new View(this),flex(1));
+        findArtists=chip(tabs,"Find artists",()->browse(SearchKind.ARTISTS));
+        findArtists.setVisibility(View.GONE);
+        tabs.addView(SleekUi.icon(this,R.drawable.ic_sleek_back,"Refresh",36,this::loadLibrary),box(36,36));
+        page.addView(tabs,box(-1,40));
+        libraryHint=NativeUi.text(this,"",15,theme.muted);libraryHint.setMaxLines(3);
+        libraryHint.setPadding(dp(52),0,dp(52),0);
+        page.addView(libraryHint,box(-1,76));
+        libraryList=recycler(libraryRows);
+        libraryList.setLayoutManager(new GridLayoutManager(this,6));
+        libraryList.setPadding(dp(43),dp(6),dp(43),dp(6));
+        page.addView(libraryList,box(-1,200));
+        updateHome();
+        return page;
     }
     private View createHome(){
         LinearLayout page=vertical();
@@ -398,7 +521,7 @@ public final class NativeTvActivity extends Activity {
             labels(empty,title("No favourites yet"),subtitle("Select the heart in Now Playing to save a song here."));
             favouritesEmpty=empty;
             favouritesList=recycler(favouriteRows());
-            favouritesList.setLayoutManager(new GridLayoutManager(this,chromeExpanded?5:6));
+            favouritesList.setLayoutManager(new GridLayoutManager(this,sleek?6:chromeExpanded?5:6));
             page.addView(favouritesList,flexVertical());
             pages.put(Screen.FAVOURITES,page);
         }
@@ -425,6 +548,7 @@ public final class NativeTvActivity extends Activity {
         status.setText(homeStatus());
     }
     private String homeStatus(){
+        if(sleek)return "";
         if(libraryList.getAdapter().getItemCount()==0)return "";
         return homeSection==HomeSection.ARTISTS?"Open an artist to browse songs and releases.":"Hold OK on a song for actions";
     }
@@ -434,10 +558,25 @@ public final class NativeTvActivity extends Activity {
         featured=playing!=null?playing:songs.isEmpty()?null:songs.get(0);
         heroArt.load(featured==null?"":featured.thumbnailUrl);
         textChanged(heroTitle,featured==null?"Find your next listen":featured.title);
-        textChanged(heroArtist,featured==null?"Search for a song, artist or album.":featured.artist+
-                (featured.album.isEmpty()?"":" · "+featured.album));
-        textChanged(heroPlay,featured==null?"Search":featured==playing&&controller!=null&&controller.isPlaying()?"Now playing":"Play now");
-        textChanged(heroActions,featured==null?"Sign in":"Track actions");
+        if(sleek){
+            textChanged(heroKicker,featured==null?"Discover":featured==playing?"Now playing":"From your library");
+            NativeUi.size(heroTitle,largeType?(heroTitle.length()>14?32:48):18);
+            String artist=featured==null?"Search for a song, artist or album.":featured.artist;
+            String album=featured==null||featured.album.isEmpty()?"":(artist.isEmpty()?"":"   •   ")+featured.album;
+            if(!(artist+album).contentEquals(heroArtist.getText())){
+                android.text.SpannableString credit=new android.text.SpannableString(artist+album);
+                if(!album.isEmpty())credit.setSpan(new android.text.style.ForegroundColorSpan(theme.muted),
+                        artist.length(),credit.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                heroArtist.setText(credit);
+            }
+            textChanged(heroPlay,featured==null?"Search":featured==playing?"Open player":"Play now");
+            heroActions.setContentDescription(featured==null?"Sign in":"Track actions");
+        }else{
+            textChanged(heroArtist,featured==null?"Search for a song, artist or album.":featured.artist+
+                    (featured.album.isEmpty()?"":" · "+featured.album));
+            textChanged(heroPlay,featured==null?"Search":featured==playing&&controller!=null&&controller.isPlaying()?"Now playing":"Play now");
+            textChanged(heroActions,featured==null?"Sign in":"Track actions");
+        }
         textChanged(libraryHint,homeSection==HomeSection.ARTISTS?"Choose Follow on an artist page to save that artist on this TV."
                 :local?"Select the heart in Now Playing to save songs on this TV.":libraryMessage);
         libraryHint.setVisibility(libraryList.getAdapter().getItemCount()==0?View.VISIBLE:View.GONE);
@@ -1054,7 +1193,8 @@ public final class NativeTvActivity extends Activity {
         bounds=box(120,220);bounds.setMarginEnd(dp(28));body.addView(remote,bounds);
         LinearLayout guide=vertical();
         option(guide,"Arrows and OK","Move the focus ring and select. Hold OK on a song for actions.","",null);
-        option(guide,"Menu and Back","Expand or collapse navigation with Menu. Back returns to the previous screen.","",null);
+        option(guide,"Menu and Back",sleek?"Open the sidebar with Menu or Library. Back closes lyrics or returns to the previous screen."
+                :"Expand or collapse navigation with Menu. Back returns to the previous screen.","",null);
         option(guide,"Search and Info","Search opens the keyboard. Info opens lyrics. Choose Voice to speak a search.","",null);
         option(guide,"Queue","Choose Move in Actions, use Up or Down, then OK to save or Back to cancel.","",null);
         option(guide,"Playback","Channel +/− skips tracks. Left or Right on the seek bar skips 10 seconds.","",null);
@@ -1101,7 +1241,9 @@ public final class NativeTvActivity extends Activity {
         }
         if(screen==Screen.NOW&&destination!=Screen.NOW){cancelPlayingLink();cancelArtworkRepair();lyrics.stop();artwork.stopLoading();detachVideo();}
         if(!moving.isEmpty()&&destination!=Screen.QUEUE)cancelMove();
-        screen=destination;updateVideoVisibility();mini.setVisibility(destination==Screen.NOW?View.GONE:View.VISIBLE);
+        screen=destination;updateVideoVisibility();
+        if(sleek)updateMast();
+        else mini.setVisibility(destination==Screen.NOW?View.GONE:View.VISIBLE);
         status.setVisibility(View.VISIBLE);
         for(Screen key:destinations.keySet())destinations.get(key).setSelected(key==destination);
         accountButton.setSelected(destination==Screen.ACCOUNT);
@@ -1127,6 +1269,21 @@ public final class NativeTvActivity extends Activity {
             else page.requestFocus(View.FOCUS_DOWN);
         });
         updateTransport();scheduleClock();
+    }
+    private void updateMast(){
+        boolean immersive=screen==Screen.HOME||screen==Screen.NOW;
+        mast.setVisibility(fullscreen?View.GONE:View.VISIBLE);
+        mast.getLayoutParams().height=dp(immersive?86:68);
+        header.getLayoutParams().height=dp(immersive?86:46);
+        heroArt.setVisibility(screen==Screen.HOME?View.VISIBLE:View.GONE);
+        mastHome.setSelected(screen==Screen.HOME);
+        mastSearch.setSelected(screen==Screen.SEARCH);
+        mastQueue.setSelected(screen==Screen.QUEUE);
+        mastLibrary.setSelected(!immersive&&screen!=Screen.SEARCH&&screen!=Screen.QUEUE&&screen!=Screen.ACCOUNT);
+        mini.setVisibility(immersive?View.GONE:View.VISIBLE);
+        int inset=immersive?0:dp(52);
+        content.setPadding(inset,0,inset,0);
+        mast.requestLayout();
     }
     private boolean isWithin(View page,View view){
         while(view.getParent() instanceof View){
@@ -1522,7 +1679,7 @@ public final class NativeTvActivity extends Activity {
                 library.clear();library.addAll(tracks);libraryRows.notifyDataSetChanged();
                 libraryMessage=tracks.isEmpty()?"No liked songs yet. Search for your next listen.":"Liked songs · "+tracks.size()+" tracks";
                 updateHome();updateHeart();updateAccount();
-                if(screen==Screen.HOME&&homeSection==HomeSection.LIKES)status.setText(tracks.isEmpty()?"":tracks.size()+" liked songs · Hold OK for actions");
+                if(screen==Screen.HOME&&homeSection==HomeSection.LIKES)status.setText(sleek||tracks.isEmpty()?"":tracks.size()+" liked songs · Hold OK for actions");
             }
             public void onSignInRequired(boolean expired){
                 if(!destroyed&&generation==libraryGeneration)signedOut(expired);
@@ -2306,11 +2463,13 @@ public final class NativeTvActivity extends Activity {
     private void openKeyboard(){InputMethodManager manager=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(manager!=null)manager.showSoftInput(search,InputMethodManager.SHOW_IMPLICIT);}
     private void hideKeyboard(){if(search==null)return;InputMethodManager manager=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(manager!=null)manager.hideSoftInputFromWindow(search.getWindowToken(),0);}
     private void setChrome(boolean expanded,boolean transferFocus){
+        if(sleek&&transferFocus){openLibraryDrawer();return;}
+        if(sleek)expanded=true;
         chromeExpanded=expanded;
-        nav.getLayoutParams().width=dp(expanded?174:64);
+        if(!sleek)nav.getLayoutParams().width=dp(expanded?174:64);
         int inset=dp(expanded?10:8);nav.setPadding(inset,dp(10),inset,dp(10));
-        controlsHandle.setContentDescription(expanded?"Collapse":"Expand");
-        controlsHandle.setTag(expanded?R.drawable.ic_collapse:R.drawable.ic_expand);
+        controlsHandle.setContentDescription(sleek?"Resume saved queue":expanded?"Collapse":"Expand");
+        controlsHandle.setTag(sleek?R.drawable.ic_queue:expanded?R.drawable.ic_collapse:R.drawable.ic_expand);
         android.content.res.ColorStateList tint=new android.content.res.ColorStateList(
                 new int[][]{{android.R.attr.state_focused},{android.R.attr.state_selected},{}},
                 new int[]{theme.ink,theme.accent,theme.muted});
@@ -2324,6 +2483,7 @@ public final class NativeTvActivity extends Activity {
             NativeUi.icon(b,(int)b.getTag(),18,expanded?12:0);
             b.setCompoundDrawableTintList(tint);NativeUi.focusable(b,0,theme.card,10,0);
         }
+        if(sleek)return;
         ((GridLayoutManager)libraryList.getLayoutManager()).setSpanCount(expanded?5:6);
         if(favouritesList!=null)((GridLayoutManager)favouritesList.getLayoutManager()).setSpanCount(expanded?5:6);
         nav.requestLayout();
@@ -2455,7 +2615,7 @@ public final class NativeTvActivity extends Activity {
                     send(NativePlaybackCommands.APP_FOREGROUND,NativePlaybackCommands.boolArgs(foreground),"");
                     if(!foreground)return;
                     refreshPreloads();
-                    if(status.length()==0)status.setText("Ready to listen");requestSnapshot();updateTransport();updateNow();scheduleClock();resumeVoicePlayback();
+                    if(!sleek&&status.length()==0)status.setText("Ready to listen");requestSnapshot();updateTransport();updateNow();scheduleClock();resumeVoicePlayback();
                 }catch(Exception error){status.setText("The player could not connect. Reopen Music to try again.");}
             },uiExecutor);
         }else{send(NativePlaybackCommands.APP_FOREGROUND,NativePlaybackCommands.boolArgs(true),"");requestSnapshot();updateNow();scheduleClock();}
@@ -2467,6 +2627,7 @@ public final class NativeTvActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("query",search.getText().toString());state.putBoolean("lyrics",lyricsShown);state.putString("searchKind",searchKind.name());state.putBoolean("appearance",applyingAppearance);}
     @Override protected void onDestroy(){
+        if(libraryDrawer!=null)libraryDrawer.dismiss();
         if(appearanceDialog!=null)appearanceDialog.dismiss();
         playlistEditor.close();
         closeLikeWriter();
@@ -2632,8 +2793,9 @@ public final class NativeTvActivity extends Activity {
         TrackHolder(boolean card,int side,boolean queue){
             super(new LinearLayout(NativeTvActivity.this));
             LinearLayout container=(LinearLayout)itemView;container.setGravity(Gravity.CENTER_VERTICAL);container.setBaselineAligned(false);
-            RecyclerView.LayoutParams p=new RecyclerView.LayoutParams(-1,dp(card?168:side+18));
-            if(card)p.setMargins(dp(6),0,dp(6),dp(12));
+            boolean shelf=sleek&&card;
+            RecyclerView.LayoutParams p=new RecyclerView.LayoutParams(-1,dp(shelf?188:card?168:side+18));
+            if(card)p.setMargins(dp(shelf?3:6),0,dp(shelf?3:6),dp(shelf?0:12));
             else{
                 p.bottomMargin=dp(1);
                 android.graphics.drawable.InsetDrawable divider=new android.graphics.drawable.InsetDrawable(
@@ -2653,11 +2815,22 @@ public final class NativeTvActivity extends Activity {
                 sleeve.addView(art,new FrameLayout.LayoutParams(-1,-1));
                 actions=NativeUi.button(NativeTvActivity.this,"•••",()->{});
                 NativeUi.chip(actions);actions.setContentDescription("Actions");
+                if(shelf){
+                    // Keep the shortcut available on a focused card without covering every sleeve.
+                    actions.setVisibility(View.INVISIBLE);
+                    View.OnFocusChangeListener reveal=(v,focused)->main.post(()->{
+                        if(actions.getVisibility()!=View.GONE)
+                            actions.setVisibility(main.hasFocus()||actions.hasFocus()?View.VISIBLE:View.INVISIBLE);
+                    });
+                    main.setOnFocusChangeListener(reveal);actions.setOnFocusChangeListener(reveal);
+                    NativeUi.size(title,largeType?15:12);NativeUi.size(detail,largeType?13:11);
+                    title.setLetterSpacing(-.025f);
+                }
                 FrameLayout.LayoutParams menu=new FrameLayout.LayoutParams(dp(40),dp(28),Gravity.END|Gravity.BOTTOM);
                 menu.setMarginEnd(dp(4));menu.bottomMargin=dp(4);sleeve.addView(actions,menu);
                 main.setId(View.generateViewId());main.setNextFocusRightId(actions.getId());
-                actions.setNextFocusLeftId(main.getId());main.addView(sleeve,box(114,114));
-                title.setPadding(0,dp(4),0,0);main.addView(title,box(-1,24));main.addView(detail,box(-1,17));
+                actions.setNextFocusLeftId(main.getId());main.addView(sleeve,shelf?box(-1,128):box(114,114));
+                title.setPadding(0,dp(shelf?7:4),0,0);main.addView(title,box(-1,shelf?28:24));main.addView(detail,box(-1,shelf?20:17));
             }else{
                 art=cover(main,side,side>42?144:96);labels(main,title,detail);
                 LinearLayout commands=row();commands.setBackgroundColor(theme.bg);commands.setPadding(0,0,dp(6),0);
