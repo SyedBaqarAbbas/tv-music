@@ -56,7 +56,7 @@ final class SleekPlayer extends FrameLayout {
         SleekUi.kicker(state, R.drawable.ic_sleek_mark);
         details.addView(state, line(22));
         SleekUi.title(title);
-        title.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+        title.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
         details.addView(title);
         credits = row();
         credits.addView(artist, new LinearLayout.LayoutParams(-2, -1));
