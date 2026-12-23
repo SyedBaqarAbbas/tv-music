@@ -14,6 +14,22 @@
     check('Remote focus has a blue ring',getComputedStyle(document.activeElement).boxShadow.includes('rgb(28, 105, 233)'));
     key('ArrowRight');
     check('Right moves between Home actions',document.activeElement.textContent.trim()==='Refresh');
+    const favourites = button('[data-screen="favourites"]');
+    button('#collapseNavBtn').click();
+    await new Promise(resolve => setTimeout(resolve, 250));
+    button('[data-screen="search"]').focus();
+    key('ArrowDown');
+    check('Collapsed rail exposes the Favourites heart below Search',document.activeElement===favourites &&
+      favourites.getAttribute('aria-label')==='Favourites' && inside(favourites.querySelector('svg')));
+    check('Mini player leaves the expand button clear',button('#collapseNavBtn').getBoundingClientRect().bottom <
+      button('#miniPlayer').getBoundingClientRect().top);
+    favourites.click();
+    check('Empty Favourites offers Find music',active()==='screen-favourites' && favourites.classList.contains('active') &&
+      inside(button('#favouritesEmpty')) && button('#favouritesEmpty').textContent.includes('heart') &&
+      document.activeElement.textContent.trim()==='Find music');
+    key('Escape');
+    check('Back restores focus to the Favourites shortcut',active()==='screen-home' && document.activeElement===favourites);
+    button('#collapseNavBtn').click();
     for (const name of ['home','search','artist','album','queue','account','preferences','remote-guide','now-playing']) {
       const item = name==='account' ? button('#headerSignInBtn') : button('[data-screen="'+name+'"]');
       item.click();
@@ -185,10 +201,19 @@
     button('[data-screen="home"]').click();
     button('#favouritesTab').click();
     check('Saved track is available on Home',button('#favourites .media-title')?.textContent==='Open skies');
+    favourites.click();
+    const saved = button('#favouritesGrid .media-card');
+    check('Favourites focuses the first saved song',saved===document.activeElement && inside(saved) &&
+      saved.textContent.includes('Open skies') && button('#favouritesEmpty').hidden);
+    saved.click();
+    check('Sidebar favourite opens Now Playing',active()==='screen-now-playing' && heart.getAttribute('aria-pressed')==='true');
+    key('Escape');
+    check('Back from Now Playing restores the saved card',active()==='screen-favourites' && document.activeElement===saved);
+    button('[data-screen="home"]').click();
     button('#favourites .media-card').click();
     check('Playing a saved song restores its heart',heart.getAttribute('aria-pressed')==='true');
     heart.click();
-    check('Removing a favourite updates Home',!button('#favourites .media-card'));
+    check('Removing a favourite updates Home and Favourites',!button('#favourites .media-card') && !button('#favouritesGrid .media-card'));
     button('#headerSignInBtn').click();
     const accountLogin = button('#accountSignIn');
     check('Guest can sign in or search',document.activeElement===accountLogin &&
@@ -214,6 +239,31 @@
     accountLogin.click();
     check('Leaving the demo account hides the profile and library',!button('#accountSongs').offsetWidth &&
       button('#accountState').textContent==='Signed out' && !button('.profile-avatar img').offsetWidth);
+    button('[data-screen="home"]').click();
+    const followed = button('#followedTab'), artistCard = button('#followedCard');
+    button('#favouritesTab').focus();key('ArrowRight');
+    check('Followed artists is reachable from TV Favourites',document.activeElement===followed && inside(followed));
+    followed.click();key('ArrowRight');
+    check('Empty artist library offers search',inside(button('#followedEmpty')) && document.activeElement===button('#findArtists'));
+    document.activeElement.click();
+    check('Find artists selects Artists',active()==='screen-search' && button('#artistsFilter').classList.contains('active'));
+    key('Enter');key('Enter');
+    check('Artist result opens the matching page',active()==='screen-artist' && document.activeElement===playArtist);
+    key('ArrowRight');
+    const followArtist = button('#followArtist');
+    check('Follow is reachable beside Play all',document.activeElement===followArtist && inside(followArtist));
+    followArtist.click();
+    check('Follow changes to Unfollow',followArtist.textContent==='Unfollow');
+    key('Escape');key('Escape');
+    check('Back shows the followed artist on Home',active()==='screen-home' && artistCard.offsetWidth && !button('#followedEmpty').offsetWidth);
+    followed.focus();key('ArrowDown');
+    check('Down reaches the followed artist',document.activeElement===artistCard);
+    artistCard.click();
+    check('The artist card opens its page',active()==='screen-artist' && followArtist.textContent==='Unfollow');
+    followArtist.click();key('Escape');
+    check('Removing the last artist returns focus to the tab',!artistCard.offsetWidth && document.activeElement===followed);
+    button('#likedTab').click();
+    check('Liked Songs restores the song grid',button('#likedSongs').offsetWidth && !button('#followedArtists').offsetWidth);
     check('All cover art is local',Array.from(document.images).every(image=>image.src.startsWith(location.origin+'/tests/fixtures/tv-preview/covers/')));
     check('No script errors',!window.__previewErrors.length);
   } catch(error) {results.push({name:'native preview error',pass:false,detail:error.stack});}
