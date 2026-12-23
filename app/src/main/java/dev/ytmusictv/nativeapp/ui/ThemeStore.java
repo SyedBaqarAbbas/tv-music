@@ -49,6 +49,10 @@ final class ThemeStore {
 
     boolean large() { return prefs.getBoolean("large", true); }
 
+    boolean sleek() { return prefs.getBoolean("sleek", false); }
+
+    void setSleek(boolean enabled) { prefs.edit().putBoolean("sleek", enabled).apply(); }
+
     void select(TvTheme theme, TvTheme.Face face, boolean large) {
         selection(theme, face, large).apply();
     }

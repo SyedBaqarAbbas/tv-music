@@ -98,6 +98,8 @@ public class AppearanceDialogTest {
     }
 
     @Test public void hexFontAndMultipleThemesCanBeSavedAndReselected() {
+        click("Classic");
+        click("Sleek");
         click("Space Grotesk");
         click("Fraunces");
         click("Large");
@@ -111,6 +113,7 @@ public class AppearanceDialogTest {
         click("Save as new…");
         click("Save and apply");
         assertEquals("Custom 1", store.active().name);
+        assertTrue(store.sleek());
         assertEquals(0xffffeedd, store.active().accent);
         assertEquals(TvTheme.Face.FRAUNCES, store.face());
         assertFalse(store.large());
@@ -128,5 +131,30 @@ public class AppearanceDialogTest {
         assertEquals(0xffffeedd, store.active().accent);
         assertEquals(5, store.themes().size());
         assertEquals(3, applied);
+    }
+
+    @Test public void layoutIsOptInAndIndependentOfPalette() {
+        assertFalse(store.sleek());
+        click("Classic");
+        click("Sleek");
+        click("Cancel");
+        assertFalse(store.sleek());
+        open();
+        click("Classic");
+        click("Sleek");
+        click("Apply");
+        assertTrue(store.sleek());
+        open();
+        click("Jade");
+        click("Ember");
+        click("Apply");
+        assertTrue(store.sleek());
+        assertSame(TvTheme.EMBER, store.active());
+        open();
+        click("Sleek");
+        click("Classic");
+        click("Apply");
+        assertFalse(store.sleek());
+        assertSame(TvTheme.EMBER, store.active());
     }
 }

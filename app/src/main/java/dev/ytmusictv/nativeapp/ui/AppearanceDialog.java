@@ -36,13 +36,13 @@ final class AppearanceDialog extends Dialog {
     private final TextView[] codes = new TextView[ROLES.length];
     private TvTheme selected;
     private TvTheme.Face face;
-    private boolean large;
+    private boolean large, sleek;
     private int[] colors;
     private int role;
-    private Button theme, font, size, delete, apply, save;
+    private Button theme, layout, font, size, delete, apply, save;
     private LinearLayout sample;
     private View cover, label;
-    private TextView title, credit, caption, hint, contrast, level;
+    private TextView title, credit, caption, hint, contrast, level, layoutHint;
     private ColorWheel wheel;
     private SeekBar brightness;
     private Dialog popup;
@@ -54,6 +54,7 @@ final class AppearanceDialog extends Dialog {
         this.applied = applied;
         face = store.face();
         large = store.large();
+        sleek = store.sleek();
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
         LinearLayout page = column();
         page.setPadding(dp(38), dp(22), dp(38), dp(18));
@@ -111,9 +112,16 @@ final class AppearanceDialog extends Dialog {
         info.addView(credit, box(-1, 24));
         sample.addView(info, spaced(-1, -1, 16));
         left.addView(sample, box(-1, 158));
-        left.addView(text("Theme", 13, UI.muted), box(-1, 38));
+        LinearLayout labels = row();
+        labels.addView(text("Theme", 13, UI.muted), box(212, 38));
+        labels.addView(text("Layout", 13, UI.muted), spaced(120, 38, 12));
+        left.addView(labels);
+        LinearLayout style = row();
         theme = selector(this::chooseTheme);
-        left.addView(theme, box(-1, 40));
+        layout = selector(this::chooseLayout);
+        style.addView(theme, box(212, 40));
+        style.addView(layout, spaced(120, 40, 12));
+        left.addView(style);
         LinearLayout headings = row();
         headings.addView(text("Display font", 13, UI.muted), box(212, 36));
         headings.addView(text("Text size", 13, UI.muted), spaced(120, 36, 12));
@@ -124,7 +132,8 @@ final class AppearanceDialog extends Dialog {
         type.addView(font, box(212, 40));
         type.addView(size, spaced(120, 40, 12));
         left.addView(type);
-        left.addView(text("Controls and timestamps use Inter.", 11, UI.muted), box(-1, 32));
+        layoutHint = text("", 11, UI.muted);
+        left.addView(layoutHint, box(-1, 32));
         return left;
     }
 
@@ -229,6 +238,8 @@ final class AppearanceDialog extends Dialog {
         boolean draft = edited();
         TvTheme t = draft ? TvTheme.custom("", colors) : selected;
         theme.setText(selected.name);
+        layout.setText(sleek ? "Sleek" : "Classic");
+        layoutHint.setText(sleek ? "Library or Menu opens the hidden sidebar." : "Menu expands or collapses the sidebar.");
         swatch(theme, selected.accent);
         font.setText(face.label);
         NativeUi.weight(font, face.resource, 600);
@@ -280,9 +291,10 @@ final class AppearanceDialog extends Dialog {
         }
     }
 
-private void applySelection() {
+    private void applySelection() {
         if (edited()) store.save(selected.name, colors, face, large, selected);
         else store.select(selected, face, large);
+        store.setSleek(sleek);
         finishEditing();
     }
 
@@ -299,6 +311,7 @@ private void applySelection() {
         String name = "Custom " + number;
         input("Save as new theme", name, false, value -> {
             store.save(value, colors, face, large, null);
+            store.setSleek(sleek);
             finishEditing();
         });
     }
@@ -339,6 +352,21 @@ private void applySelection() {
         }
         panel.addView(scroll, box(-1, Math.min(336, themes.size() * 42)));
         showPopup(panel, focus);
+    }
+
+    private void chooseLayout() {
+        LinearLayout panel = panel("Layout");
+        Button classic = selector(() -> { popup.dismiss(); sleek = false; refresh(); });
+        classic.setText("Classic");
+        Button minimal = selector(() -> { popup.dismiss(); sleek = true; refresh(); });
+        minimal.setText("Sleek");
+        Button current = sleek ? minimal : classic;
+        current.setSelected(true);
+        panel.addView(classic, box(-1, 42));
+        panel.addView(text("Sidebar and mini player", 12, UI.muted), box(-1, 34));
+        panel.addView(minimal, box(-1, 42));
+        panel.addView(text("Fading artwork, hidden sidebar and side-by-side lyrics", 12, UI.muted), box(-1, 34));
+        showPopup(panel, current);
     }
 
     private void chooseFont() {

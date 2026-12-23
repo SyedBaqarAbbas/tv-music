@@ -79,7 +79,7 @@ import java.util.function.LongSupplier;
 public final class NativeTvActivity extends Activity {
     TvTheme theme;
     TvTheme.Face face;
-    boolean largeType;
+    boolean largeType, sleek;
     private ThemeStore appearance;
     private AppearanceDialog appearanceDialog;
     private boolean applyingAppearance;
@@ -199,7 +199,7 @@ public final class NativeTvActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);debugRemote=(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,WindowManager.LayoutParams.FLAG_FULLSCREEN);
         appearance=new ThemeStore(this);
-        theme=appearance.active();face=appearance.face();largeType=appearance.large();
+        theme=appearance.active();face=appearance.face();largeType=appearance.large();sleek=appearance.sleek();
         favourites=new TvFavourites(this);
         follows=new TvFollowedArtists(this);
         provider=new NativeMusicProvider(main,null,debugRemote);
@@ -1018,8 +1018,8 @@ public final class NativeTvActivity extends Activity {
     private View createPreferences(){
         LinearLayout page=vertical();
         chip(pageHeader(page,"Preferences",subtitle("Appearance, playback and storage on this TV")),"Connect phone",this::connectPhone);
-        TextView style=option(page,"Appearance",theme.name+"  ·  "+face.label+"  ·  "+(largeType?"Large":"Standard"),
-                "Themes and fonts",this::editAppearance);
+        TextView style=option(page,"Appearance",(sleek?"Sleek":"Classic")+"  ·  "+theme.name+"  ·  "+face.label+"  ·  "+(largeType?"Large":"Standard"),
+                "Layout, themes and fonts",this::editAppearance);
         firstFocus.put(Screen.PREFERENCES,(View)style.getParent());
         backgroundValue=option(page,"Background playback","Keep audio playing while browsing other TV apps","Off",
                 ()->send(NativePlaybackCommands.SET_BACKGROUND,NativePlaybackCommands.boolArgs(!background),"Listening preference saved."));
