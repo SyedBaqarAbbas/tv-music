@@ -117,7 +117,12 @@ public final class NativeTvActivity extends Activity {
     private EditText search;
     private TextView searchHint,artistTitle,artistSubtitle,albumTitle,albumSubtitle,albumNotice;
     private Button songsFilter,videosFilter,artistsFilter,albumsFilter,playAlbum,nextAlbum,addAlbum,voiceButton;
-    private Button artistSongsTab,artistReleasesTab,playArtist;
+    private Button artistSongsTab,artistReleasesTab,playArtist,followArtist;
+    private enum HomeSection { LIKES, FAVOURITES, ARTISTS }
+    private TvFollowedArtists follows;
+    private Button followedTab,findArtists;
+    private CollectionRows followedRows;
+    private HomeSection homeSection=HomeSection.LIKES;
     private boolean showingArtistSongs,loadingArtistPlay;
     private boolean voiceInFlight,resumeAfterVoice,voiceResumeReady;
     private String voiceEntryId="";
@@ -183,6 +188,7 @@ public final class NativeTvActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);debugRemote=(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,WindowManager.LayoutParams.FLAG_FULLSCREEN);
         favourites=new TvFavourites(this);
+        follows=new TvFollowedArtists(this);
         provider=new NativeMusicProvider(main,null,debugRemote);
         // Preloading must not cancel an explicit search, album lookup or artwork repair.
         playingArtist=new PlayingArtist(new NativeMusicProvider(main,null),this::updatePlayingLinks);
@@ -333,27 +339,44 @@ public final class NativeTvActivity extends Activity {
         heroActions=add(choices,"Track actions",()->{if(featured!=null)trackActions(featured);else signIn();});
         info.addView(choices,box(-1,44));banner.addView(info,flex(-1));
         LinearLayout tabs=row();
-        likedTab=chip(tabs,"Liked Songs",()->showFavourites(false));
+        likedTab=chip(tabs,"Liked Songs",()->selectHomeSection(HomeSection.LIKES));
         likedTab.setSelected(true);
-        favouritesTab=chip(tabs,"TV Favourites",()->showFavourites(true));
+        favouritesTab=chip(tabs,"TV Favourites",()->selectHomeSection(HomeSection.FAVOURITES));
         NativeUi.icon(favouritesTab,R.drawable.ic_heart,14,6);
+        followedTab=chip(tabs,"Followed artists",()->selectHomeSection(HomeSection.ARTISTS));
+        NativeUi.icon(followedTab,R.drawable.ic_artist,14,6);
+        findArtists=chip(tabs,"Find artists",()->browse(SearchKind.ARTISTS));
+        findArtists.setVisibility(View.GONE);
         page.addView(tabs,box(-1,44));
         libraryHint=NativeUi.text(this,"",14,NativeUi.MUTED);libraryHint.setMaxLines(3);
         page.addView(libraryHint,box(-1,66));
         libraryList=recycler(libraryRows);libraryList.setLayoutManager(new GridLayoutManager(this,4));
         page.addView(libraryList,flexVertical());updateHome();return page;
     }
-    private void showFavourites(boolean local){
-        favouritesTab.setSelected(local);
-        likedTab.setSelected(!local);
-        if(local&&favouriteRows==null)favouriteRows=new TrackRows(favourites.tracks());
-        TrackRows rows=local?favouriteRows:libraryRows;
+    private void selectHomeSection(HomeSection section){
+        homeSection=section;
+        likedTab.setSelected(section==HomeSection.LIKES);
+        favouritesTab.setSelected(section==HomeSection.FAVOURITES);
+        followedTab.setSelected(section==HomeSection.ARTISTS);
+        findArtists.setVisibility(followedTab.isSelected()?View.VISIBLE:View.GONE);
+        RecyclerView.Adapter<?> rows=libraryRows;
+        if(section==HomeSection.FAVOURITES){
+            if(favouriteRows==null)favouriteRows=new TrackRows(favourites.tracks());
+            rows=favouriteRows;
+        }else if(section==HomeSection.ARTISTS){
+            if(followedRows==null)followedRows=new CollectionRows(follows.artists());
+            rows=followedRows;
+        }
         if(libraryList.getAdapter()!=rows)libraryList.setAdapter(rows);
         updateHome();
-        status.setText(rows.getItemCount()>0?"Hold OK on a song for actions":"");
+        status.setText(homeStatus());
+    }
+    private String homeStatus(){
+        if(libraryList.getAdapter().getItemCount()==0)return "";
+        return homeSection==HomeSection.ARTISTS?"Open an artist to browse songs and releases.":"Hold OK on a song for actions";
     }
     private void updateHome(){
-        boolean local=favouritesTab.isSelected();
+        boolean local=homeSection==HomeSection.FAVOURITES;
         List<NativeTrack> songs=local?favouriteRows.tracks:library;
         featured=playing!=null?playing:songs.isEmpty()?null:songs.get(0);
         heroArt.load(featured==null?"":featured.thumbnailUrl);
@@ -362,8 +385,9 @@ public final class NativeTvActivity extends Activity {
                 (featured.album.isEmpty()?"":" · "+featured.album));
         textChanged(heroPlay,featured==null?"Search":featured==playing&&controller!=null&&controller.isPlaying()?"Now playing":"Play now");
         textChanged(heroActions,featured==null?"Sign in":"Track actions");
-        textChanged(libraryHint,local?"Select the heart in Now Playing to save songs on this TV.":libraryMessage);
-        libraryHint.setVisibility(songs.isEmpty()?View.VISIBLE:View.GONE);
+        textChanged(libraryHint,homeSection==HomeSection.ARTISTS?"Choose Follow on an artist page to save that artist on this TV."
+                :local?"Select the heart in Now Playing to save songs on this TV.":libraryMessage);
+        libraryHint.setVisibility(libraryList.getAdapter().getItemCount()==0?View.VISIBLE:View.GONE);
     }
     private View createSearch(){
         LinearLayout page=vertical();
@@ -426,6 +450,7 @@ public final class NativeTvActivity extends Activity {
         LinearLayout page=vertical(),heading=row();
         artistArt=cover(heading,64,160);
         artistTitle=title("Artist");artistSubtitle=subtitle("");labels(heading,artistTitle,artistSubtitle);
+        followArtist=add(heading,"Follow",this::toggleArtistFollow);
         add(heading,"Back",this::onBackPressed);add(heading,"Refresh",()->loadArtist(true));
         page.addView(heading,box(-1,66));
         LinearLayout tabs=row();
@@ -517,6 +542,23 @@ public final class NativeTvActivity extends Activity {
     private void updateArtistPage(){
         artistTitle.setText(selectedArtist.title);artistSubtitle.setText(selectedArtist.subtitle);
         artistArt.load(selectedArtist.thumbnailUrl);
+        followArtist.setEnabled(TvFollowedArtists.supported(selectedArtist));
+        followArtist.setText(follows.contains(selectedArtist)?"Unfollow":"Follow");
+    }
+    private void toggleArtistFollow(){
+        boolean following=follows.contains(selectedArtist);
+        if(following)follows.unfollow(selectedArtist);
+        else if(!follows.follow(selectedArtist)){
+            status.setText("You can follow up to "+TvFollowedArtists.LIMIT+" artists on this TV. Unfollow one to make room.");
+            return;
+        }
+        followArtist.setText(following?"Follow":"Unfollow");
+        status.setText(following?"Removed from Followed artists":"Saved to Home → Followed artists on this TV");
+        if(followedRows!=null){
+            followedRows.items.clear();
+            followedRows.items.addAll(follows.artists());
+            followedRows.notifyDataSetChanged();
+        }
     }
     private View createAlbum(){
         LinearLayout page=vertical(),heading=row();
@@ -679,7 +721,7 @@ public final class NativeTvActivity extends Activity {
                 case SIGN_IN: signIn();break;
                 case REFRESH: loadLibrary();break;
                 case HOME: show(Screen.HOME,true);break;
-                case LIBRARY: showFavourites(false);show(Screen.HOME,true);focusRow(libraryList,0,true,0);break;
+                case LIBRARY: selectHomeSection(HomeSection.LIKES);show(Screen.HOME,true);focusRow(libraryList,0,true,0);break;
                 case SEARCH: findMusic();break;
                 case PHONES: connectPhone();break;
                 case SETTINGS: show(Screen.PREFERENCES,true);break;
@@ -789,7 +831,7 @@ public final class NativeTvActivity extends Activity {
         status.setVisibility(View.VISIBLE);
         for(Screen key:destinations.keySet())destinations.get(key).setSelected(key==destination);
         accountButton.setSelected(destination==Screen.ACCOUNT);
-        status.setText(!lastError.isEmpty()?lastError:destination==Screen.HOME&&libraryList.getAdapter().getItemCount()>0?"Hold OK on a song for actions":"");
+        status.setText(!lastError.isEmpty()?lastError:destination==Screen.HOME?homeStatus():"");
         if(destination==Screen.HOME)updateHome();
         content.removeAllViews();
         View page=pages.get(destination);
@@ -1203,7 +1245,7 @@ public final class NativeTvActivity extends Activity {
                 library.clear();library.addAll(tracks);libraryRows.notifyDataSetChanged();
                 libraryMessage=tracks.isEmpty()?"No liked songs yet. Search for your next listen.":"Liked songs · "+tracks.size()+" tracks";
                 updateHome();updateHeart();updateAccount();
-                if(screen==Screen.HOME&&!favouritesTab.isSelected())status.setText(tracks.isEmpty()?"":tracks.size()+" liked songs · Hold OK for actions");
+                if(screen==Screen.HOME&&homeSection==HomeSection.LIKES)status.setText(tracks.isEmpty()?"":tracks.size()+" liked songs · Hold OK for actions");
             }
             public void onSignInRequired(boolean expired){
                 if(!destroyed&&generation==libraryGeneration)signedOut(expired);
@@ -1212,7 +1254,7 @@ public final class NativeTvActivity extends Activity {
                 if(destroyed||generation!=libraryGeneration)return;
                 accountState=AccountPage.State.UNAVAILABLE;
                 libraryMessage=message;updateHome();updateAccount();
-                if(screen==Screen.HOME&&!favouritesTab.isSelected()&&!library.isEmpty())status.setText(message);
+                if(screen==Screen.HOME&&homeSection==HomeSection.LIKES&&!library.isEmpty())status.setText(message);
             }
         });
     }
@@ -1632,12 +1674,15 @@ public final class NativeTvActivity extends Activity {
             state.collections=new ArrayList<>(artistAlbums);
         }
         if(screen==Screen.ALBUM)state.tracks=new ArrayList<>(albumTracks);
+        if(screen==Screen.HOME)state.homeSection=homeSection;
         state.focus=getCurrentFocus();RecyclerView list=visibleList();
         if(list!=null&&list.getLayoutManager()!=null){
             state.scroll=list.getLayoutManager().onSaveInstanceState();
             RecyclerView.ViewHolder holder=state.focus==null?null:list.findContainingViewHolder(state.focus);
             if(holder!=null){state.position=holder.getBindingAdapterPosition();state.action=holder instanceof TrackHolder&&state.focus==((TrackHolder)holder).actions;}
         }
+        if(screen==Screen.HOME&&homeSection==HomeSection.ARTISTS&&state.position>=0)
+            state.followedId=followedRows.items.get(state.position).id;
         return state;
     }
     private void restoreNavigation(NavigationState state){
@@ -1654,6 +1699,16 @@ public final class NativeTvActivity extends Activity {
         }else if(state.screen==Screen.ALBUM){
             selectedAlbum=state.album;albumTracks.clear();albumTracks.addAll(state.tracks);albumLoaded=state.loaded;albumComplete=state.complete;
             albumRows.notifyDataSetChanged();updateAlbumPage();
+        }
+        if(state.screen==Screen.HOME){
+            selectHomeSection(state.homeSection);
+            if(state.followedId!=null){
+                // Artists may have moved alphabetically or been unfollowed while away.
+                List<NativeCollection> artists=followedRows.items;
+                state.position=Math.min(state.position,artists.size()-1);
+                for(int i=0;i<artists.size();i++)if(artists.get(i).id.equals(state.followedId)){state.position=i;break;}
+                if(state.position<0)state.focus=followedTab;
+            }
         }
         show(state.screen,false);restoringNavigation=false;
         if(state.loaded&&lastError.isEmpty()){
@@ -1687,6 +1742,7 @@ public final class NativeTvActivity extends Activity {
     }
     private static final class NavigationState {
         Screen screen;SearchKind kind;String query="";NativeCollection artist,album;
+        HomeSection homeSection;String followedId;
         NativeSongPage songs;boolean showSongs;
         List<NativeTrack> tracks=new ArrayList<>();List<NativeCollection> collections=new ArrayList<>();
         boolean loaded,complete,action;int position=-1;Parcelable scroll;View focus;
@@ -2208,7 +2264,14 @@ public final class NativeTvActivity extends Activity {
     private final class CollectionRows extends RecyclerView.Adapter<TrackHolder>{
         private final List<NativeCollection> items;
         CollectionRows(List<NativeCollection> items){this.items=items;}
-        @Override public TrackHolder onCreateViewHolder(ViewGroup parent,int type){return new TrackHolder(false,items==artistAlbums?56:42,false);}
+        @Override public TrackHolder onCreateViewHolder(ViewGroup parent,int type){
+            TrackHolder holder=new TrackHolder(this==followedRows,items==artistAlbums?56:42,false);
+            if(this==followedRows){
+                holder.actions.setVisibility(View.GONE);
+                holder.main.setNextFocusRightId(View.NO_ID);
+            }
+            return holder;
+        }
         @Override public void onBindViewHolder(TrackHolder holder,int position){
             if(this==collectionSearchRows)bindSearchFocus(holder,position);
             NativeCollection item=items.get(position);holder.title.setText(item.title);
