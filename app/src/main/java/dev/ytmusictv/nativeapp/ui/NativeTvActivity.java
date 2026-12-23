@@ -758,7 +758,7 @@ public final class NativeTvActivity extends Activity {
     /** Browse one list at a time. History retains IDs, never old copies of editable playlists. */
     private final class PlaylistPage extends RecyclerView.Adapter<TrackHolder> {
         final LinearLayout page=vertical(),heading=row(),tools=row();
-        final TextView name=title("Playlists"),detail=subtitle("Saved on this TV");
+        final TextView name=title("Playlists"),detail=subtitle(getString(R.string.playlist_saved_here));
         final TextView hint=subtitle("");
         final Button create,backButton,rename,delete,refresh,playAll,next,append,find;
         List<Summary> index=Collections.emptyList();
@@ -771,7 +771,7 @@ public final class NativeTvActivity extends Activity {
             create=add(heading,"New playlist",()->playlistEditor.name(null,Collections.emptyList(),this::open));
             backButton=add(heading,"Back",NativeTvActivity.this::onBackPressed);
             refresh=add(heading,"Refresh",this::reload);
-            rename=add(heading,"Rename",()->playlistEditor.name(current,current.tracks,this::bind));
+            rename=add(heading,"Rename",()->playlistEditor.name(current,current.tracks,this::updateHeader));
             delete=add(heading,"Delete",this::confirmDelete);
             page.addView(heading,box(-1,52));
             playAll=add(tools,"Play all",()->queue(NativePlaybackCommands.PLAY_COLLECTION));
@@ -784,26 +784,32 @@ public final class NativeTvActivity extends Activity {
             page.addView(list,flexVertical());
         }
 
+        void clearRows(){
+            int previous=getItemCount();
+            index=Collections.emptyList();
+            current=null;
+            if(previous>0)notifyItemRangeRemoved(0,previous);
+        }
         void reload(){enter(captureNavigation());}
         void enter(NavigationState state){
             playlistEditor.leave();
             id=state==null?"":state.playlistId;
-            index=Collections.emptyList();current=null;
+            clearRows();
             boolean shelf=id.isEmpty();
             name.setText(shelf?"Playlists":"TV playlist");
-            detail.setText("Saved on this TV");
+            detail.setText(R.string.playlist_saved_here);
             hint.setText(shelf?"Loading playlists…":"Opening playlist…");
             create.setVisibility(shelf?View.VISIBLE:View.GONE);
             backButton.setVisibility(shelf?View.GONE:View.VISIBLE);
             rename.setVisibility(View.GONE);delete.setVisibility(View.GONE);tools.setVisibility(View.GONE);
-            notifyDataSetChanged();
             focusTarget(shelf?create:refresh);
             if(shelf){
                 playlistEditor.lists(items->{
                     index=items;
                     hint.setText(items.isEmpty()?"Choose New playlist or hold OK on a song and select Add to playlist."
                             :"Select a playlist to play or edit it.");
-                    notifyDataSetChanged();restore(state);
+                    if(!items.isEmpty())notifyItemRangeInserted(0,items.size());
+                    restore(state);
                 },hint::setText);
             }else{
                 playlistEditor.open(id,playlist->{bind(playlist);restore(state);},hint::setText);
@@ -831,7 +837,7 @@ public final class NativeTvActivity extends Activity {
         void open(Summary item){
             rememberNavigation();
             if(item instanceof Playlist){
-                id=item.id;index=Collections.emptyList();
+                id=item.id;
                 create.setVisibility(View.GONE);backButton.setVisibility(View.VISIBLE);
                 bind((Playlist)item);
                 focusTarget(find);
@@ -843,15 +849,20 @@ public final class NativeTvActivity extends Activity {
         }
 
         void bind(Playlist item){
+            clearRows();
+            updateHeader(item);
+            if(!item.tracks.isEmpty())notifyItemRangeInserted(0,item.tracks.size());
+        }
+
+        void updateHeader(Playlist item){
             current=item;
             name.setText(item.title);
-            detail.setText(PlaylistEditor.count(item.count)+" · Saved on this TV");
+            detail.setText(getString(R.string.playlist_summary,PlaylistEditor.count(item.count)));
             rename.setVisibility(View.VISIBLE);delete.setVisibility(View.VISIBLE);tools.setVisibility(View.VISIBLE);
             boolean empty=item.tracks.isEmpty();
             playAll.setEnabled(!empty);next.setEnabled(!empty);append.setEnabled(!empty);
             hint.setText(empty?"Find music, hold OK on a song and choose Add to playlist."
                     :"Play all replaces the queue. Hold OK on a song to move or remove it.");
-            notifyDataSetChanged();
         }
 
         void confirmDelete(){
@@ -889,7 +900,9 @@ public final class NativeTvActivity extends Activity {
                 if(which==1){queueTrack(track,NativePlaybackCommands.ADD_END);return;}
                 if(which==2){
                     playlistEditor.choose(Collections.singletonList(track),saved->{
-                        if(saved.id.equals(id))bind(saved);
+                        if(!saved.id.equals(id))return;
+                        bind(saved);
+                        if(page.hasFocus())restoreRowFocus(list,Math.min(position,saved.count-1),true,0);
                     });
                     return;
                 }
@@ -899,7 +912,12 @@ public final class NativeTvActivity extends Activity {
                 int target=remove?Math.min(position,edited.size()-1):position+(position>0&&which==3?-1:1);
                 if(!remove)edited.add(target,track);
                 playlistEditor.edit(item,edited,saved->{
-                    bind(saved);
+                    updateHeader(saved);
+                    // The track number is part of the label, so renumber only the affected rows.
+                    if(remove){
+                        notifyItemRemoved(position);
+                        if(position<edited.size())notifyItemRangeChanged(position,edited.size()-position);
+                    }else notifyItemRangeChanged(Math.min(position,target),2);
                     if(!page.hasFocus())return;
                     if(target<0)focusTarget(find);
                     else restoreRowFocus(list,target,true,0);
@@ -918,15 +936,18 @@ public final class NativeTvActivity extends Activity {
                 holder.art.setVisibility(View.GONE);
                 holder.title.setText(summary.title);NativeUi.icon(holder.title,R.drawable.ic_playlist,14,8);
                 holder.detail.setText(PlaylistEditor.count(summary.count));
-                holder.actions.setText("Open");holder.actions.setContentDescription("Open "+summary.title);
+                holder.actions.setText(R.string.open_playlist);
+                holder.actions.setContentDescription(getString(R.string.open_playlist_named,summary.title));
                 holder.main.setOnLongClickListener(null);
                 holder.main.setOnClickListener(v->open(summary));holder.actions.setOnClickListener(v->open(summary));
             }else{
                 NativeTrack track=item.tracks.get(position);
                 holder.art.setVisibility(View.VISIBLE);holder.art.load(track.thumbnailUrl);
-                holder.title.setCompoundDrawables(null,null,null,null);holder.title.setText((position+1)+". "+track.title);
+                holder.title.setCompoundDrawables(null,null,null,null);
+                holder.title.setText(getString(R.string.playlist_track,position+1,track.title));
                 String duration=track.durationSeconds>0?NativeUi.time(track.durationSeconds*1000L):"";
-                holder.detail.setText(track.artist+(track.artist.isEmpty()||duration.isEmpty()?"":" · ")+duration);
+                holder.detail.setText(track.artist.isEmpty()?duration:duration.isEmpty()?track.artist
+                        :getString(R.string.artist_and_duration,track.artist,duration));
                 holder.actions.setText("•••");holder.actions.setContentDescription("Actions");
                 holder.main.setOnClickListener(v->queueTrack(track,NativePlaybackCommands.PLAY_NOW));
                 holder.actions.setOnClickListener(v->options(holder));

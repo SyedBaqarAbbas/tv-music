@@ -224,11 +224,13 @@ public class PlaylistEditorTest {
         settle();
         var moved = library.open(mix.id);
         assertEquals(video.videoId, moved.tracks.get(2).videoId);
+        assertEquals("3. Video", ((android.widget.TextView) row(2, "title")).getText().toString());
         assertTrue(row(1, "actions").hasFocus());
         row(0, "main").performLongClick();
         click("Remove from playlist");
         settle();
         assertEquals(2, library.open(mix.id).count);
+        assertEquals("2. Video", ((android.widget.TextView) row(1, "title")).getText().toString());
         app.onBackPressed();
         settle();
         assertTrue(row(1, "main").hasFocus());
@@ -236,6 +238,22 @@ public class PlaylistEditorTest {
         settle();
         assertEquals(2, list().getAdapter().getItemCount());
         assertTrue(row(0, "actions").hasFocus());
+    }
+
+    @Test public void appendingFromTheSamePlaylistRetainsTheSongAction() throws Exception {
+        var mix = library.save(null, "Mix", List.of(song, video));
+        showPlaylists();
+        row(0, "main").performClick();
+        settle();
+        assertTrue(row(1, "actions").requestFocusFromTouch());
+        row(1, "actions").performClick();
+        click("Add to playlist");
+        settle();
+        panel().getListView().performItemClick(null, 1, 1);
+        settle();
+        assertEquals(3, library.open(mix.id).count);
+        assertEquals(3, list().getAdapter().getItemCount());
+        assertTrue(row(1, "actions").hasFocus());
     }
 
     @Test public void stalePhoneEditsRequireRefreshBeforeChangingSongs() throws Exception {
