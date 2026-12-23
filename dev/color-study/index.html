@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Music for TV · Color study</title>
+  <title>Music for TV · Design preview</title>
   <link rel="stylesheet" href="study.css">
   <link rel="stylesheet" href="tv.css">
   <link rel="stylesheet" href="current.css">
@@ -12,7 +12,7 @@
 </head>
 <body>
   <header>
-    <h1><span data-icon="mark"></span>Music for TV <span>Color study</span></h1>
+    <h1><span data-icon="mark"></span>Music for TV <span>Design preview</span></h1>
     <div class="segment" role="group" aria-label="Screen" id="screens">
       <button data-screen="home">Home</button>
       <button data-screen="player">Now Playing</button>
@@ -35,11 +35,10 @@
       <button data-layout="refined">Refined</button>
     </div>
     <div id="palettes" role="group" aria-label="Color palette">
-      <button data-palette="all"><span data-icon="grid"></span>All four</button>
+      <button data-palette="jade"><i></i>Jade</button>
       <button data-palette="iris"><i></i>Iris</button>
       <button data-palette="ember"><i></i>Ember</button>
-      <button data-palette="jade"><i></i>Jade</button>
-      <button data-palette="porcelain"><i></i>Porcelain</button>
+      <button id="compare"><span data-icon="grid"></span>Compare</button>
     </div>
     <button id="before" aria-keyshortcuts="B">Show original <kbd>B</kbd></button>
   </footer>
@@ -47,13 +46,13 @@
   <dialog id="guide" aria-labelledby="about">
     <form method="dialog"><button data-icon="close" aria-label="Close"></button></form>
     <h2 id="about">Music for TV</h2>
-    <p>These silent mockups use the app’s Inter font and sample covers. The original approximates the Android layout with its navigation open. All four palettes show the same track and remote focus.</p>
+    <p>These silent previews start with Jade. Compare shows the three themes alongside a recreation of the Android screen with navigation open.</p>
     <p>Choose <b>Current layout</b> to isolate the color change. Switch to <b>Refined</b> to see the same palette with more room for the music. Select a preview to enlarge it.</p>
     <dl>
       <dt>← →</dt><dd>Change palette</dd>
       <dt>↑ ↓</dt><dd>Switch screens</dd>
-      <dt>1 – 4</dt><dd>Inspect one palette</dd>
-      <dt>G</dt><dd>Compare all four</dd>
+      <dt>1 – 3</dt><dd>Jade, Iris or Ember</dd>
+      <dt>G</dt><dd>Compare themes</dd>
       <dt>B</dt><dd>Toggle the original design</dd>
       <dt>L</dt><dd>Switch layouts</dd>
       <dt>A</dt><dd>Try another cover</dd>

@@ -1,5 +1,6 @@
 /* Reference colors and sizing from NativeUi, NativeTvActivity and NowPlayingLink. */
 [data-palette="original"] {
+  --glow: #202020;
   --bg: #080709; --panel: #101012; --card: #202020; --ink: #eee; --secondary: #999;
   --accent: #1c69e9; --on-accent: #eee; --inactive: #777; --line: #222;
   --chip: #171717; --link: #161618; --border: #29292c; --meta: #b2b2ba;

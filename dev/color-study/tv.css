@@ -11,10 +11,6 @@
   --bg: #051a1b; --glow: #145953; --panel: #0b2526; --card: #163b39;
   --ink: #f0fffa; --secondary: #b2d4ce; --accent: #76e5be; --on-accent: #042b25;
 }
-[data-palette="porcelain"] {
-  --bg: #f7f5ee; --glow: #c3cfeb; --panel: #ebece9; --card: #d8deeb;
-  --ink: #141e38; --secondary: #485572; --accent: #214bc4; --on-accent: #fff;
-}
 .tv {
   width: 960px;
   height: 540px;
@@ -206,16 +202,6 @@
   mask-image: linear-gradient(transparent 8%, #000 35%, #000 64%, transparent 98%);
   opacity: .87;
 }
-/* Keep dark photos clear of the pale background and navigation. */
-[data-palette="porcelain"] .backdrop {
-  inset: 83px 52px auto auto;
-  width: 445px;
-  height: 184px;
-  mask-image: none;
-  border-radius: 10px;
-  overflow: hidden;
-}
-[data-palette="porcelain"] .backdrop img { mask-image: none; opacity: 1; }
 .feature { position: relative; height: 208px; padding: 9px 0 0 52px; width: 510px; }
 .feature .song { font-size: 48px; margin: 7px 0; }
 .feature .song.long { font-size: 32px; }

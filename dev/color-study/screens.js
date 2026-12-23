@@ -50,7 +50,7 @@ function icon(name) {
 }
 
 function cover(track) {
-  return `<img src="../covers/${track.art}.jpg" alt="">`;
+  return `<img src="../../tests/fixtures/tv-preview/covers/${track.art}.jpg" alt="">`;
 }
 
 // A still waveform represents the heard part of the song, as in WaveTrack.
