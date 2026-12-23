@@ -104,6 +104,8 @@ Open the [TV screen preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/ind
 
 In the [Account preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#account), select **Simulate sign-in** to try the signed-in layout with an offline demo profile.
 
+In the [Playlists preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#playlists), try **New playlist** or open **Queue → Save queue**. The demo resets when you reload the page.
+
 Try the [Now Playing shortcuts prototype](http://127.0.0.1:8000/tests/fixtures/tv-preview/now-playing-links.html) to explore artist and album navigation using simulated tracks.
 
 The [website player preview](http://127.0.0.1:8000/dev/preview.html) still exercises the bundled lyrics renderer. Open Controls, choose Lyrics and use the arrows, Enter and Escape.
