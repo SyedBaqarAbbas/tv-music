@@ -42,6 +42,10 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
               <span class="nav-label">Search</span>
             </button>
+            <button class="nav-item" data-focusable data-screen="favourites" onclick="navigateTo('favourites')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21C10 19 2 14 2 8.5C2 3 9 1 12 6C15 1 22 3 22 8.5C22 14 14 19 12 21Z"/></svg>
+              <span class="nav-label">Favourites</span>
+            </button>
             <button class="nav-item" data-focusable data-screen="now-playing" onclick="navigateTo('now-playing')">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
               <span class="nav-label">Now Playing</span>
@@ -149,6 +153,27 @@
                 </button>
               </div>
             </div>
+          </section>
+
+          <section class="screen" id="screen-favourites">
+            <div class="screen-header">
+              <div>
+                <h1 class="screen-title">Favourites</h1>
+                <p class="screen-subtitle" id="favouritesHint"></p>
+              </div>
+              <button class="btn" data-focusable onclick="navigateTo('search')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+                Find music
+              </button>
+            </div>
+            <div class="home-banner" id="favouritesEmpty">
+              <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21C10 19 2 14 2 8.5C2 3 9 1 12 6C15 1 22 3 22 8.5C22 14 14 19 12 21Z"/></svg>
+              <div class="home-banner-info">
+                <h2>No favourites yet</h2>
+                <p>Select the heart in Now Playing to save a song here.</p>
+              </div>
+            </div>
+            <div class="card-grid" id="favouritesGrid"></div>
           </section>
 
           <!-- 2. SEARCH SCREEN -->

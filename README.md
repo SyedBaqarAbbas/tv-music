@@ -14,7 +14,9 @@ Open **Account** in the top bar to sign in or switch accounts. The page shows th
 
 Select a song to play it. Press Right to reach **•••** or hold OK on a song for its actions. In Now Playing, use **•••** for Restart and Retry. The white play button toggles playback.
 
-In **Now Playing**, move left from Play to the **heart**. Press **OK** to save the recording under **Home → TV Favourites** and like it on YouTube Music if signed in. Press again to remove it from both. TV Favourites stay on this TV across account changes. Hold **OK** on the heart to change either list separately or retry a failed account update. Changes made while signed out stay local until you explicitly like the song on your account.
+Choose **Favourites** below **Search** in the sidebar to browse songs saved on this TV. The heart icon stays visible when the sidebar is collapsed. **Home → TV Favourites** shows the same songs. You can open either list without signing in.
+
+In **Now Playing**, move left from Play to the **heart**. Press **OK** to save the recording to TV Favourites and like it on YouTube Music if signed in. Press again to remove it from both. TV Favourites stay on this TV across account changes. Hold **OK** on the heart to change either list separately or retry a failed account update. Changes made while signed out stay local until you explicitly like the song on your account.
 
 The heart fills for a TV favourite or a song in the loaded **Liked Songs** list. For a song already liked only on YouTube Music, **OK** offers to save it on the TV or remove the account like. The TV loads up to 60 account likes, so older likes may appear with an empty heart.
 
@@ -96,7 +98,7 @@ Try the offline UI without Android tools:
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open the [TV screen preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html) to browse the nine Juice-designed screens with the arrows, Enter and Escape. Use [Now Playing](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#now-playing) to go straight to the split player. Press Play to preview the word animation. The browser preview uses local fixtures. Voice input, sign-in, favourites, the queue, the waveform and playback are simulated. It sends no account details and plays no media.
+Open the [TV screen preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html) to browse the screens with the arrows, Enter and Escape. Use [Now Playing](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#now-playing) to go straight to the split player. Press Play to preview the word animation. The browser preview uses local fixtures. Voice input, sign-in, favourites, the queue, the waveform and playback are simulated. It sends no account details and plays no media.
 
 In the [Artist preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#artist), choose **Follow**, then open **Home → Followed artists**. Reloading the browser resets the demo list.
 

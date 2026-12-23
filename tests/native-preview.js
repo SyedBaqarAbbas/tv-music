@@ -14,6 +14,22 @@
     check('Remote focus has a blue ring',getComputedStyle(document.activeElement).boxShadow.includes('rgb(28, 105, 233)'));
     key('ArrowRight');
     check('Right moves between Home actions',document.activeElement.textContent.trim()==='Refresh');
+    const favourites = button('[data-screen="favourites"]');
+    button('#collapseNavBtn').click();
+    await new Promise(resolve => setTimeout(resolve, 250));
+    button('[data-screen="search"]').focus();
+    key('ArrowDown');
+    check('Collapsed rail exposes the Favourites heart below Search',document.activeElement===favourites &&
+      favourites.getAttribute('aria-label')==='Favourites' && inside(favourites.querySelector('svg')));
+    check('Mini player leaves the expand button clear',button('#collapseNavBtn').getBoundingClientRect().bottom <
+      button('#miniPlayer').getBoundingClientRect().top);
+    favourites.click();
+    check('Empty Favourites offers Find music',active()==='screen-favourites' && favourites.classList.contains('active') &&
+      inside(button('#favouritesEmpty')) && button('#favouritesEmpty').textContent.includes('heart') &&
+      document.activeElement.textContent.trim()==='Find music');
+    key('Escape');
+    check('Back restores focus to the Favourites shortcut',active()==='screen-home' && document.activeElement===favourites);
+    button('#collapseNavBtn').click();
     for (const name of ['home','search','artist','album','queue','account','preferences','remote-guide','now-playing']) {
       const item = name==='account' ? button('#headerSignInBtn') : button('[data-screen="'+name+'"]');
       item.click();
@@ -124,10 +140,19 @@
     button('[data-screen="home"]').click();
     button('#favouritesTab').click();
     check('Saved track is available on Home',button('#favourites .media-title')?.textContent==='Open skies');
+    favourites.click();
+    const saved = button('#favouritesGrid .media-card');
+    check('Favourites focuses the first saved song',saved===document.activeElement && inside(saved) &&
+      saved.textContent.includes('Open skies') && button('#favouritesEmpty').hidden);
+    saved.click();
+    check('Sidebar favourite opens Now Playing',active()==='screen-now-playing' && heart.getAttribute('aria-pressed')==='true');
+    key('Escape');
+    check('Back from Now Playing restores the saved card',active()==='screen-favourites' && document.activeElement===saved);
+    button('[data-screen="home"]').click();
     button('#favourites .media-card').click();
     check('Playing a saved song restores its heart',heart.getAttribute('aria-pressed')==='true');
     heart.click();
-    check('Removing a favourite updates Home',!button('#favourites .media-card'));
+    check('Removing a favourite updates Home and Favourites',!button('#favourites .media-card') && !button('#favouritesGrid .media-card'));
     button('#headerSignInBtn').click();
     const accountLogin = button('#accountSignIn');
     check('Guest can sign in or search',document.activeElement===accountLogin &&

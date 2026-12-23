@@ -35,7 +35,7 @@ function navigateTo(id, restore) {
   screens.scrollTop = restore ? restore.scroll : 0;
   const preferred = restore?.focus?.offsetWidth ? restore.focus :
     restore?.focus === $('#followedCard') ? $('#followedTab') : null;
-  const focus = preferred || target.querySelector('#searchInput, #npPlayBtn, #accountSignIn') ||
+  const focus = preferred || target.querySelector('#searchInput, #npPlayBtn, #accountSignIn, #favouritesGrid .media-card') ||
     target.querySelector('[data-focusable]') || $('.nav-item.active');
   markFocus(focus);
   focus.focus({preventScroll:true});
@@ -242,7 +242,7 @@ function toggleFavourite() {
   if (favourites.has(key)) favourites.delete(key);
   else favourites.set(key, currentTrack);
   previewPlayer.favourite(favourites.has(key));
-  if (!$('#favourites').hidden) showFavourites(true);
+  renderFavourites();
   showToast(favourites.has(key) ? 'Saved to TV Favourites' : 'Removed from TV Favourites');
 }
 // The offline catalogue has one artist. Follow state lasts for this preview session.
@@ -271,20 +271,31 @@ function showFavourites(local) {
   $('#likedTab').setAttribute('aria-pressed', !local);
   $('#favouritesTab').setAttribute('aria-pressed', local);
   $('#likedSongs').hidden = local;
-  const grid = $('#favourites');
-  grid.hidden = !local;
-  if (!local) return;
-  grid.className = favourites.size ? 'card-grid' : 'screen-subtitle';
-  grid.textContent = favourites.size ? '' : 'Select the heart in Now Playing to save songs on this TV.';
-  for (const track of favourites.values()) {
+  $('#favourites').hidden = !local;
+}
+function renderFavourites() {
+  const count = favourites.size;
+  const empty = 'No favourites yet. Select the heart in Now Playing to save songs on this TV.';
+  $('#favouritesEmpty').hidden = count > 0;
+  $('#favouritesHint').textContent = count ? count + (count === 1 ? ' song' : ' songs') + ' saved on this TV' : 'Songs saved on this TV';
+  const home = $('#favourites'), grid = $('#favouritesGrid');
+  home.className = count ? 'card-grid' : 'screen-subtitle';
+  home.textContent = count ? '' : empty;
+  grid.replaceChildren();
+  const tracks = [...favourites.values()].sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
+  for (const track of tracks) {
     const card = $('#likedSongs .media-card').cloneNode(true);
     card.querySelector('img').src = track.cover;
     card.querySelector('img').alt = card.querySelector('.media-title').textContent = track.title;
     card.querySelector('.media-meta').textContent = track.artist;
     card.onclick = () => { selection = track; playSelected(); };
     grid.append(card);
+    const copy = card.cloneNode(true);
+    copy.onclick = card.onclick;
+    home.append(copy);
   }
 }
+renderFavourites();
 let selection = demo, removed;
 function openTrackActions(title, artist) {
   selection = album.find(t => t.title === title) || {title,artist,cover:demo.cover};
