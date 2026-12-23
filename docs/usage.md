@@ -1,0 +1,59 @@
+# Using Music for TV
+
+[Install the app](install.md) first. You can search, play music and save it to your TV without signing in. Search and playback need internet access.
+
+## Play a song
+
+1. Open **Home → Find music**. Type a title or artist and choose **Search**. To speak instead, choose **Voice** and allow microphone access when asked.
+2. Choose **Songs** for a recording or **Videos** for a music video or live performance. Changing filters keeps your search. Select **Show more** for more matches.
+3. Move the blue outline to a result and press **OK** to play. To keep listening to the current song, hold **OK** on the result and choose **Play next** or **Add to queue**.
+
+Press **Back** to return to your results. Music continues while you browse. **Menu** expands or collapses the sidebar. If you leave the app, playback pauses unless you turn on **Preferences → Background playback**.
+
+## Save music on this TV
+
+| To save | What to do | Where to find it |
+| --- | --- | --- |
+| A song | In **Now Playing**, move left to the heart, hold **OK** and choose **Save to TV Favourites**. | **Favourites** in the sidebar or **Home → TV Favourites** |
+| An artist | Open **Search → Artists**, select the artist and choose **Follow**. | **Home → Followed artists** |
+| A playlist | Hold **OK** on a song and choose **Add to playlist**. Pick a list or choose **New playlist**. | **Playlists** in the sidebar |
+| The current song and everything coming up | Choose **Queue → Save queue**. Pick an existing list to append to it, or name a new one. | **Playlists** in the sidebar |
+
+These saves survive restarts and account changes. Anyone using the TV can see them. Clearing app data or uninstalling the app removes them. You can follow up to 200 artists and save up to 100 playlists of 200 songs each.
+
+To stop following an artist, open their page and choose **Unfollow**. Following an artist here leaves your YouTube subscriptions unchanged.
+
+### What the heart means
+
+A filled heart means the song is a TV favourite, a YouTube Music like, or both. Press **OK** to save or remove it on the TV. When you’re signed in, the same press also likes or unlikes it on YouTube Music. If it’s only in your account likes, the app asks which list to change. Hold **OK** to change just one list or retry a failed account update.
+
+To see your likes, open **Account → Sign in**. Use the arrows to move the cursor and **OK** to click. Enter your details only on Google’s page. Back in the app, choose **Refresh library** to load up to 60 liked songs. Older likes may appear with an empty heart. Signing in later won’t upload favourites saved while signed out.
+
+## Choose what plays next
+
+**Play next** inserts a song immediately after the current one. **Add to queue** places it at the end. **Play all** on an album, artist or playlist replaces the queue and starts playback. If an album says **Play loaded**, only the tracks shown will play. The queue holds 200 entries, including playback history.
+
+- **Reorder** with the arrows next to a song. For a longer move, choose **••• → Move**, press Up or Down, then **OK** to save or **Back** to cancel.
+- **Reverse** flips the order of upcoming songs. The current song stays in place.
+- **Remove** takes out one copy. **Clear** removes all upcoming songs. **Undo** restores the most recent removal or clear for 15 seconds.
+- After a restart, choose **Home → Resume saved queue** and press **Play** if playback is paused.
+
+Editing the queue leaves saved playlists alone. To change a saved list, open **Playlists**, select the list and hold **OK** on a song to move or remove that copy. **Rename** and **Delete** apply to the whole list. If a [connected phone](phone-remote.md) changed it, choose **Refresh** before editing.
+
+## Now Playing
+
+| Action | Remote control |
+| --- | --- |
+| Seek | Press Down from the playback buttons, then Left or Right to skip ten seconds. |
+| Browse the album or artist | Move Up from the playback controls to the album or artist name and press **OK**. Some recordings have no album link. |
+| Follow lyrics | Choose **Lyrics**. Select a timed line to jump to it. After scrolling manually, select **Follow off** to turn automatic scrolling back on. |
+| Change playback mode | Choose **Video** or **Audio**. This keeps your place in the same recording. For a different edit, use **Search → Videos**. |
+| Exit full screen | Press **Back** to hide visible controls, then **Back** again to leave full screen. |
+| Repeat a song | Select **Repeat** to cycle through off, one song and the whole queue. |
+
+## If something goes wrong
+
+- **A song won’t start.** Open **Now Playing → ••• → Retry playback**. If it still fails, try a different search result. Some restricted recordings won’t play even when you’re signed in.
+- **Video stalls or falls back to audio.** Try **Quality → Auto**. Auto goes up to 720p. Higher settings depend on the recording and the TV’s decoder.
+- **Lyrics don’t scroll.** Check that Follow is on. If the app shows **Untimed**, it couldn’t match the line times to this recording.
+- **Voice search is unavailable.** Use the TV keyboard. Voice input depends on the TV’s speech recognition service.
