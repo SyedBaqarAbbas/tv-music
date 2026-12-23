@@ -14,10 +14,12 @@ final class LyricHighlight {
     private long elapsed = -1;
     private boolean motion;
     private final TvTheme theme;
+    private int accent;
     private final int upcoming;
 
     LyricHighlight(String line, long duration, TvTheme theme, boolean sleek) {
         this.theme = theme;
+        accent = theme.accent;
         upcoming = sleek ? theme.ink : theme.muted;
         text = new SpannableString(line);
         words = LyricWords.estimate(line, duration);
@@ -25,6 +27,8 @@ final class LyricHighlight {
             text.setSpan(new Highlight(word), word.from, word.to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
     }
+
+    void setAccent(int color) { accent = color; }
 
     boolean update(long position, boolean animate) {
         if (words.isEmpty()) return false;
@@ -47,19 +51,19 @@ final class LyricHighlight {
         @Override public void updateDrawState(TextPaint paint) {
             float progress = word.progress(elapsed);
             if (progress >= 1f || !motion) {
-                paint.setColor(elapsed >= word.start ? theme.accent : upcoming);
+                paint.setColor(elapsed >= word.start ? accent : upcoming);
                 return;
             }
 
             // Fast attack followed by a softer return to the sung line's resting color.
             float rise = smooth(progress / .32f);
             float pulse = rise * smooth((1f - progress) / .62f);
-            int resting = TvTheme.blend(upcoming, theme.accent, rise);
+            int resting = TvTheme.blend(upcoming, accent, rise);
             paint.setColor(TvTheme.blend(resting, theme.ink, pulse));
             if (pulse > 0) {
                 paint.baselineShift -= Math.round(.14f * paint.getTextSize() * pulse);
                 paint.setShadowLayer(.32f * paint.getTextSize(), 0, 0,
-                        Color.argb(Math.round(155 * pulse), Color.red(theme.accent), Color.green(theme.accent), Color.blue(theme.accent)));
+                        Color.argb(Math.round(155 * pulse), Color.red(accent), Color.green(accent), Color.blue(accent)));
             }
         }
     }

@@ -29,6 +29,7 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
     private final Path path = new Path();
     private final float[] rms = new float[BINS], strength = new float[BINS], heights = new float[BINS];
     private final float scale;
+    private int accent;
     private int alpha = 255;
     private PlaybackWaveform waveform;
     private LongSupplier clock;
@@ -38,6 +39,7 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
         this.bar = bar;
         Context context = bar.getContext();
         theme = NativeUi.theme(context);
+        accent = theme.accent;
         sleek = context instanceof NativeTvActivity && ((NativeTvActivity) context).sleek;
         scale = NativeUi.dp(context, 20) / 20f;
         stroke.setStyle(Paint.Style.STROKE);
@@ -54,6 +56,13 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
         bar.setThumbOffset(NativeUi.dp(context, 2));
         int inset = NativeUi.dp(context, 12);
         bar.setPadding(inset, 0, inset, 0);
+    }
+
+    void setAccent(int color) {
+        if (color == accent) return;
+        accent = color;
+        bar.getThumb().setTint(color);
+        invalidateSelf();
     }
 
     void bind(PlaybackWaveform waveform, LongSupplier clock) {
@@ -168,7 +177,7 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
             path.lineTo(bounds.left + x * scale, mid + height * fade * verticalScale * (float) sin);
         }
         path.lineTo(head - gap, mid);
-        stroke.setColor(theme.accent);
+        stroke.setColor(accent);
         stroke.setAlpha(alpha);
         canvas.drawPath(path, stroke);
     }

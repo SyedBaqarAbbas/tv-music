@@ -16,6 +16,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
 import dev.ytmusictv.R;
+import java.util.function.IntConsumer;
 
 /** Shared Android equivalents of the Music for TV screen, panel, pill and remote focus styles. */
 final class NativeUi {
@@ -96,6 +97,26 @@ final class NativeUi {
         b.setCompoundDrawableTintList(ColorStateList.valueOf(t.onAccent));
         weight(b,650);
         focusable(b,t.accent,t.accent,32,0);
+    }
+    /** Retain the focus ring and all drawables through a color transition. */
+    static IntConsumer playerTint(Button button){
+        Context c=button.getContext();
+        TvTheme t=theme(c);
+        GradientDrawable rim=shape(c,t.bg,32,t.accent);
+        GradientDrawable center=shape(c,t.accent,32,0);
+        GradientDrawable normal=shape(c,t.accent,32,0);
+        LayerDrawable ring=new LayerDrawable(new Drawable[]{rim,center});
+        int gap=dp(c,((NativeTvActivity)c).sleek?7:5);
+        ring.setLayerInset(1,gap,gap,gap,gap);
+        StateListDrawable states=new StateListDrawable();
+        states.addState(FOCUSED,ring);
+        states.addState(DEFAULT,normal);
+        button.setBackground(states);
+        return accent->{
+            rim.setStroke(dp(c,2.5f),accent);
+            center.setColor(accent);
+            normal.setColor(accent);
+        };
     }
     static TextView text(Context c,String value,int units,int color){
         TextView v=new TextView(c);

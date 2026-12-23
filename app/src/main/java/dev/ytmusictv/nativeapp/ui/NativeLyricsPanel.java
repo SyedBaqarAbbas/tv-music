@@ -43,11 +43,12 @@ public final class NativeLyricsPanel extends LinearLayout {
     private final List<Line> lines=new ArrayList<>();
     private final Runnable frame=this::advance;
     private LyricHighlight highlight;
+    private int accent;
     private final TvTheme theme;
     private final boolean sleek;
 
     public NativeLyricsPanel(Context context,Clock clock){
-        super(context);this.clock=clock;theme=NativeUi.theme(context);setOrientation(VERTICAL);
+        super(context);this.clock=clock;theme=NativeUi.theme(context);accent=theme.accent;setOrientation(VERTICAL);
         sleek=context instanceof NativeTvActivity&&((NativeTvActivity)context).sleek;
         if(!sleek){
             setPadding(dp(12),dp(6),dp(12),0);
@@ -100,6 +101,18 @@ public final class NativeLyricsPanel extends LinearLayout {
         status.setVisibility(show?VISIBLE:GONE);
     }
     private int dp(int value){return NativeUi.dp(getContext(),value);}
+    void setAccent(int color){
+        accent=color;
+        if(sleek){
+            title.setTextColor(color);
+            title.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(color));
+        }
+        if(highlight==null)return;
+        highlight.setAccent(color);
+        if(!visible)return;
+        RecyclerView.ViewHolder holder=list.findViewHolderForAdapterPosition(active);
+        if(holder!=null)holder.itemView.invalidate();
+    }
     void setVideoMode(boolean video){
         if(videoMode==video)return;
         videoMode=video;
@@ -203,6 +216,7 @@ public final class NativeLyricsPanel extends LinearLayout {
                 Line line=lines.get(active);
                 long end=boundary==Long.MAX_VALUE?clock.duration():boundary;
                 highlight=new LyricHighlight(line.text,end-line.start,theme,sleek);
+                highlight.setAccent(accent);
             }
             if(previous>=0)adapter.notifyItemChanged(previous,Boolean.TRUE);
             if(active>=0)adapter.notifyItemChanged(active,Boolean.TRUE);

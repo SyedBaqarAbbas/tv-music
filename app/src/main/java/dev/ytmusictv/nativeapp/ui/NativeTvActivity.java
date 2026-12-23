@@ -74,6 +74,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.LongSupplier;
+import java.util.function.IntConsumer;
 
 /** Real native catalogue, session controls and recycled lyrics. No Music website is loaded. */
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
@@ -166,6 +167,8 @@ public final class NativeTvActivity extends Activity {
     };
     private SurfaceView video;
     private NativeArtworkView artwork;
+    private CoverBackdrop coverBackdrop;
+    private IntConsumer playTint;
     private boolean surfaceAttached;
     private Boolean lastSentVideoVisible;
     private final Handler captureHandler=new Handler(Looper.getMainLooper());
@@ -832,6 +835,11 @@ public final class NativeTvActivity extends Activity {
             public void seek(long position){if(controller!=null){controller.seekTo(position);updateTransport();lyrics.updateClock();}}
         });
         createFullscreenOverlay();
+        if(theme==TvTheme.DYNAMIC){
+            playTint=NativeUi.playerTint(play);
+            coverBackdrop=new CoverBackdrop(this::tintPlayer);
+            artwork.onColor(coverBackdrop::transitionTo);
+        }
         if(sleek){
             sleekPlayer=new SleekPlayer(this,mediaStage,lyrics,controls,nowHeader,videoTools,playbackState,
                     nowTitle,artistLink,albumLink,seek,time,endTime,play,lyricsButton);
@@ -861,6 +869,18 @@ public final class NativeTvActivity extends Activity {
         mediaStage.addView(lyrics,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
         page.addView(room,flexVertical());
         return page;
+    }
+    private void tintPlayer(int accent){
+        playTint.accept(accent);
+        seekTrack.setAccent(accent);
+        fullscreenTrack.setAccent(accent);
+        lyrics.setAccent(accent);
+        ColorStateList tint=ColorStateList.valueOf(accent);
+        playbackState.setTextColor(tint);
+        playbackState.setCompoundDrawableTintList(tint);
+        if(nowRepeat.isSelected())nowRepeat.setCompoundDrawableTintList(tint);
+        heart.setCompoundDrawableTintList(new ColorStateList(new int[][]{{android.R.attr.state_selected},{}},
+                new int[]{accent,theme.ink}));
     }
     private WaveTrack styleSeek(SeekBar bar){
         bar.setId(View.generateViewId());bar.setContentDescription("Seek by 10 seconds");
@@ -914,7 +934,8 @@ public final class NativeTvActivity extends Activity {
         nowRepeat.setContentDescription(label);
         nowRepeat.setSelected(repeat!=Player.REPEAT_MODE_OFF);
         NativeUi.replaceIcon(nowRepeat,one?R.drawable.ic_repeat_one:R.drawable.ic_repeat);
-        nowRepeat.setCompoundDrawableTintList(ColorStateList.valueOf(nowRepeat.isSelected()?theme.accent:theme.ink));
+        int accent=coverBackdrop==null?theme.accent:coverBackdrop.accent();
+        nowRepeat.setCompoundDrawableTintList(ColorStateList.valueOf(nowRepeat.isSelected()?accent:theme.ink));
     }
     private View createQueue(){
         LinearLayout page=vertical();
@@ -1261,6 +1282,7 @@ public final class NativeTvActivity extends Activity {
         if(screen==Screen.NOW&&destination!=Screen.NOW){cancelPlayingLink();cancelArtworkRepair();lyrics.stop();artwork.stopLoading();detachVideo();}
         if(!moving.isEmpty()&&destination!=Screen.QUEUE)cancelMove();
         screen=destination;updateVideoVisibility();
+        if(coverBackdrop!=null)updatePlayerBackground();
         if(sleek)updateMast();
         else mini.setVisibility(destination==Screen.NOW?View.GONE:View.VISIBLE);
         status.setVisibility(View.VISIBLE);
@@ -1862,7 +1884,8 @@ public final class NativeTvActivity extends Activity {
         if(!sleek)sizeMediaFrame();
         updateLyrics();
         artwork.setVisibility(videoMode?View.GONE:View.VISIBLE);video.setVisibility(videoMode?View.VISIBLE:View.GONE);
-        if(screen==Screen.NOW&&foreground&&!videoMode)artwork.load(playing==null?"":playing.thumbnailUrl);
+        if(screen==Screen.NOW&&foreground&&!fullscreen&&(!videoMode||coverBackdrop!=null))
+            artwork.load(playing==null?"":playing.thumbnailUrl,videoMode);
         else if(videoMode)artwork.stopLoading();
         if(controller!=null&&screen==Screen.NOW&&videoMode&&foreground){if(!surfaceAttached){controller.setVideoSurfaceView(video);surfaceAttached=true;}}
         else detachVideo();
@@ -1997,13 +2020,17 @@ public final class NativeTvActivity extends Activity {
         updateNow();updateTransport();scheduleClock();
         if(restoreFocus&&foreground&&screen==Screen.NOW)main.post(()->{if(!fullscreen&&foreground&&fullScreenButton.isShown())focusTarget(fullScreenButton);});
     }
+    private void updatePlayerBackground(){
+        boolean player=coverBackdrop!=null&&screen==Screen.NOW&&!fullscreen;
+        if(!player&&coverBackdrop!=null)coverBackdrop.finish();
+        if(fullscreen)root.setBackgroundColor(android.graphics.Color.BLACK);
+        else root.setBackground(player?coverBackdrop:sleek?null:theme.backdrop(dp(590)));
+    }
     private void applyFullscreenLayout(){
         int side=fullscreen?0:dp(26);
         content.setPadding(side,fullscreen?0:dp(20),side,0);
-        if(fullscreen)root.setBackgroundColor(android.graphics.Color.BLACK);
-        else root.setBackground(theme.backdrop(dp(590)));
+        updatePlayerBackground();
         if(sleek){
-            if(!fullscreen)root.setBackground(null);
             updateMast();
         }else{
             for(View view:new View[]{header,nav,nowHeader,nowIdentity})view.setVisibility(fullscreen?View.GONE:View.VISIBLE);
@@ -2443,6 +2470,7 @@ public final class NativeTvActivity extends Activity {
         scheduleClock();resumeVoicePlayback();
     }
     @Override protected void onPause(){
+        if(coverBackdrop!=null)coverBackdrop.finish();
         playlistEditor.leave();
         if(phones!=null)phones.close();
         artistSongRows.stopPaging();
@@ -2669,6 +2697,7 @@ public final class NativeTvActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("query",search.getText().toString());state.putBoolean("lyrics",lyricsShown);state.putString("searchKind",searchKind.name());state.putBoolean("appearance",applyingAppearance);}
     @Override protected void onDestroy(){
+        if(coverBackdrop!=null)coverBackdrop.finish();
         if(libraryDrawer!=null)libraryDrawer.dismiss();
         if(appearanceDialog!=null)appearanceDialog.dismiss();
         playlistEditor.close();

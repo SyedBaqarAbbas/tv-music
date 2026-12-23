@@ -25,6 +25,7 @@ final class CoverBackdrop extends GradientDrawable {
         fade.setDuration(650);
         fade.addUpdateListener(frame -> {
             float fraction = frame.getAnimatedFraction();
+            if (fraction == 0f) return;
             color = (int) mix.evaluate(fraction, from, target);
             accent = (int) mix.evaluate(fraction, fromAccent, targetAccent);
             paintBackground();
@@ -39,8 +40,12 @@ final class CoverBackdrop extends GradientDrawable {
         fromAccent = accent;
         target = next;
         targetAccent = CoverColors.accent(next);
+        // A cancelled animator can retain a pending seek from its previous run.
+        fade.setCurrentFraction(0);
         fade.start();
     }
+
+    int accent() { return accent; }
 
     void finish() {
         if (fade.isStarted()) fade.end();

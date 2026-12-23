@@ -36,8 +36,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntConsumer;
 
-/** Only attached, visible covers may request work. All sizes share one activity budget. */
+/** Visible covers and the player palette share one activity budget. */
 final class NativeArtworkView extends ImageView {
     private static final int MAX_BYTES=2*1024*1024;
 
@@ -76,6 +77,10 @@ final class NativeArtworkView extends ImageView {
     private Future<?> pending;
     private String loadedKey="",inFlightKey="",failedKey="";
     private long retryAfter;
+    private IntConsumer onColor;
+    private boolean colorOnly;
+    private String colorKey="";
+    private int color;
 
     NativeArtworkView(Context context,Loader loader,int pixels){
         this(context,loader,pixels,6);
@@ -102,33 +107,42 @@ final class NativeArtworkView extends ImageView {
         super.onVisibilityChanged(changed,visibility);
         if(loader!=null)refresh();
     }
-    void load(String url){
+    void onColor(IntConsumer listener){onColor=listener;}
+    void load(String url){load(url,false);}
+    void load(String url,boolean colorOnly){
         if(!source.equals(url)){
             source=url;
             stopLoading();
             loadedKey="";
             setImageDrawable(null);
         }
+        this.colorOnly=colorOnly&&onColor!=null;
         refresh();
     }
+    private void fallback(){
+        if(onColor!=null)onColor.accept(CoverColors.FALLBACK);
+    }
     private void refresh(){
-        if(!loader.running||!isAttachedToWindow()||!isShown()){stopLoading();return;}
-        if(source.isEmpty()||!loadedKey.isEmpty()||!inFlightKey.isEmpty())return;
+        // Video covers the sleeve, but the visible player can still use its palette.
+        if(!loader.running||!isAttachedToWindow()||(!isShown()&&!colorOnly)){stopLoading();return;}
+        if(source.isEmpty()){fallback();return;}
+        if(!loadedKey.isEmpty()||!inFlightKey.isEmpty())return;
         // Small row icons already have a thumbnail. Avoid promoting video thumbnails to maxres.
         List<String> candidates=NativeArtworkUrl.candidates(source,pixels<=144?0:pixels);
         String key=candidates.isEmpty()?"":candidates.get(0)+"#"+pixels;
-        if(key.isEmpty())return;
+        if(key.isEmpty()){fallback();return;}
+        boolean extract=onColor!=null&&!key.equals(colorKey);
         Bitmap cached=loader.cache.get(key);
-        if(cached!=null){apply(cached,key);return;}
+        if(cached!=null&&!extract){apply(cached,key);return;}
         loadedKey="";setImageDrawable(null);
-        if(key.equals(failedKey)&&SystemClock.elapsedRealtime()<retryAfter)return;
+        if(key.equals(failedKey)&&SystemClock.elapsedRealtime()<retryAfter){fallback();return;}
         inFlightKey=key;
         long token=generation;
         try{
-            pending=loader.worker.submit(()->fetchCover(candidates,key,token));
-        }catch(RejectedExecutionException busy){inFlightKey="";}
+            pending=loader.worker.submit(()->fetchCover(candidates,key,token,extract));
+        }catch(RejectedExecutionException busy){inFlightKey="";fallback();}
     }
-    private void fetchCover(List<String> candidates,String key,long token){
+    private void fetchCover(List<String> candidates,String key,long token,boolean extract){
         // Album rows can all request the same cover before the worker starts.
         Bitmap bitmap=loader.cache.get(key);
         if(bitmap==null){
@@ -141,10 +155,13 @@ final class NativeArtworkView extends ImageView {
             if(bitmap!=null)loader.cache.put(key,bitmap);
         }
         final Bitmap result=bitmap;
+        if(stale(token))return;
+        int sampled=extract&&result!=null?CoverColors.extract(result):CoverColors.FALLBACK;
         loader.main.post(()->{
             if(stale(token))return;
             pending=null;inFlightKey="";
-            if(result==null){failedKey=key;retryAfter=SystemClock.elapsedRealtime()+30_000;return;}
+            if(result==null){failedKey=key;retryAfter=SystemClock.elapsedRealtime()+30_000;fallback();return;}
+            if(extract){colorKey=key;color=sampled;}
             failedKey="";apply(result,key);
         });
     }
@@ -219,8 +236,10 @@ final class NativeArtworkView extends ImageView {
     private void apply(Bitmap bitmap,String key){
         loadedKey=key;setImageBitmap(bitmap);
         if(getDrawable() instanceof BitmapDrawable)((BitmapDrawable)getDrawable()).setFilterBitmap(true);
+        if(onColor!=null&&key.equals(colorKey))onColor.accept(color);
     }
     void stopLoading(){
+        colorOnly=false;
         generation++;inFlightKey="";
         if(pending!=null){pending.cancel(true);pending=null;loader.worker.purge();}
         HttpURLConnection request=active;if(request!=null)request.disconnect();
