@@ -40,6 +40,7 @@ final class AppearanceDialog extends Dialog {
     private int[] colors;
     private int role;
     private Button theme, layout, font, size, delete, apply, save;
+    private GradientDrawable themeDot;
     private LinearLayout sample, editor, dynamic;
     private CoverBackdrop preview;
     private View cover, label;
@@ -128,6 +129,10 @@ final class AppearanceDialog extends Dialog {
         left.addView(labels);
         LinearLayout style = row();
         theme = selector(this::chooseTheme);
+        themeDot = swatch(theme, ui.accent);
+        CoverControls.bind(style, palette -> {
+            if (selected == TvTheme.DYNAMIC) themeDot.setColor(palette.accent);
+        });
         layout = selector(this::chooseLayout);
         style.addView(theme, box(212, 40));
         style.addView(layout, spaced(120, 40, 12));
@@ -249,6 +254,8 @@ final class AppearanceDialog extends Dialog {
         if (preview != null) preview.finish();
         selected = palette;
         boolean fromAlbum = palette == TvTheme.DYNAMIC;
+        themeDot.setColor(fromAlbum && context instanceof NativeTvActivity tv
+                ? tv.coverControls.accent : palette.accent);
         editor.setVisibility(fromAlbum ? View.GONE : View.VISIBLE);
         dynamic.setVisibility(fromAlbum ? View.VISIBLE : View.GONE);
         save.setVisibility(fromAlbum ? View.GONE : View.VISIBLE);
@@ -292,7 +299,6 @@ final class AppearanceDialog extends Dialog {
         theme.setText(themeLabel(selected));
         layout.setText(sleek ? "Sleek" : "Classic");
         layoutHint.setText(sleek ? "Library or Menu opens the hidden sidebar." : "Menu expands or collapses the sidebar.");
-        swatch(theme, selected.accent);
         font.setText(face.label);
         NativeUi.weight(font, face.resource, 600);
         size.setText(large ? "Large" : "Standard");
@@ -395,7 +401,8 @@ final class AppearanceDialog extends Dialog {
         for (TvTheme t : themes) {
             Button item = selector(() -> { popup.dismiss(); select(t); });
             item.setText(themeLabel(t));
-            swatch(item, t.accent);
+            GradientDrawable dot = swatch(item, t.accent);
+            if (t == TvTheme.DYNAMIC) CoverControls.bind(items, palette -> dot.setColor(palette.accent));
             if (t.builtIn() == selected.builtIn() && t.name.equals(selected.name)) {
                 item.setSelected(true);
                 focus = item;
@@ -511,11 +518,14 @@ final class AppearanceDialog extends Dialog {
         if (focus != null) focus.requestFocus();
     }
 
-    private void swatch(Button button, int color) {
+    private GradientDrawable swatch(Button button, int color) {
         GradientDrawable dot = NativeUi.shape(context, color, 12, ui.border);
         dot.setBounds(0, 0, dp(18), dp(18));
+        // A swatch carries its own color. The normal icon tint follows the button text.
+        button.setCompoundDrawableTintList(null);
         button.setCompoundDrawablesRelative(dot, null, null, null);
         button.setCompoundDrawablePadding(dp(10));
+        return dot;
     }
 
     private Button selector(Runnable action) {

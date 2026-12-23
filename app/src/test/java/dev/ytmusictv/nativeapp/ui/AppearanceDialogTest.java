@@ -5,6 +5,8 @@ import static org.robolectric.util.ReflectionHelpers.getField;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Looper;
 import android.view.KeyEvent;
@@ -22,6 +24,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 30, qualifiers = "w960dp-h540dp-land-mdpi")
@@ -75,6 +78,39 @@ public class AppearanceDialogTest {
         assertTrue(v.isShown());
         assertTrue(v.performClick());
         idle();
+    }
+
+    private void checkSwatch(String name, int expected) {
+        Button button = (Button) lookup(name);
+        assertNull(name, button.getCompoundDrawableTintList());
+        var dot = button.getCompoundDrawablesRelative()[0];
+        assertNotNull(name, dot);
+        int edge = dot.getBounds().width();
+        Bitmap sample = Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888);
+        dot.draw(new Canvas(sample));
+        assertEquals(name, expected, sample.getPixel(edge / 2, edge / 2));
+        sample.recycle();
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void swatchesKeepTheirOwnColorsOnSelectorsAndFocusedPickerRows() {
+        int[] custom = TvTheme.JADE.roles();
+        custom[0] = 0xffec5492;
+        store.save("Rose", custom, store.face(), store.large(), null);
+        checkSwatch("Jade", TvTheme.JADE.accent);
+        checkSwatch("Background", TvTheme.JADE.bg);
+        click("Jade");
+        for (TvTheme t : store.themes()) {
+            assertTrue(lookup(t.name).requestFocusFromTouch());
+            checkSwatch(t.name, t.accent);
+        }
+        checkSwatch("Dynamic · Album art", TvTheme.DYNAMIC.accent);
+        click("Rose");
+        checkSwatch("Rose", custom[0]);
+        checkSwatch("Accent", custom[0]);
+        click("Rose");
+        click("Dynamic · Album art");
+        checkSwatch("Crimson", 0xffdc1934);
     }
 
     @Test public void resettingABuiltInPaletteRestoresTheWholeSaveButtonStyle() {
