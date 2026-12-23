@@ -25,6 +25,8 @@ Open **Preferences → Appearance → Layout**, select **Sleek**, then choose **
 
 Open **Preferences → Appearance**. The TV starts with **Jade**, **Space Grotesk** and **Large** text. Choose **Theme** to try Iris, Ember or a saved palette. Choose **Display font** for Space Grotesk, Inter or Fraunces. **Text size** switches between Standard and Large. Controls and timestamps use Inter.
 
+Under **Button style**, move between **Default** and **Quiet** to preview how each highlights the focused button. Press **OK** to choose a style, then select **Apply**. Quiet fills the focused button with the theme accent and uses semibold labels. It works in Classic and Sleek, and changing the theme or font keeps your button style. Choose **Default** to restore the focus ring.
+
 The dot beside each theme shows its accent color. Choose **Theme → Dynamic · Album art → Apply** to use the current cover across the app. As songs change, the background and controls on Home, Queue and other pages fade to the new color, along with the player and waveform. Missing or monochrome artwork uses soft blue. Choose any other theme to return to fixed colors.
 
 To make a custom theme, start with a fixed palette and highlight one of its five colors.

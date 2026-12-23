@@ -36,10 +36,10 @@ final class AppearanceDialog extends Dialog {
     private final TextView[] codes = new TextView[ROLES.length];
     private TvTheme selected;
     private TvTheme.Face face;
-    private boolean large, sleek;
+    private boolean large, sleek, quiet;
     private int[] colors;
     private int role;
-    private Button theme, layout, font, size, delete, apply, save;
+    private Button theme, layout, font, size, defaultStyle, quietStyle, delete, apply, save;
     private GradientDrawable themeDot;
     private LinearLayout sample, editor, dynamic;
     private CoverBackdrop preview;
@@ -51,13 +51,14 @@ final class AppearanceDialog extends Dialog {
 
     AppearanceDialog(Context owner, ThemeStore store, Runnable applied) {
         super(owner, R.style.AppTheme);
-        context = NativeUi.theme(owner) == TvTheme.DYNAMIC ? owner : getContext();
+        context = owner instanceof NativeTvActivity ? owner : getContext();
         ui = NativeUi.theme(context);
         this.store = store;
         this.applied = applied;
         face = store.face();
         large = store.large();
         sleek = store.sleek();
+        quiet = store.quietButtons();
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
         LinearLayout page = column();
         page.setPadding(dp(38), dp(22), dp(38), dp(18));
@@ -96,7 +97,7 @@ final class AppearanceDialog extends Dialog {
 
     private LinearLayout preferences() {
         LinearLayout left = column();
-        left.addView(text("Live preview", 14, ui.muted), box(-1, 36));
+        left.addView(text("Live preview", 14, ui.muted), box(-1, 30));
         sample = row();
         sample.setPadding(dp(18), 0, dp(10), 0);
         FrameLayout sleeve = new FrameLayout(context);
@@ -122,10 +123,10 @@ final class AppearanceDialog extends Dialog {
         info.addView(title, box(-1, 48));
         info.addView(credit, box(-1, 24));
         sample.addView(info, spaced(-1, -1, 16));
-        left.addView(sample, box(-1, 158));
+        left.addView(sample, box(-1, 120));
         LinearLayout labels = row();
-        labels.addView(text("Theme", 13, ui.muted), box(212, 38));
-        labels.addView(text("Layout", 13, ui.muted), spaced(120, 38, 12));
+        labels.addView(text("Theme", 13, ui.muted), box(212, 32));
+        labels.addView(text("Layout", 13, ui.muted), spaced(120, 32, 12));
         left.addView(labels);
         LinearLayout style = row();
         theme = selector(this::chooseTheme);
@@ -138,8 +139,8 @@ final class AppearanceDialog extends Dialog {
         style.addView(layout, spaced(120, 40, 12));
         left.addView(style);
         LinearLayout headings = row();
-        headings.addView(text("Display font", 13, ui.muted), box(212, 36));
-        headings.addView(text("Text size", 13, ui.muted), spaced(120, 36, 12));
+        headings.addView(text("Display font", 13, ui.muted), box(212, 32));
+        headings.addView(text("Text size", 13, ui.muted), spaced(120, 32, 12));
         left.addView(headings);
         LinearLayout type = row();
         font = selector(this::chooseFont);
@@ -147,9 +148,28 @@ final class AppearanceDialog extends Dialog {
         type.addView(font, box(212, 40));
         type.addView(size, spaced(120, 40, 12));
         left.addView(type);
+        // Each choice demonstrates its own focus treatment before the viewer applies it.
+        LinearLayout styles = row();
+        styles.addView(text("Button style", 13, ui.muted), box(100, 40));
+        defaultStyle = NativeUi.button(context, "Default", () -> selectStyle(false), null);
+        quietStyle = NativeUi.button(context, "Quiet", () -> selectStyle(true), new QuietButtons(ui));
+        styles.addView(defaultStyle, box(112, 40));
+        styles.addView(quietStyle, spaced(120, 40, 12));
+        left.addView(styles, box(-1, 56));
+        font.setNextFocusDownId(defaultStyle.getId());
+        size.setNextFocusDownId(quietStyle.getId());
         layoutHint = text("", 11, ui.muted);
         left.addView(layoutHint, box(-1, 32));
+        selectStyle(quiet);
         return left;
+    }
+
+    private void selectStyle(boolean enabled) {
+        quiet = enabled;
+        defaultStyle.setSelected(!quiet);
+        quietStyle.setSelected(quiet);
+        NativeUi.icon(quiet ? quietStyle : defaultStyle, R.drawable.ic_style_check, 15, 6);
+        NativeUi.setStartIcon(quiet ? defaultStyle : quietStyle, null);
     }
 
     private LinearLayout albumPreview() {
@@ -189,8 +209,13 @@ final class AppearanceDialog extends Dialog {
             int index = i;
             FrameLayout field = new FrameLayout(context);
             Button b = fields[i] = button(ROLES[i], () -> editHex(index));
+            // The hex value is a sibling over the button. Keep it above the focus fill.
+            b.setStateListAnimator(null);
             b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            b.setOnFocusChangeListener((v, focused) -> { if (focused) setRole(index); });
+            b.setOnFocusChangeListener((v, focused) -> {
+                if (focused) setRole(index);
+                codes[index].setTextColor(focused && NativeUi.quiet(context) != null ? ui.onAccent : ui.muted);
+            });
             field.addView(b);
             TextView code = codes[i] = text("", 12, ui.muted);
             code.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
@@ -254,7 +279,7 @@ final class AppearanceDialog extends Dialog {
         if (preview != null) preview.finish();
         selected = palette;
         boolean fromAlbum = palette == TvTheme.DYNAMIC;
-        themeDot.setColor(fromAlbum && context instanceof NativeTvActivity tv
+        themeDot.setColor(fromAlbum && context instanceof NativeTvActivity tv && tv.coverControls != null
                 ? tv.coverControls.accent : palette.accent);
         editor.setVisibility(fromAlbum ? View.GONE : View.VISIBLE);
         dynamic.setVisibility(fromAlbum ? View.VISIBLE : View.GONE);
@@ -263,7 +288,7 @@ final class AppearanceDialog extends Dialog {
         preview = fromAlbum ? new CoverBackdrop(accent -> tintPreview(accent, palette.glow)) : null;
         colors = selected.roles();
         setRole(role);
-        if (fromAlbum && context instanceof NativeTvActivity tv) {
+        if (fromAlbum && context instanceof NativeTvActivity tv && tv.coverControls != null) {
             preview.transitionTo(tv.coverColor());
             preview.finish();
         }
@@ -346,7 +371,12 @@ final class AppearanceDialog extends Dialog {
     private void applySelection() {
         if (edited()) store.save(selected.name, colors, face, large, selected);
         else store.select(selected, face, large);
+        applyStyle();
+    }
+
+    private void applyStyle() {
         store.setSleek(sleek);
+        store.setQuietButtons(quiet);
         finishEditing();
     }
 
@@ -363,8 +393,7 @@ final class AppearanceDialog extends Dialog {
         String name = "Custom " + number;
         input("Save as new theme", name, false, value -> {
             store.save(value, colors, face, large, null);
-            store.setSleek(sleek);
-            finishEditing();
+            applyStyle();
         });
     }
 
@@ -398,6 +427,7 @@ final class AppearanceDialog extends Dialog {
         Button focus = null;
         List<TvTheme> themes = store.themes();
         themes.add(3, TvTheme.DYNAMIC);
+        int gap = NativeUi.quiet(context) == null ? 0 : 5;
         for (TvTheme t : themes) {
             Button item = selector(() -> { popup.dismiss(); select(t); });
             item.setText(themeLabel(t));
@@ -407,9 +437,11 @@ final class AppearanceDialog extends Dialog {
                 item.setSelected(true);
                 focus = item;
             }
-            items.addView(item, box(-1, 42));
+            LinearLayout.LayoutParams bounds = box(-1, 42);
+            if (items.getChildCount() > 0) bounds.topMargin = dp(gap);
+            items.addView(item, bounds);
         }
-        panel.addView(scroll, box(-1, Math.min(336, themes.size() * 42)));
+        panel.addView(scroll, box(-1, Math.min(336, themes.size() * (42 + gap) - gap)));
         showPopup(panel, focus);
     }
 
@@ -520,6 +552,11 @@ final class AppearanceDialog extends Dialog {
 
     private GradientDrawable swatch(Button button, int color) {
         GradientDrawable dot = NativeUi.shape(context, color, 12, ui.border);
+        if (NativeUi.quiet(context) != null) {
+            // The selected palette's accent can match the focused button exactly.
+            dot.setStroke(dp(2), new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
+                    new int[]{ui.onAccent, ui.border}));
+        }
         dot.setBounds(0, 0, dp(18), dp(18));
         // A swatch carries its own color. The normal icon tint follows the button text.
         button.setCompoundDrawableTintList(null);
