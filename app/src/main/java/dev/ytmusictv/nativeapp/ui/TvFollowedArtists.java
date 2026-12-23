@@ -13,6 +13,9 @@ import org.json.JSONObject;
 /** Public catalogue links saved on this TV, independent of YouTube subscriptions. */
 final class TvFollowedArtists {
     static final int LIMIT = 200;
+    static final Comparator<NativeCollection> ORDER = Comparator
+            .comparing((NativeCollection artist) -> artist.title, String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(artist -> artist.id);
     private static final Pattern ARTIST_ID = Pattern.compile("UC[A-Za-z0-9_-]{1,254}");
     private final SharedPreferences records;
 
@@ -67,8 +70,7 @@ final class TvFollowedArtists {
             NativeCollection artist = decode(entry.getKey(), entry.getValue());
             if (artist != null) artists.add(artist);
         }
-        artists.sort(Comparator.comparing((NativeCollection a) -> a.title, String.CASE_INSENSITIVE_ORDER)
-                .thenComparing(a -> a.id));
+        artists.sort(ORDER);
         return artists;
     }
 }

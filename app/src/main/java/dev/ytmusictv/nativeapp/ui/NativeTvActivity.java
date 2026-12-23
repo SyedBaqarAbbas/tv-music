@@ -590,15 +590,24 @@ public final class NativeTvActivity extends Activity {
         boolean following=follows.contains(selectedArtist);
         if(following)follows.unfollow(selectedArtist);
         else if(!follows.follow(selectedArtist)){
-            status.setText("You can follow up to "+TvFollowedArtists.LIMIT+" artists on this TV. Unfollow one to make room.");
+            status.setText(getString(R.string.followed_artist_limit,TvFollowedArtists.LIMIT));
             return;
         }
         followArtist.setText(following?"Follow":"Unfollow");
         status.setText(following?"Removed from Followed artists":"Saved to Home → Followed artists on this TV");
-        if(followedRows!=null){
-            followedRows.items.clear();
-            followedRows.items.addAll(follows.artists());
-            followedRows.notifyDataSetChanged();
+        if(followedRows==null)return;
+        // The artist page may have a newer display name than the saved card.
+        List<NativeCollection> items=followedRows.items;
+        for(int i=0;i<items.size();i++){
+            if(!items.get(i).id.equals(selectedArtist.id))continue;
+            items.remove(i);
+            followedRows.notifyItemRemoved(i);
+            break;
+        }
+        if(!following){
+            int insertionPoint=-1-Collections.binarySearch(items,selectedArtist,TvFollowedArtists.ORDER);
+            items.add(insertionPoint,selectedArtist);
+            followedRows.notifyItemInserted(insertionPoint);
         }
     }
     private View createAlbum(){
