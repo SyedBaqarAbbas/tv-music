@@ -17,6 +17,8 @@ function closeMenu() {
 menu.onclick = () => {
   const open = nav.classList.toggle('visible');
   menu.setAttribute('aria-expanded', String(open));
+  if (open) nav.querySelector('a').focus();
+  else closeMenu();
 };
 document.addEventListener('click', event => {
   if (!nav.contains(event.target) && !menu.contains(event.target)) closeMenu();
@@ -25,15 +27,20 @@ nav.addEventListener('focusout', event => {
   if (event.relatedTarget && !nav.contains(event.relatedTarget) && !menu.contains(event.relatedTarget)) closeMenu();
 });
 
+function normalise(text) {
+  return text.toLowerCase().replaceAll('favourite', 'favorite')
+    .replaceAll('colour', 'color').replace(/wi[ -]?fi/g, 'wifi');
+}
+
 function showResults() {
-  const query = input.value.trim().toLowerCase();
+  const query = normalise(input.value.trim());
   const terms = query.split(/\s+/);
   const matches = [];
   for (const [link, page, section, text] of guideIndex) {
-    const title = (page + ' ' + section).toLowerCase();
-    const content = title + ' ' + text.toLowerCase();
+    const title = normalise(page + ' ' + section);
+    const content = title + ' ' + normalise(text);
     if (!terms.every(term => content.includes(term))) continue;
-    const rank = terms.filter(term => title.includes(term)).length;
+    const rank = terms.filter(term => title.includes(term)).length + (content.includes(query) ? 2 : 0);
     matches.push({link, page, section, rank});
   }
   results.replaceChildren();
@@ -43,7 +50,10 @@ function showResults() {
     label.textContent = page;
     item.href = link;
     item.append(label, section);
-    item.onclick = () => search.close();
+    item.onclick = () => {
+      search.close();
+      if (item.href === location.href) revealDestination();
+    };
     results.append(item);
   }
   if (!matches.length) results.textContent = 'No matches. Try “voice”, “queue” or “install”.';
@@ -59,13 +69,20 @@ function openSearch() {
 one('.search').onclick = openSearch;
 input.oninput = showResults;
 search.onkeydown = event => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    search.close();
+    return;
+  }
   if (event.key === 'Enter' && event.target === input) results.firstElementChild?.click();
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault();
     const down = event.key === 'ArrowDown';
     if (event.target === input) (down ? results.firstElementChild : results.lastElementChild)?.focus();
-    else (down ? event.target.nextElementSibling : event.target.previousElementSibling)?.focus();
-    if (!down && event.target === results.firstElementChild) input.focus();
+    else if (event.target.parentNode === results) {
+      const next = down ? event.target.nextElementSibling : event.target.previousElementSibling;
+      (next || input).focus();
+    }
   }
 };
 document.addEventListener('keydown', event => {
@@ -75,8 +92,8 @@ document.addEventListener('keydown', event => {
     openSearch();
   }
   if (event.key === 'Escape') {
-    if (guides.open) guides.querySelector('summary').focus();
-    else if (nav.classList.contains('visible')) menu.focus();
+    if (nav.classList.contains('visible')) menu.focus();
+    else if (guides.open) guides.querySelector('summary').focus();
     closeMenu();
   }
 });
@@ -143,4 +160,10 @@ if (navigator.clipboard) {
     block.append(copy);
   }
 }
+function revealDestination() {
+  const target = document.getElementById(location.hash.slice(1));
+  if (target?.matches('details')) target.open = true;
+}
+window.addEventListener('hashchange', revealDestination);
+revealDestination();
 document.documentElement.classList.add('enhanced');

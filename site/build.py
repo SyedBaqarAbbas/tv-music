@@ -134,6 +134,10 @@ def pager(slug):
       <a href="{target}.html"><span><small>{label}</small>{escape(PAGES[target][0])}</span>{icon("arrow")}</a>'''
 
 
+def plain_text(markup):
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", markup)).split())
+
+
 def build(slug, search):
     links = "".join(f'<a href="{key}.html"{current(key == slug)}><span>{i:02}</span>{escape(PAGES[key][0])}</a>'
                     for i, key in enumerate(CHAPTERS, 1))
@@ -150,8 +154,11 @@ def build(slug, search):
         sections = ""
         for anchor, name, text in re.findall(r'<h2 id="([\w-]+)">(.*?)</h2>(.*?)(?=<h2 |\Z)', body, re.S):
             sections += f'<a href="#{anchor}">{name}</a>'
-            plain = " ".join(unescape(re.sub(r"<[^>]+>", " ", text)).split())
-            search.append([f"{slug}.html#{anchor}", heading, unescape(name), plain])
+            details = re.findall(r'<details id="([\w-]+)">\s*<summary>(.*?)</summary>(.*?)</details>', text, re.S)
+            intro = re.sub(r"<details .*?</details>", "", text, flags=re.S)
+            search.append([f"{slug}.html#{anchor}", heading, unescape(name), plain_text(intro)])
+            for target, summary, description_html in details:
+                search.append([f"{slug}.html#{target}", heading, plain_text(summary), plain_text(description_html)])
         content = render("chapter", heading=escape(heading), intro=description, slug=slug,
                          label=label, gallery=gallery(slug), links=links, installation=install,
                          prose=body, pager=pager(slug), sections=sections)
@@ -180,7 +187,7 @@ class Links(HTMLParser):
                 self.urls.append(value)
 
 
-def check_links():
+def check_links(search):
     pages = {}
     for path in OUT.glob("*.html"):
         page = Links()
@@ -193,6 +200,10 @@ def check_links():
             if (not (OUT / target).is_file() or not (OUT / target).resolve().is_relative_to(OUT)
                     or (parts.fragment and parts.fragment not in pages[target].ids)):
                 raise ValueError(f"{name} links to missing target {url}")
+    for link, *_ in search:
+        filename, anchor = link.split("#")
+        if anchor not in pages[filename].ids:
+            raise ValueError(f"Missing search target {link}")
     print(f"Checked {len(pages)} pages and {sum(len(p.urls) for p in pages.values())} internal links.")
 
 
@@ -214,4 +225,4 @@ if __name__ == "__main__":
     for slug in ["index", *PAGES]:
         build(slug, search)
     (OUT / "assets/search-index.js").write_text("const guideIndex = " + json.dumps(search, ensure_ascii=False) + ";\n")
-    check_links()
+    check_links(search)

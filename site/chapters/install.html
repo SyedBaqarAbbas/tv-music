@@ -6,7 +6,7 @@ cd tv-music</code></pre>
 
 <h2 id="build">Build the Android installation file</h2>
 <p>Choose one path below. Both produce an APK, the file you’ll send to the TV.</p>
-<details>
+<details id="linux">
   <summary>Linux on Intel or AMD (x86-64)</summary>
   <p>The setup script needs Bash, Python 3, <code>curl</code>, <code>tar</code>, <code>sha256sum</code> and <code>sha1sum</code>. It installs JDK 17 and the Android SDK inside the project’s <code>.tools</code> folder.</p>
   <pre><code>./scripts/bootstrap-android.sh</code></pre>
@@ -16,7 +16,7 @@ export ANDROID_HOME="$PWD/.tools/android-sdk"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 ./scripts/build.sh</code></pre>
 </details>
-<details>
+<details id="sdk">
   <summary>macOS, Windows or an existing Android SDK</summary>
   <ol>
     <li>Install <a href="https://adoptium.net/temurin/releases/?version=17">JDK 17</a> and <a href="https://developer.android.com/studio">Android Studio</a> if needed.</li>
@@ -41,20 +41,20 @@ $env:Path = "$env:ANDROID_HOME\platform-tools;$env:Path"
 <h2 id="connect">Connect your computer to the TV</h2>
 <p>On the TV, open <strong>Settings → System → About</strong>. Some TVs put <strong>About</strong> under <strong>Device Preferences</strong>. Select <strong>Android TV OS build</strong> or <strong>Build number</strong> seven times. Go back and open <strong>Developer options</strong>.</p>
 <p>Choose a connection your TV supports. In the Android Debug Bridge (<code>adb</code>) commands below, replace the capitalised placeholders with the numbers shown on the TV.</p>
-<details>
+<details id="pairing">
   <summary>Wireless debugging with a pairing code</summary>
   <p>Turn on <strong>Wireless debugging</strong> and choose <strong>Pair device with pairing code</strong>. Keep the pairing window open and use its IP address and port on your computer.</p>
   <pre><code>adb pair TV_IP:PAIRING_PORT</code></pre>
   <p>Enter the code when prompted. Run <code>adb devices</code>. If the TV already appears as <code>device</code>, continue to installation. Otherwise, return to <strong>Wireless debugging</strong> and use the <strong>IP address &amp; port</strong> there. This port can differ from the pairing port.</p>
   <pre><code>adb connect TV_IP:CONNECTION_PORT</code></pre>
 </details>
-<details>
+<details id="network">
   <summary>Network debugging without a code</summary>
   <p>Enable <strong>Network debugging</strong> or <strong>ADB over network</strong>. Use the address and port shown. If you see only an IP address, omit <code>:PORT</code> to try port 5555.</p>
   <pre><code>adb connect TV_IP:PORT</code></pre>
   <p>Approve your computer on the TV when prompted.</p>
 </details>
-<details>
+<details id="usb">
   <summary>USB debugging</summary>
   <p>If your TV has a USB port for debugging, turn on <strong>USB debugging</strong>. Connect a data cable to that port and approve your computer on the TV. See <a href="https://developer.android.com/studio/run/device">Android’s setup guide</a> for drivers and USB permissions.</p>
 </details>
@@ -66,7 +66,7 @@ $env:Path = "$env:ANDROID_HOME\platform-tools;$env:Path"
 <pre><code>adb install -r app/build/outputs/apk/debug/app-debug.apk</code></pre>
 <p>When you see <code>Success</code>, turn off debugging and open <strong>Music for TV</strong> in the TV’s apps list. You can put your computer away.</p>
 
-<details>
+<details id="update">
   <summary>How do I update and keep my library?</summary>
   <p>Keep your original debug signing key, usually <code>~/.android/debug.keystore</code>. In the original project folder on <code>main</code>, run <code>git pull --ff-only</code>. Repeat the build, connection and installation with the same key. You can skip downloading tools you already have.</p>
   <p>Using <code>adb install -r</code> preserves your data. Uninstalling the app or clearing its data erases local favourites, followed artists and playlists.</p>
