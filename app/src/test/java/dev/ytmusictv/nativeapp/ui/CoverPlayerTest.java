@@ -179,6 +179,7 @@ public class CoverPlayerTest {
             assertSame(backdrop, scene.getBackground());
             assertEquals(CoverColors.accent(Color.RED), backdrop.accent());
             assertTrue(((View) getField(app, "heroArt")).isShown());
+            checkFocusedPlay(getField(app, "heroPlay"), backdrop.accent());
             visit(app, "Queue");
             settle(loader, backdrop);
             assertEquals(CoverColors.accent(Color.RED), backdrop.accent());
@@ -186,11 +187,22 @@ public class CoverPlayerTest {
             settle(loader, backdrop);
             int accent = CoverColors.accent(Color.BLUE);
             assertEquals(accent, backdrop.accent());
+            checkFocusedPlay(getField(app, "miniPlay"), accent);
+            Map<?, TextView> destinations = getField(app, "destinations");
+            TextView queue = destinations.values().stream()
+                    .filter(v -> "Queue".contentEquals(v.getContentDescription())).findFirst().orElseThrow();
+            if (sleek) callInstanceMethod(app, "openLibraryDrawer");
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(150, TimeUnit.MILLISECONDS);
+            assertTrue(queue.isAttachedToWindow());
+            assertEquals(accent, queue.getTextColors().getColorForState(new int[]{android.R.attr.state_selected}, 0));
+            if (sleek) ((android.app.Dialog) getField(app, "libraryDrawer")).dismiss();
             for (String page : new String[]{"Search", "Preferences", "Remote Guide", "Home", "Now Playing"}) {
                 visit(app, page);
                 settle(loader, backdrop);
                 assertSame(backdrop, scene.getBackground());
                 assertEquals(page, accent, backdrop.accent());
+                if (page.equals("Home")) checkFocusedPlay(getField(app, "heroPlay"), accent);
+                if (page.equals("Now Playing")) checkFocusedPlay(getField(app, "play"), accent);
             }
             visit(app, "Queue");
             play(app, red);

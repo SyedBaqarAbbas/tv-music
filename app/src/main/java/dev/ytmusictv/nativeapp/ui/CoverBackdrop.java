@@ -45,6 +45,7 @@ final class CoverBackdrop extends GradientDrawable {
         fade.start();
     }
 
+    int color() { return color; }
     int accent() { return accent; }
 
     void finish() {

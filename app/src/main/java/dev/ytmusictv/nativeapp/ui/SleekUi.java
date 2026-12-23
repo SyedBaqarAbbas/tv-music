@@ -33,10 +33,16 @@ final class SleekUi {
         LayerDrawable underline = new LayerDrawable(new Drawable[]{line});
         underline.setLayerGravity(0, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         StateListDrawable states = new StateListDrawable();
-        states.addState(new int[]{android.R.attr.state_focused}, NativeUi.shape(c, theme.tint, 9, theme.accent));
+        GradientDrawable focus = NativeUi.shape(c, theme.tint, 9, theme.accent);
+        states.addState(new int[]{android.R.attr.state_focused}, focus);
         states.addState(new int[]{android.R.attr.state_selected}, underline);
         states.addState(new int[]{}, NativeUi.shape(c, 0, 0, 0));
         b.setBackground(states);
+        if (theme == TvTheme.DYNAMIC) CoverControls.bind(b, palette -> {
+            ((GradientDrawable) underline.getDrawable(0)).setColor(palette.accent);
+            focus.setColor(palette.tint);
+            focus.setStroke(NativeUi.dp(c, 2.5f), palette.accent);
+        });
         return b;
     }
 

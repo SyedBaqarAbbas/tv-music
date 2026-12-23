@@ -89,7 +89,7 @@ final class NativeArtworkView extends ImageView {
     NativeArtworkView(Context context,Loader loader,int pixels,int radius){
         super(context);this.loader=loader;this.pixels=pixels;setScaleType(ScaleType.CENTER_CROP);paint.setColor(NativeUi.theme(context).accent);
         cornerRadius=NativeUi.dp(context,radius);
-        setBackground(NativeUi.shape(context,NativeUi.theme(context).card,radius,0));setClipToOutline(true);
+        NativeUi.surface(this,NativeUi.theme(context).card,radius,0);setClipToOutline(true);
         debug=(context.getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)!=0;
     }
     @Override protected void onAttachedToWindow(){
@@ -309,7 +309,9 @@ final class NativeArtworkView extends ImageView {
             super.onDraw(canvas);
             canvas.restore();
         }else super.onDraw(canvas);
-        if(getDrawable()==null){paint.setTextSize(Math.min(getWidth(),getHeight())*.45f);paint.setTextAlign(Paint.Align.CENTER);
+        if(getDrawable()==null){
+            if(getContext() instanceof NativeTvActivity tv&&tv.coverControls!=null)paint.setColor(tv.coverControls.accent);
+            paint.setTextSize(Math.min(getWidth(),getHeight())*.45f);paint.setTextAlign(Paint.Align.CENTER);
             canvas.drawText("♪",getWidth()/2f,getHeight()/2f-(paint.ascent()+paint.descent())/2,paint);}
     }
 }

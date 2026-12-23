@@ -25,10 +25,10 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
 
-/** Drafts stay inside the dialog. Its controls use a fixed palette even for unreadable drafts. */
+/** Drafts stay inside the dialog. Unapplied colors stay in the preview, keeping controls readable. */
 final class AppearanceDialog extends Dialog {
     private static final String[] ROLES = {"Accent", "Background", "Glow", "Text", "Secondary text"};
-    private static final TvTheme UI = TvTheme.JADE;
+    private final TvTheme ui;
     private final Context context;
     private final ThemeStore store;
     private final Runnable applied;
@@ -50,7 +50,8 @@ final class AppearanceDialog extends Dialog {
 
     AppearanceDialog(Context owner, ThemeStore store, Runnable applied) {
         super(owner, R.style.AppTheme);
-        context = getContext();
+        context = NativeUi.theme(owner) == TvTheme.DYNAMIC ? owner : getContext();
+        ui = NativeUi.theme(context);
         this.store = store;
         this.applied = applied;
         face = store.face();
@@ -59,8 +60,13 @@ final class AppearanceDialog extends Dialog {
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
         LinearLayout page = column();
         page.setPadding(dp(38), dp(22), dp(38), dp(18));
-        page.setBackgroundColor(UI.bg);
-        TextView heading = text("Appearance", 28, UI.ink);
+        if (ui == TvTheme.DYNAMIC) {
+            GradientDrawable background = new GradientDrawable();
+            background.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
+            page.setBackground(background);
+            CoverControls.bind(page, palette -> background.setColors(new int[]{palette.tint, ui.bg}));
+        } else page.setBackgroundColor(ui.bg);
+        TextView heading = text("Appearance", 28, ui.ink);
         NativeUi.heading(heading);
         page.addView(heading, box(-1, 44));
         LinearLayout body = row();
@@ -89,7 +95,7 @@ final class AppearanceDialog extends Dialog {
 
     private LinearLayout preferences() {
         LinearLayout left = column();
-        left.addView(text("Live preview", 14, UI.muted), box(-1, 36));
+        left.addView(text("Live preview", 14, ui.muted), box(-1, 36));
         sample = row();
         sample.setPadding(dp(18), 0, dp(10), 0);
         FrameLayout sleeve = new FrameLayout(context);
@@ -101,24 +107,24 @@ final class AppearanceDialog extends Dialog {
         label = new View(context);
         sleeve.addView(label, new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER));
         View spindle = new View(context);
-        spindle.setBackground(NativeUi.shape(context, UI.bg, 4, 0));
+        spindle.setBackground(NativeUi.shape(context, ui.bg, 4, 0));
         sleeve.addView(spindle, new FrameLayout.LayoutParams(dp(6), dp(6), Gravity.CENTER));
         sample.addView(sleeve, box(104, 104));
         LinearLayout info = column();
         info.setGravity(Gravity.CENTER_VERTICAL);
-        caption = text("NOW PLAYING", 10, UI.accent);
+        caption = text("NOW PLAYING", 10, ui.accent);
         caption.setLetterSpacing(.1f);
         NativeUi.icon(caption, R.drawable.ic_equalizer, 13, 6);
-        title = text("Afterglow", 32, UI.ink);
-        credit = text("Northline  •  Night Drives", 13, UI.muted);
+        title = text("Afterglow", 32, ui.ink);
+        credit = text("Northline  •  Night Drives", 13, ui.muted);
         info.addView(caption, box(-1, 20));
         info.addView(title, box(-1, 48));
         info.addView(credit, box(-1, 24));
         sample.addView(info, spaced(-1, -1, 16));
         left.addView(sample, box(-1, 158));
         LinearLayout labels = row();
-        labels.addView(text("Theme", 13, UI.muted), box(212, 38));
-        labels.addView(text("Layout", 13, UI.muted), spaced(120, 38, 12));
+        labels.addView(text("Theme", 13, ui.muted), box(212, 38));
+        labels.addView(text("Layout", 13, ui.muted), spaced(120, 38, 12));
         left.addView(labels);
         LinearLayout style = row();
         theme = selector(this::chooseTheme);
@@ -127,8 +133,8 @@ final class AppearanceDialog extends Dialog {
         style.addView(layout, spaced(120, 40, 12));
         left.addView(style);
         LinearLayout headings = row();
-        headings.addView(text("Display font", 13, UI.muted), box(212, 36));
-        headings.addView(text("Text size", 13, UI.muted), spaced(120, 36, 12));
+        headings.addView(text("Display font", 13, ui.muted), box(212, 36));
+        headings.addView(text("Text size", 13, ui.muted), spaced(120, 36, 12));
         left.addView(headings);
         LinearLayout type = row();
         font = selector(this::chooseFont);
@@ -136,19 +142,19 @@ final class AppearanceDialog extends Dialog {
         type.addView(font, box(212, 40));
         type.addView(size, spaced(120, 40, 12));
         left.addView(type);
-        layoutHint = text("", 11, UI.muted);
+        layoutHint = text("", 11, ui.muted);
         left.addView(layoutHint, box(-1, 32));
         return left;
     }
 
     private LinearLayout albumPreview() {
         LinearLayout right = column();
-        TextView heading = text("Colors from album art", 18, UI.ink);
+        TextView heading = text("Colors from album art", 18, ui.ink);
         NativeUi.heading(heading);
         right.addView(heading, box(-1, 40));
-        right.addView(text("The current cover colors every page and its controls.", 15, UI.ink), box(-1, 36));
-        right.addView(text("Missing or monochrome artwork uses soft blue.", 13, UI.muted), box(-1, 30));
-        right.addView(text("Preview a color change", 14, UI.muted), box(-1, 58));
+        right.addView(text("The current cover colors every page and its controls.", 15, ui.ink), box(-1, 36));
+        right.addView(text("Missing or monochrome artwork uses soft blue.", 13, ui.muted), box(-1, 30));
+        right.addView(text("Preview a color change", 14, ui.muted), box(-1, 58));
         int[] colors = {0xffdc1934, 0xff3348e0, 0xffe7a12d};
         String[] labels = {"Crimson", "Indigo", "Amber"};
         for (int i = 0; i < colors.length; i++) {
@@ -166,7 +172,7 @@ final class AppearanceDialog extends Dialog {
     private LinearLayout editor() {
         LinearLayout right = column();
         LinearLayout head = row();
-        TextView heading = text("Custom colors", 18, UI.ink);
+        TextView heading = text("Custom colors", 18, ui.ink);
         NativeUi.heading(heading);
         head.addView(heading, fill(40));
         Button reset = button("Reset colors", () -> select(selected));
@@ -181,7 +187,7 @@ final class AppearanceDialog extends Dialog {
             b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             b.setOnFocusChangeListener((v, focused) -> { if (focused) setRole(index); });
             field.addView(b);
-            TextView code = codes[i] = text("", 12, UI.muted);
+            TextView code = codes[i] = text("", 12, ui.muted);
             code.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
             code.setPadding(0, 0, dp(14), 0);
             field.addView(code);
@@ -189,14 +195,14 @@ final class AppearanceDialog extends Dialog {
             bounds.bottomMargin = dp(8);
             roles.addView(field, bounds);
         }
-        roles.addView(text("OK to enter a hex code", 12, UI.muted), box(-1, 22));
+        roles.addView(text("OK to enter a hex code", 12, ui.muted), box(-1, 22));
         body.addView(roles, box(248, -2));
         LinearLayout picker = column();
         picker.setGravity(Gravity.CENTER_HORIZONTAL);
         wheel = new ColorWheel(context, this::changeColor, this::instructions);
         for (Button field : fields) field.setNextFocusRightId(wheel.getId());
         picker.addView(wheel, box(214, 214));
-        level = text("", 12, UI.muted);
+        level = text("", 12, ui.muted);
         level.setGravity(Gravity.CENTER);
         picker.addView(level, box(-1, 24));
         brightness = new SeekBar(context);
@@ -204,7 +210,7 @@ final class AppearanceDialog extends Dialog {
         brightness.setId(View.generateViewId());
         brightness.setMax(100);
         brightness.setKeyProgressIncrement(1);
-        NativeUi.focusable(brightness, 0, UI.card, 10, 0);
+        NativeUi.focusable(brightness, 0, ui.card, 10, 0);
         brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int value, boolean user) { if (user) wheel.brightness(value); }
             public void onStartTrackingTouch(SeekBar bar) {}
@@ -215,8 +221,8 @@ final class AppearanceDialog extends Dialog {
         brightness.setNextFocusUpId(wheel.getId());
         body.addView(picker, spaced(228, -2, 24));
         right.addView(body, box(-1, 286));
-        hint = text("", 13, UI.ink);
-        contrast = text("", 12, UI.muted);
+        hint = text("", 13, ui.ink);
+        contrast = text("", 12, ui.muted);
         right.addView(hint, box(-1, 28));
         right.addView(contrast, box(-1, 26));
         return right;
@@ -225,7 +231,7 @@ final class AppearanceDialog extends Dialog {
     private void instructions() {
         hint.setText(wheel.adjusting() ? "Left / right for hue, up / down for saturation. OK to finish."
                 : "Move right to the wheel. Press OK to adjust the color.");
-        hint.setTextColor(wheel.adjusting() ? UI.accent : UI.ink);
+        hint.setTextColor(wheel.adjusting() ? ui.accent : ui.ink);
     }
 
     @Override public void onBackPressed() {
@@ -250,6 +256,10 @@ final class AppearanceDialog extends Dialog {
         preview = fromAlbum ? new CoverBackdrop(accent -> tintPreview(accent, palette.glow)) : null;
         colors = selected.roles();
         setRole(role);
+        if (fromAlbum && context instanceof NativeTvActivity tv) {
+            preview.transitionTo(tv.coverColor());
+            preview.finish();
+        }
     }
 
     private void setRole(int index) {
@@ -315,7 +325,7 @@ final class AppearanceDialog extends Dialog {
             }
         }
         contrast.setText(low.length() == 0 ? "Text and accent have good contrast." : "Low contrast for " + low);
-        contrast.setTextColor(low.length() == 0 ? UI.muted : TvTheme.EMBER.accent);
+        contrast.setTextColor(low.length() == 0 ? ui.muted : TvTheme.EMBER.accent);
         delete.setVisibility(selected.builtIn() ? View.INVISIBLE : View.VISIBLE);
         boolean newOnly = draft && selected.builtIn();
         apply.setVisibility(newOnly ? View.GONE : View.VISIBLE);
@@ -356,7 +366,7 @@ final class AppearanceDialog extends Dialog {
         LinearLayout panel = panel("Delete “" + selected.name + "”?");
         TvTheme current = store.active();
         boolean active = !current.builtIn() && current.name.equals(selected.name);
-        panel.addView(text(active ? "The TV will switch back to Jade." : "This cannot be undone.", 13, UI.muted), box(-1, 38));
+        panel.addView(text(active ? "The TV will switch back to Jade." : "This cannot be undone.", 13, ui.muted), box(-1, 38));
         LinearLayout row = row();
         Button cancel = button("Cancel", () -> popup.dismiss());
         row.addView(cancel, box(112, 40));
@@ -405,9 +415,9 @@ final class AppearanceDialog extends Dialog {
         Button current = sleek ? minimal : classic;
         current.setSelected(true);
         panel.addView(classic, box(-1, 42));
-        panel.addView(text("Sidebar and mini player", 12, UI.muted), box(-1, 34));
+        panel.addView(text("Sidebar and mini player", 12, ui.muted), box(-1, 34));
         panel.addView(minimal, box(-1, 42));
-        panel.addView(text("Fading artwork, hidden sidebar and side-by-side lyrics", 12, UI.muted), box(-1, 34));
+        panel.addView(text("Fading artwork, hidden sidebar and side-by-side lyrics", 12, ui.muted), box(-1, 34));
         showPopup(panel, current);
     }
 
@@ -447,12 +457,12 @@ final class AppearanceDialog extends Dialog {
         field.setImeOptions(EditorInfo.IME_ACTION_DONE);
         field.setText(initial);
         field.setSelectAllOnFocus(true);
-        field.setTextColor(UI.ink);
+        field.setTextColor(ui.ink);
         field.setPadding(dp(12), 0, dp(12), 0);
         NativeUi.size(field, 17);
-        NativeUi.focusable(field, UI.bg, UI.bg, 8, UI.border);
+        NativeUi.focusable(field, ui.bg, ui.bg, 8, ui.border);
         panel.addView(field, box(-1, 44));
-        TextView hint = text(hex ? "Use 3 or 6 hex digits." : "Your other themes will be kept.", 12, UI.muted);
+        TextView hint = text(hex ? "Use 3 or 6 hex digits." : "Your other themes will be kept.", 12, ui.muted);
         panel.addView(hint, box(-1, 36));
         Runnable accept = () -> {
             try {
@@ -483,7 +493,7 @@ final class AppearanceDialog extends Dialog {
     private LinearLayout panel(String title) {
         LinearLayout content = column();
         content.setPadding(dp(20), dp(14), dp(20), dp(18));
-        TextView heading = text(title, 18, UI.ink);
+        TextView heading = text(title, 18, ui.ink);
         NativeUi.heading(heading);
         content.addView(heading, box(-1, 44));
         return content;
@@ -492,7 +502,7 @@ final class AppearanceDialog extends Dialog {
     private void showPopup(LinearLayout content, View focus) {
         popup = new Dialog(context, R.style.AppDialogTheme);
         popup.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-        popup.getWindow().setBackgroundDrawable(NativeUi.shape(context, UI.panel, 18, UI.border));
+        popup.getWindow().setBackgroundDrawable(NativeUi.shape(context, ui.panel, 18, ui.border));
         popup.getWindow().setDimAmount(.78f);
         popup.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         popup.setContentView(content);
@@ -502,7 +512,7 @@ final class AppearanceDialog extends Dialog {
     }
 
     private void swatch(Button button, int color) {
-        GradientDrawable dot = NativeUi.shape(context, color, 12, UI.border);
+        GradientDrawable dot = NativeUi.shape(context, color, 12, ui.border);
         dot.setBounds(0, 0, dp(18), dp(18));
         button.setCompoundDrawablesRelative(dot, null, null, null);
         button.setCompoundDrawablePadding(dp(10));

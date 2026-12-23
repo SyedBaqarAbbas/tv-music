@@ -62,10 +62,12 @@ final class AccountPage {
                 new int[]{theme.panel, theme.card, theme.glow});
         background.setCornerRadius(dp(14));
         banner.setBackground(background);
+        if (theme == TvTheme.DYNAMIC) CoverControls.bind(banner, palette ->
+                background.setColors(new int[]{palette.panel, palette.card, palette.tint}));
         banner.setClipToOutline(true);
         banner.setPadding(dp(24), 0, 0, 0);
         FrameLayout avatar = new FrameLayout(context);
-        avatar.setBackground(NativeUi.shape(context, theme.card, 60, theme.border));
+        NativeUi.surface(avatar, theme.card, 60, theme.border);
         guest = icon(R.drawable.ic_account);
         avatar.addView(guest, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
         photo = new NativeArtworkView(context, covers, 208, 60);
@@ -145,8 +147,8 @@ final class AccountPage {
         String name = signedIn && profile != null ? profile.name : "";
         String handle = signedIn && profile != null ? profile.handle : "";
         String portrait = signedIn && profile != null ? profile.photo : "";
-        dot.setBackground(NativeUi.shape(context, signedIn ? 0xff6ce4b4 : offline || state == State.EXPIRED
-                ? 0xffffbf78 : theme.accent, 4, 0));
+        NativeUi.surface(dot, signedIn ? 0xff6ce4b4 : offline || state == State.EXPIRED
+                ? 0xffffbf78 : theme.accent, 4, 0);
         photo.load(portrait);
         photo.setVisibility(portrait.isEmpty() ? View.GONE : View.VISIBLE);
         guest.setVisibility(portrait.isEmpty() ? View.VISIBLE : View.GONE);

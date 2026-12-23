@@ -16,7 +16,6 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
 import dev.ytmusictv.R;
-import java.util.function.IntConsumer;
 
 /** Shared Android equivalents of the Music for TV screen, panel, pill and remote focus styles. */
 final class NativeUi {
@@ -46,26 +45,56 @@ final class NativeUi {
         if(border!=0)d.setStroke(Math.max(1,dp(c,border==theme(c).accent?2.5f:1)),border);
         return d;
     }
-    static StateListDrawable states(Context c,int color,int selected,int radius,int border){
-        StateListDrawable d=new StateListDrawable();
+    static void surface(View view,int color,int radius,int border){
+        GradientDrawable shape=shape(view.getContext(),color,radius,border);
+        view.setBackground(shape);
+        if(theme(view.getContext())==TvTheme.DYNAMIC)
+            CoverControls.bind(view,palette->shape.setColor(palette.surface(color)));
+    }
+    static void focusable(View v,int color,int selected,int radius,int border){
+        Context c=v.getContext();
         TvTheme theme=theme(c);
+        v.setFocusable(true);
+        v.setDefaultFocusHighlightEnabled(false);
+        StateListDrawable states=new StateListDrawable();
+        GradientDrawable normal=shape(c,color,radius,border);
+        GradientDrawable focus=shape(c,selected,radius,theme.accent);
+        GradientDrawable active=shape(c,selected,radius,border);
+        int stroke=dp(c,2.5f);
         if(color==theme.accent){
-            d.addState(DISABLED,shape(c,theme.card,radius,theme.line));
+            states.addState(DISABLED,shape(c,theme.card,radius,theme.line));
             LayerDrawable ring=new LayerDrawable(new Drawable[]{shape(c,theme.bg,radius,theme.accent),
                     shape(c,theme.accent,radius,0)});
             int gap=dp(c,c instanceof NativeTvActivity&&((NativeTvActivity)c).sleek?7:5);
             ring.setLayerInset(1,gap,gap,gap,gap);
-            d.addState(FOCUSED,ring);
-        }else d.addState(FOCUSED,shape(c,selected,radius,theme.accent));
-        d.addState(PRESSED,shape(c,selected,radius,theme.accent));
-        d.addState(SELECTED,shape(c,selected,radius,border));
-        d.addState(DEFAULT,shape(c,color,radius,border));
-        return d;
-    }
-    static void focusable(View v,int color,int selected,int radius,int border){
-        v.setFocusable(true);
-        v.setDefaultFocusHighlightEnabled(false);
-        v.setBackground(states(v.getContext(),color,selected,radius,border));
+            states.addState(FOCUSED,ring);
+            if(theme==TvTheme.DYNAMIC){
+                // LayerDrawable may clone its children when added to a state list.
+                GradientDrawable rim=(GradientDrawable)ring.getDrawable(0);
+                GradientDrawable center=(GradientDrawable)ring.getDrawable(1);
+                CoverControls.bind(v,palette->{
+                    rim.setStroke(stroke,palette.accent);
+                    center.setColor(palette.accent);
+                    normal.setColor(palette.accent);
+                    focus.setColor(palette.accent);
+                    focus.setStroke(stroke,palette.accent);
+                    active.setColor(palette.accent);
+                });
+            }
+        }else{
+            states.addState(FOCUSED,focus);
+            if(theme==TvTheme.DYNAMIC)CoverControls.bind(v,palette->{
+                int fill=palette.surface(selected);
+                focus.setStroke(stroke,palette.accent);
+                focus.setColor(fill);
+                active.setColor(fill);
+                if(color!=0)normal.setColor(palette.surface(color));
+            });
+        }
+        states.addState(PRESSED,focus);
+        states.addState(SELECTED,active);
+        states.addState(DEFAULT,normal);
+        v.setBackground(states);
     }
     static void size(TextView view,int units){
         view.setTextSize(TypedValue.COMPLEX_UNIT_PX,dp(view.getContext(),units));
@@ -105,32 +134,16 @@ final class NativeUi {
     }
     static void secondary(Button b){
         TvTheme t=theme(b.getContext());
-        b.setTextColor(new ColorStateList(new int[][]{DISABLED,SELECTED,DEFAULT},new int[]{t.inactive,t.accent,t.ink}));
+        b.setTextColor(secondaryText(t,t.accent));
         b.setCompoundDrawableTintList(b.getTextColors());
         weight(b,500);
         focusable(b,t.card,t.tint,ACTION_RADIUS,t.border);
     }
-    /** Retain the focus ring and all drawables through a color transition. */
-    static IntConsumer playerTint(Button button){
-        Context c=button.getContext();
-        TvTheme t=theme(c);
-        GradientDrawable normal=shape(c,t.accent,PILL_RADIUS,0);
-        LayerDrawable ring=new LayerDrawable(new Drawable[]{
-                shape(c,t.bg,PILL_RADIUS,t.accent),shape(c,t.accent,PILL_RADIUS,0)});
-        int gap=dp(c,((NativeTvActivity)c).sleek?7:5);
-        ring.setLayerInset(1,gap,gap,gap,gap);
-        StateListDrawable states=new StateListDrawable();
-        states.addState(FOCUSED,ring);
-        states.addState(DEFAULT,normal);
-        button.setBackground(states);
-        // Adding a LayerDrawable to the state list can clone its children.
-        GradientDrawable rim=(GradientDrawable)ring.getDrawable(0);
-        GradientDrawable center=(GradientDrawable)ring.getDrawable(1);
-        return accent->{
-            rim.setStroke(dp(c,2.5f),accent);
-            center.setColor(accent);
-            normal.setColor(accent);
-        };
+    static ColorStateList secondaryText(TvTheme t,int accent){
+        return new ColorStateList(new int[][]{DISABLED,SELECTED,DEFAULT},new int[]{t.inactive,accent,t.ink});
+    }
+    static ColorStateList navigationText(TvTheme t,int accent){
+        return new ColorStateList(new int[][]{FOCUSED,SELECTED,DEFAULT},new int[]{t.ink,accent,t.muted});
     }
     static TextView text(Context c,String value,int units,int color){
         TextView v=new TextView(c);

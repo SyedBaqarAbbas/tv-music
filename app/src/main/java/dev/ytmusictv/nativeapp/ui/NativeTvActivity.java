@@ -75,7 +75,6 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.LongSupplier;
-import java.util.function.IntConsumer;
 
 /** Real native catalogue, session controls and recycled lyrics. No Music website is loaded. */
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
@@ -169,7 +168,7 @@ public final class NativeTvActivity extends Activity {
     private SurfaceView video;
     private NativeArtworkView artwork;
     private CoverBackdrop coverBackdrop;
-    private IntConsumer playTint;
+    CoverControls coverControls;
     private boolean surfaceAttached;
     private Boolean lastSentVideoVisible;
     private final Handler captureHandler=new Handler(Looper.getMainLooper());
@@ -241,7 +240,10 @@ public final class NativeTvActivity extends Activity {
     private PhonePanel phones;
     private void buildUi(){
         root=vertical();
-        if(theme==TvTheme.DYNAMIC)coverBackdrop=new CoverBackdrop(this::tintPlayer);
+        if(theme==TvTheme.DYNAMIC){
+            coverControls=new CoverControls();
+            coverBackdrop=new CoverBackdrop(this::tintPages);
+        }
         Drawable background=coverBackdrop==null?theme.backdrop(dp(590)):coverBackdrop;
         if(sleek){
             FrameLayout scene=new FrameLayout(this);
@@ -259,6 +261,7 @@ public final class NativeTvActivity extends Activity {
         TextView brand=NativeUi.line(this,"Music for TV",17,theme.ink);NativeUi.heading(brand);
         NativeUi.icon(brand,sleek?R.drawable.ic_sleek_mark:R.drawable.ic_music_mark,sleek?27:22,10);
         brand.setCompoundDrawableTintList(ColorStateList.valueOf(theme.accent));
+        if(coverControls!=null)CoverControls.bind(brand,palette->brand.setCompoundDrawableTintList(palette.highlight));
         status=NativeUi.text(this,"Getting ready…",12,theme.muted);
         status.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);status.setMaxLines(2);
         status.setPadding(dp(15),0,0,0);
@@ -334,6 +337,15 @@ public final class NativeTvActivity extends Activity {
         add(mini,"Queue",()->show(Screen.QUEUE,true));
         root.addView(mini,box(-1,58));
         if(coverBackdrop!=null){
+            for(Button button:new Button[]{accountButton,songsFilter,videosFilter,artistsFilter,albumsFilter,
+                    artistSongsTab,artistReleasesTab})CoverControls.selectable(button,false);
+            if(!sleek)for(Button button:new Button[]{lyricsButton,likedTab,favouritesTab,followedTab})
+                CoverControls.selectable(button,false);
+            CoverControls.bind(mini,palette->mini.setBackgroundColor(palette.panel));
+            if(sleek)CoverControls.bind(heroKicker,palette->{
+                heroKicker.setTextColor(palette.highlight);
+                heroKicker.setCompoundDrawableTintList(palette.highlight);
+            });
             // Only visible playback artwork can drive the theme. Browsing a row never changes it.
             for(NativeArtworkView cover:new NativeArtworkView[]{heroArt,miniArt,artwork}){
                 cover.onColor(color->{
@@ -342,6 +354,7 @@ public final class NativeTvActivity extends Activity {
             }
         }
     }
+    int coverColor(){return coverBackdrop==null?CoverColors.FALLBACK:coverBackdrop.color();}
     private NativeArtworkView themeCover(){
         return screen==Screen.HOME?heroArt:screen==Screen.NOW?artwork:miniArt;
     }
@@ -427,7 +440,7 @@ public final class NativeTvActivity extends Activity {
     }
     private LinearLayout banner(LinearLayout page,int height){
         LinearLayout banner=row();banner.setPadding(dp(14),dp(14),dp(14),dp(14));
-        banner.setBackground(NativeUi.shape(this,theme.panel,12,theme.line));
+        NativeUi.surface(banner,theme.panel,12,theme.line);
         page.addView(banner,box(-1,height));return banner;
     }
     private View createSleekHome(){
@@ -851,7 +864,6 @@ public final class NativeTvActivity extends Activity {
             public void seek(long position){if(controller!=null){controller.seekTo(position);updateTransport();lyrics.updateClock();}}
         });
         createFullscreenOverlay();
-        if(coverBackdrop!=null)playTint=NativeUi.playerTint(play);
         if(sleek){
             sleekPlayer=new SleekPlayer(this,mediaStage,lyrics,controls,nowHeader,videoTools,playbackState,
                     nowTitle,artistLink,albumLink,seek,time,endTime,play,lyricsButton);
@@ -882,12 +894,12 @@ public final class NativeTvActivity extends Activity {
         page.addView(room,flexVertical());
         return page;
     }
-    private void tintPlayer(int accent){
-        playTint.accept(accent);
+    private void tintPages(int accent){
+        coverControls.update(accent);
         seekTrack.setAccent(accent);
         fullscreenTrack.setAccent(accent);
         lyrics.setAccent(accent);
-        ColorStateList tint=ColorStateList.valueOf(accent);
+        ColorStateList tint=coverControls.highlight;
         playbackState.setTextColor(tint);
         playbackState.setCompoundDrawableTintList(tint);
         if(nowRepeat.isSelected())nowRepeat.setCompoundDrawableTintList(tint);
@@ -1190,7 +1202,7 @@ public final class NativeTvActivity extends Activity {
         labels(item,heading,hint);
         TextView badge=NativeUi.line(this,value,11,theme.ink);
         if(callback!=null){
-            badge.setPadding(dp(12),0,dp(12),0);badge.setBackground(NativeUi.shape(this,theme.panel,24,theme.line));
+            badge.setPadding(dp(12),0,dp(12),0);NativeUi.surface(badge,theme.panel,24,theme.line);
             item.addView(badge,box(-2,28));NativeUi.focusable(item,0,theme.card,6,0);
             item.setOnClickListener(v->callback.run());
         }
@@ -1227,22 +1239,22 @@ public final class NativeTvActivity extends Activity {
         LinearLayout page=vertical();LinearLayout top=pageHeader(page,"Remote Guide",subtitle("Five-way navigation and shortcuts"));
         add(top,"Done",this::onBackPressed);
         LinearLayout body=row(),remote=vertical();remote.setGravity(Gravity.CENTER);
-        remote.setBackground(NativeUi.shape(this,theme.panel,20,theme.border));
+        NativeUi.surface(remote,theme.panel,20,theme.border);
         TextView mic=NativeUi.line(this,"Mic",10,theme.ink);mic.setGravity(Gravity.CENTER);
-        mic.setBackground(NativeUi.shape(this,theme.panel,14,0));remote.addView(mic,box(26,26));
-        FrameLayout pad=new FrameLayout(this);pad.setBackground(NativeUi.shape(this,theme.card,36,0));
+        NativeUi.surface(mic,theme.panel,14,0);remote.addView(mic,box(26,26));
+        FrameLayout pad=new FrameLayout(this);NativeUi.surface(pad,theme.card,36,0);
         View center=new View(this);center.setBackground(NativeUi.shape(this,theme.ink,12,0));
         pad.addView(center,new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));
         LinearLayout.LayoutParams bounds=box(68,68);bounds.topMargin=bounds.bottomMargin=dp(10);remote.addView(pad,bounds);
         LinearLayout skip=row();
         for(int icon:new int[]{R.drawable.ic_previous,R.drawable.ic_next}){
             TextView key=NativeUi.line(this,"",10,theme.ink);NativeUi.icon(key,icon,16,0);
-            key.setPadding(dp(12),0,dp(12),0);key.setBackground(NativeUi.shape(this,theme.panel,16,0));
+            key.setPadding(dp(12),0,dp(12),0);NativeUi.surface(key,theme.panel,16,0);
             skip.addView(key,box(40,26));
         }
         remote.addView(skip,box(-2,36));
         TextView ok=NativeUi.line(this,"Play / Pause",10,theme.ink);ok.setGravity(Gravity.CENTER);
-        ok.setBackground(NativeUi.shape(this,theme.panel,16,0));remote.addView(ok,box(80,26));
+        NativeUi.surface(ok,theme.panel,16,0);remote.addView(ok,box(80,26));
         bounds=box(120,220);bounds.setMarginEnd(dp(28));body.addView(remote,bounds);
         LinearLayout guide=vertical();
         option(guide,"Arrows and OK","Move the focus ring and select. Hold OK on a song for actions.","",null);
@@ -2562,9 +2574,7 @@ public final class NativeTvActivity extends Activity {
         int inset=dp(expanded?10:8);nav.setPadding(inset,dp(10),inset,dp(10));
         controlsHandle.setContentDescription(sleek?"Resume saved queue":expanded?"Collapse":"Expand");
         controlsHandle.setTag(sleek?R.drawable.ic_queue:expanded?R.drawable.ic_collapse:R.drawable.ic_expand);
-        android.content.res.ColorStateList tint=new android.content.res.ColorStateList(
-                new int[][]{{android.R.attr.state_focused},{android.R.attr.state_selected},{}},
-                new int[]{theme.ink,theme.accent,theme.muted});
+        ColorStateList tint=coverControls==null?NativeUi.navigationText(theme,theme.accent):coverControls.navigation;
         for(int i=0;i<nav.getChildCount();i++){
             if(!(nav.getChildAt(i) instanceof Button))continue;
             Button b=(Button)nav.getChildAt(i);
@@ -2574,6 +2584,7 @@ public final class NativeTvActivity extends Activity {
             b.setPadding(dp(expanded?14:15),0,dp(expanded?10:15),0);
             NativeUi.icon(b,(int)b.getTag(),18,expanded?12:0);
             b.setCompoundDrawableTintList(tint);NativeUi.focusable(b,0,theme.card,10,0);
+            if(coverControls!=null)CoverControls.selectable(b,true);
         }
         if(sleek)return;
         ((GridLayoutManager)libraryList.getLayoutManager()).setSpanCount(expanded?5:6);
@@ -2930,7 +2941,8 @@ public final class NativeTvActivity extends Activity {
                 title.setPadding(0,dp(shelf?7:4),0,0);main.addView(title,box(-1,shelf?28:24));main.addView(detail,box(-1,shelf?20:17));
             }else{
                 art=cover(main,side,side>42?144:96);labels(main,title,detail);
-                LinearLayout commands=row();commands.setBackgroundColor(theme.bg);commands.setPadding(dp(10),0,dp(6),0);
+                LinearLayout commands=row();commands.setPadding(dp(10),0,dp(6),0);
+                if(coverControls==null)commands.setBackgroundColor(theme.bg);
                 if(action==RowAction.OPEN)actions=add(commands,"Open",()->{});
                 else{
                     actions=squareAction(commands,"•••",()->{});
