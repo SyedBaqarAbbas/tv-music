@@ -33,7 +33,8 @@ function navigateTo(id, restore) {
   $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.screen === id));
   $('#miniPlayer').classList.toggle('hidden', id === 'now-playing');
   screens.scrollTop = restore ? restore.scroll : 0;
-  const preferred = restore?.focus?.offsetWidth ? restore.focus : null;
+  const preferred = restore?.focus?.offsetWidth ? restore.focus :
+    restore?.focus === $('#followedCard') ? $('#followedTab') : null;
   const focus = preferred || target.querySelector('#searchInput, #npPlayBtn, #accountSignIn, #favouritesGrid .media-card') ||
     target.querySelector('[data-focusable]') || $('.nav-item.active');
   markFocus(focus);
@@ -192,7 +193,7 @@ function toggleFollowLyrics() {
   updateClock();
 }
 // The preview is self-contained. Reuse the Home fixtures without storing a session.
-const likes = $$('#screen-home .media-card');
+const likes = $$('#likedSongs .media-card');
 for (const card of likes.slice(0, 3)) {
   const row = document.createElement('button');
   row.className = 'account-song';
@@ -244,7 +245,29 @@ function toggleFavourite() {
   renderFavourites();
   showToast(favourites.has(key) ? 'Saved to TV Favourites' : 'Removed from TV Favourites');
 }
+// The offline catalogue has one artist. Follow state lasts for this preview session.
+function toggleArtistFollow() {
+  const saved = $('#followedCard').hidden;
+  $('#followedCard').hidden = !saved;
+  $('#followedEmpty').hidden = saved;
+  $('#followArtist').textContent = saved ? 'Unfollow' : 'Follow';
+  showToast(saved ? 'Saved to Home → Followed artists on this TV' : 'Removed from Followed artists');
+}
+function findArtists() {
+  $('#searchInput').value = '';
+  setSearchFilter($('#artistsFilter'), 'artists');
+  navigateTo('search');
+}
+function showFollowedArtists() {
+  $('#likedTab').setAttribute('aria-pressed', false);
+  $('#favouritesTab').setAttribute('aria-pressed', false);
+  $('#followedTab').setAttribute('aria-pressed', true);
+  $('#likedSongs').hidden = $('#favourites').hidden = true;
+  $('#followedArtists').hidden = $('#findArtists').hidden = false;
+}
 function showFavourites(local) {
+  $('#followedTab').setAttribute('aria-pressed', false);
+  $('#followedArtists').hidden = $('#findArtists').hidden = true;
   $('#likedTab').setAttribute('aria-pressed', !local);
   $('#favouritesTab').setAttribute('aria-pressed', local);
   $('#likedSongs').hidden = local;

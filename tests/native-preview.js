@@ -178,6 +178,31 @@
     accountLogin.click();
     check('Leaving the demo account hides the profile and library',!button('#accountSongs').offsetWidth &&
       button('#accountState').textContent==='Signed out' && !button('.profile-avatar img').offsetWidth);
+    button('[data-screen="home"]').click();
+    const followed = button('#followedTab'), artistCard = button('#followedCard');
+    button('#favouritesTab').focus();key('ArrowRight');
+    check('Followed artists is reachable from TV Favourites',document.activeElement===followed && inside(followed));
+    followed.click();key('ArrowRight');
+    check('Empty artist library offers search',inside(button('#followedEmpty')) && document.activeElement===button('#findArtists'));
+    document.activeElement.click();
+    check('Find artists selects Artists',active()==='screen-search' && button('#artistsFilter').classList.contains('active'));
+    key('Enter');key('Enter');
+    check('Artist result opens the matching page',active()==='screen-artist' && document.activeElement===playArtist);
+    key('ArrowRight');
+    const followArtist = button('#followArtist');
+    check('Follow is reachable beside Play all',document.activeElement===followArtist && inside(followArtist));
+    followArtist.click();
+    check('Follow changes to Unfollow',followArtist.textContent==='Unfollow');
+    key('Escape');key('Escape');
+    check('Back shows the followed artist on Home',active()==='screen-home' && artistCard.offsetWidth && !button('#followedEmpty').offsetWidth);
+    followed.focus();key('ArrowDown');
+    check('Down reaches the followed artist',document.activeElement===artistCard);
+    artistCard.click();
+    check('The artist card opens its page',active()==='screen-artist' && followArtist.textContent==='Unfollow');
+    followArtist.click();key('Escape');
+    check('Removing the last artist returns focus to the tab',!artistCard.offsetWidth && document.activeElement===followed);
+    button('#likedTab').click();
+    check('Liked Songs restores the song grid',button('#likedSongs').offsetWidth && !button('#followedArtists').offsetWidth);
     check('All cover art is local',Array.from(document.images).every(image=>image.src.startsWith(location.origin+'/tests/fixtures/tv-preview/covers/')));
     check('No script errors',!window.__previewErrors.length);
   } catch(error) {results.push({name:'native preview error',pass:false,detail:error.stack});}

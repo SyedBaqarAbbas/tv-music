@@ -9,6 +9,7 @@
     <string name="player_connecting">Player is connecting. Try again shortly.</string>
     <string name="loading_artist_songs">Loading songs by %1$s…</string>
     <string name="playing_artist">Playing %1$s</string>
+    <string name="followed_artist_limit">You’ve reached the artist limit on this TV (%1$d). Unfollow an artist to make room.</string>
     <string name="playing_queue_limit">Playing the first %1$d songs · Queue limit reached</string>
     <string name="account_profile_unavailable">Profile unavailable. Refresh to try again.</string>
 </resources>

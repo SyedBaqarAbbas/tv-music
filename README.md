@@ -40,6 +40,8 @@ TV and phone searches start in **Songs**. The dedicated Songs and Videos filters
 
 In search results for **Songs** or **Videos**, move down to **Show more** to extend the list. On an artist’s **Songs** tab, keep scrolling to load up to 20 more songs at a time. Loading starts when five or fewer songs remain below the visible rows. If loading stalls, select **Show more** to retry. **Back** restores the loaded results. The catalogue determines which recordings are available.
 
+Choose **Follow** on an artist page to save it under **Home → Followed artists**. Open a saved artist with **OK**, or choose **Find artists** to search for more. To remove an artist, open their page and choose **Unfollow**. The TV keeps up to 200 artists across restarts and account changes. You can follow artists while signed out. Following on the TV leaves YouTube subscriptions unchanged.
+
 On an artist page, choose **Play all** beside **Songs** and **Releases** to replace the queue and start the artist’s songs in catalogue order. It loads beyond the preview automatically and skips repeated recordings. The queue holds up to 200 songs.
 
 To queue a whole album, open **Search → Artists**, find the artist, choose **Releases**, open an album, and choose **Add all to queue**. **Play next** puts the complete album immediately after the current track; **Play all** replaces the queue and starts the album. Album track order and duplicate occurrences are preserved. The selected catalogue edition determines the tracklist: the current EASY release includes additional sped-up and slowed/reverb versions. Albums can also be found directly through Search → Albums. Back restores the artist/album, query, filter and scroll position.
@@ -97,6 +99,8 @@ python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
 Open the [TV screen preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html) to browse the screens with the arrows, Enter and Escape. Use [Now Playing](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#now-playing) to go straight to the split player. Press Play to preview the word animation. The browser preview uses local fixtures. Voice input, sign-in, favourites, the queue, the waveform and playback are simulated. It sends no account details and plays no media.
+
+In the [Artist preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#artist), choose **Follow**, then open **Home → Followed artists**. Reloading the browser resets the demo list.
 
 In the [Account preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#account), select **Simulate sign-in** to try the signed-in layout with an offline demo profile.
 
