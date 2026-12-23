@@ -4,18 +4,23 @@ import static org.junit.Assert.*;
 import static org.robolectric.util.ReflectionHelpers.*;
 
 import android.app.Dialog;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
+import dev.ytmusictv.nativeapp.playback.PlaybackWaveform;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicIntegerArray;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -138,6 +143,55 @@ public class SleekLayoutTest {
         assertEquals(336, view("artFrame").getWidth());
         checkTransport(26);
         assertEquals(7, ((LinearLayout) view("nowControls")).getChildCount());
+    }
+
+    private void checkWavePeaks(PlaybackWaveform loud, boolean focused) {
+        SeekBar bar = getField(app, "seek");
+        if (focused) {
+            assertTrue(bar.requestFocusFromTouch());
+            bar.setBackground(null); // Measure the wave separately from the focus ring.
+        }
+        WaveTrack wave = (WaveTrack) bar.getProgressDrawable();
+        wave.bind(loud, null);
+        int width = bar.getWidth(), height = bar.getHeight();
+        Bitmap frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(frame);
+        for (long time : new long[]{50_000, 50_119, 50_368, 50_500}) {
+            wave.showPosition(time, 100_000);
+            frame.eraseColor(0);
+            bar.draw(canvas);
+            int top = height, bottom = -1;
+            for (int y = 0; y < height; y++) {
+                for (int x = width / 10; x < width * 4 / 10; x++) {
+                    if ((frame.getPixel(x, y) >>> 24) > 16) {
+                        top = Math.min(top, y);
+                        bottom = Math.max(bottom, y);
+                        break;
+                    }
+                }
+            }
+            String extent = top + ".." + bottom + " of " + height + ", track " + wave.getBounds();
+            int margin = focused ? NativeUi.dp(app, 2.5f) : 0;
+            assertTrue(extent, top > margin && bottom < height - 1 - margin);
+            assertTrue(extent, bottom - top > height / 2);
+        }
+    }
+
+    @Test public void loudPeaksStayInsideThePlayerAndLyricsTimelines() {
+        var loud = new PlaybackWaveform();
+        callInstanceMethod(loud, "listen", ClassParameter.from(boolean.class, true), ClassParameter.from(long.class, 100_000L));
+        AtomicIntegerArray peaks = getField(getField(loud, "current"), "peaks");
+        for (int i = 0; i < peaks.length(); i++) peaks.set(i, 8193);
+        click("heroPlay");
+        checkWavePeaks(loud, false);
+        click("lyricsButton");
+        checkWavePeaks(loud, false);
+        checkWavePeaks(loud, true);
+    }
+
+    @Test @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+    public void loudPeaksFitAt1080p() {
+        loudPeaksStayInsideThePlayerAndLyricsTimelines();
     }
 
     @Test public void videoAndQualityControlsStayAccessibleWithLyricsAndFullScreen() {

@@ -19,6 +19,7 @@ import java.util.function.LongSupplier;
 /** Keep the platform slider, thumb positioning, accessibility and touch handling. */
 final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
     private static final double TAU = 2 * Math.PI;
+    private static final float QUIET_HEIGHT = 1.1f, HEIGHT_RANGE = 12f;
     private static final long FRAME_NS = 1_000_000_000L / 30;
     private final SeekBar bar;
     private final TvTheme theme;
@@ -123,7 +124,7 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
                 sum += w * strength[j];
                 weight += w;
             }
-            heights[i] = weight == 0 ? 2.2f : 1.1f + 12 * sum / weight;
+            heights[i] = weight == 0 ? 2.2f : QUIET_HEIGHT + HEIGHT_RANGE * sum / weight;
         }
     }
 
@@ -142,6 +143,11 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
         if (length <= 0) return;
 
         updateHeights();
+        // Fit the entire envelope in the compact lyrics rail, including the round stroke
+        // and a gap from the focus ring. Clamping individual points flattens the peaks.
+        float inset = (bar.isFocused() ? 4f : 1.25f) * scale;
+        float room = (bounds.height() - stroke.getStrokeWidth()) * .5f - inset;
+        float verticalScale = Math.min(scale, Math.max(0f, room) / (QUIET_HEIGHT + HEIGHT_RANGE));
         float span = width / scale;
         // Only the phase travels. Sample the envelope against the entire song width.
         double phase = TAU * positionMs * .00068;
@@ -159,7 +165,7 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
             int a = (int) bin, b = Math.min(BINS - 1, a + 1);
             float height = heights[a] + (heights[b] - heights[a]) * (bin - a);
             float fade = Math.min(1, Math.min(x, length - x) / 5);
-            path.lineTo(bounds.left + x * scale, mid + height * fade * scale * (float) sin);
+            path.lineTo(bounds.left + x * scale, mid + height * fade * verticalScale * (float) sin);
         }
         path.lineTo(head - gap, mid);
         stroke.setColor(theme.accent);
