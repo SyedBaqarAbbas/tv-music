@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <objectAnimator android:propertyName="translationZ" android:valueTo="0dp"
+            android:valueType="floatType" android:duration="65" />
+    </item>
+    <item android:state_enabled="true" android:state_focused="true">
+        <objectAnimator android:propertyName="translationZ" android:valueTo="4dp"
+            android:valueType="floatType" android:duration="140" />
+    </item>
+    <item>
+        <objectAnimator android:propertyName="translationZ" android:valueTo="0dp"
+            android:valueType="floatType" android:duration="110" />
+    </item>
+</selector>

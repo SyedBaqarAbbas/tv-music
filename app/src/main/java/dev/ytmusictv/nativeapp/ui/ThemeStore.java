@@ -53,6 +53,10 @@ final class ThemeStore {
 
     boolean sleek() { return prefs.getBoolean("sleek", false); }
 
+    boolean quietButtons() { return prefs.getBoolean("quietButtons", false); }
+
+    void setQuietButtons(boolean enabled) { prefs.edit().putBoolean("quietButtons", enabled).apply(); }
+
     void setSleek(boolean enabled) { prefs.edit().putBoolean("sleek", enabled).apply(); }
 
     void select(TvTheme theme, TvTheme.Face face, boolean large) {

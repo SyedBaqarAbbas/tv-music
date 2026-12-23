@@ -41,6 +41,7 @@ final class CoverControls implements View.OnAttachStateChangeListener {
     }
 
     static void selectable(Button button, boolean sidebar) {
+        if (NativeUi.quiet(button.getContext()) != null) return; // Quiet binds all button states together.
         Tint background = (Tint) button.getTag(R.id.cover_tint);
         if (background == null) return;
         bind(button, colors -> {

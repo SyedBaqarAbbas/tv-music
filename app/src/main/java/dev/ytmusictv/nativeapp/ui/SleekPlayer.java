@@ -187,19 +187,21 @@ final class SleekPlayer extends FrameLayout {
         LinearLayout.LayoutParams buttons = line(words ? 60 : 74);
         buttons.topMargin = dp(words ? 0 : 5);
         controls.setLayoutParams(buttons);
-        int playSize = words ? 57 : 68;
+        boolean quiet = tv.quietButtons != null;
+        int playSize = words ? 57 : quiet ? 60 : 68;
+        int sideSize = quiet && !words ? 40 : NativeUi.ICON_SIZE;
         // Split the remaining pixels after scaling so rounding can't clip Repeat.
         int sideButtons = controls.getChildCount() - 1;
-        int gap = words ? dp(17) : (details.getLayoutParams().width - dp(playSize)) / sideButtons - dp(NativeUi.ICON_SIZE);
+        int gap = words ? dp(17) : (details.getLayoutParams().width - dp(playSize)) / sideButtons - dp(sideSize);
         for (int i = 0; i < controls.getChildCount(); i++) {
             Button b = (Button) controls.getChildAt(i);
             boolean skip = i == 1 || i == 5;
             b.setVisibility(words && skip ? GONE : VISIBLE);
-            int width = b == play ? playSize : NativeUi.ICON_SIZE;
+            int width = b == play ? playSize : sideSize;
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(width), dp(width));
             if (i > 0) p.setMarginStart(gap);
             b.setLayoutParams(p);
-            if (skip) NativeUi.size(b, 15);
+            if (skip) NativeUi.size(b, quiet ? 14 : 15);
             else {
                 int edge = b == play ? (words ? 20 : 26) : (words ? 18 : 22);
                 int inset = (dp(width) - dp(edge)) / 2;
