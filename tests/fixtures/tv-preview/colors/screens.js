@@ -101,14 +101,15 @@ function nativeFrame(screen, content) {
   const links = rail.map(([glyph, label]) =>
     `<div class="${glyph === active ? 'active' : ''}">${icon(glyph)}${label}</div>`).join('');
   return `<div class="native-bar"><div class="brand">${icon('mark')}Music for TV</div>
+    ${screen === 'home' ? '<small>Hold OK on a song for actions</small>' : ''}
     <span>Connect phone</span><span>${icon('user')}Account</span></div>
     <div class="native-rail">${links}</div><div class="native-main">${content}</div>`;
 }
 
-function nativePlayer(song) {
+function nativePlayer(song, lyrics) {
   return `<div class="native-heading">Now Playing
-    <span>Lyrics</span><span>Video</span><span>Queue</span><span>${icon('more')}</span></div>
-    <div class="room"><div class="sleeve">${cover(song)}</div>
+    <span>${lyrics ? 'Hide lyrics' : 'Lyrics'}</span><span>Video</span><span>Queue</span><span>${icon('more')}</span></div>
+    <div class="room"><div class="sleeve">${cover(song)}${lyrics ? nativeLyrics() : ''}</div>
       <div class="info">
         <div class="state">${icon('mark')}Song</div>
         <div class="song">${song.title}</div>
@@ -118,4 +119,78 @@ function nativePlayer(song) {
           <div><small>Album</small>${song.album}</div>${icon('right')}</div>
         ${transport()}${timeline()}
       </div></div>`;
+}
+
+function cards(song, count, showMenu = false) {
+  const menu = showMenu ? `<span>${icon('more')}</span>` : '';
+  return tracks.filter(item => item !== song).slice(0, count).map(item => `
+    <div class="album">
+      ${cover(item)}${menu}
+      <div>${item.title}</div><small>${item.artist}</small>
+    </div>`).join('');
+}
+
+const tabs = '<span>Liked songs</span><span>TV favourites</span><span>Followed artists</span>';
+
+function home(song) {
+  return `<div class="backdrop">${cover(song)}</div>
+    <div class="feature">
+      <div class="kicker">${icon('mark')}Now playing</div>
+      ${identity(song)}
+      <div class="actions"><span class="focus">${icon('now')}Open player</span>${icon('more')}</div>
+    </div>
+    <div class="library">
+      <div class="tabs">${tabs}${icon('back')}</div>
+      <div class="shelf">${cards(song, 6)}</div>
+    </div>`;
+}
+
+function nativeHome(song) {
+  return `<div class="native-heading"><div>Home<small>Your music on this TV</small></div>
+      <span>${icon('search')}Find music</span><span>${icon('back')}Refresh</span><span>Resume saved queue</span>
+    </div>
+    <div class="banner">${cover(song)}
+      <div><b>${song.title}</b><small>${song.artist} · ${song.album}</small>
+        <div class="actions"><span class="focus">Now playing</span><span>Track actions</span></div>
+      </div>
+    </div>
+    <div class="tabs">${tabs}</div>
+    <div class="shelf">${cards(song, 4, true)}</div>
+    <div class="mini">${cover(song)}<div>${song.title}<small>${song.artist}</small></div>
+      ${icon('previous')}<span class="pause">${icon('pause')}</span>${icon('next')}<span>Lyrics</span><span>Queue</span>
+    </div>`;
+}
+
+// Original sample lines, frozen mid-phrase to show the sung and upcoming words.
+const verse = `<div class="verse">
+  <div>Streetlights on the water</div>
+  <div>Our city fades to blue</div>
+  <div class="sung"><b>We drive into</b> the afterglow</div>
+  <div>The windows open wide</div>
+  <div>With nowhere left to be</div>
+</div>`;
+
+function lyrics(song) {
+  return `<div class="lyric-view">
+    <div class="companion">
+      ${cover(song)}${identity(song)}${timeline()}${transport()}
+    </div>
+    <div class="words"><div class="kicker">${icon('lyrics')}Synced lyrics</div>${verse}</div>
+  </div>`;
+}
+
+function nativeLyrics() {
+  return `<div class="native-lyrics">
+    <div class="toggles">Synced Lyrics<span>Follow on</span><span>Retry</span></div>
+    ${verse}<small>Sample lyrics · Synchronized</small>
+  </div>`;
+}
+
+function mockup(mode, screen, song) {
+  if (mode === 'current') {
+    const content = screen === 'home' ? nativeHome(song) : nativePlayer(song, screen === 'lyrics');
+    return nativeFrame(screen, content);
+  }
+  const render = { home, player, lyrics };
+  return masthead(screen) + render[screen](song);
 }

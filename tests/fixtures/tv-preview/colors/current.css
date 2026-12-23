@@ -1,8 +1,9 @@
 /* Reference colors and sizing from NativeUi, NativeTvActivity and NowPlayingLink. */
 [data-palette="original"] {
   --bg: #080709; --panel: #101012; --card: #202020; --ink: #eee; --secondary: #999;
-  --accent: #1c69e9; --on-accent: black; --inactive: #777; --line: #222;
+  --accent: #1c69e9; --on-accent: #eee; --inactive: #777; --line: #222;
   --chip: #171717; --link: #161618; --border: #29292c; --meta: #b2b2ba;
+  --primary: #000; --selected: #333; --button-edge: #444;
   --wave: #f6f8ff; --head: #91c1ff; --bar: #636c7d; --play: white; --eq: #5796ff;
 }
 .native-bar, .native-rail, .native-main { position: absolute; }
@@ -10,6 +11,7 @@
 .state, .shortcut, .info { display: flex; align-items: center; }
 .native-bar, .native-rail { background: var(--panel); }
 .native-bar { height: 44px; padding: 0 20px; width: 100%; }
+.native-bar small { margin-right: 12px; }
 .native-bar .brand { margin-right: auto; font-size: 16px; font-weight: 600; }
 .native-bar .brand svg {
   background: var(--ink);
@@ -82,3 +84,72 @@
 .current .track::after { height: 2px; top: calc(50% - 1px); background: var(--bar, var(--secondary)); }
 .current .track svg { stroke: var(--wave, var(--accent)); }
 .current .track i { height: 15px; width: 6px; border-radius: 3px; background: var(--head, var(--accent)); }
+
+.current.home .native-rail { bottom: 58px; }
+.current.home .native-heading span, .current .actions span {
+  background: var(--card);
+  border: 1px solid var(--button-edge, color-mix(in srgb, var(--ink) 20%, transparent));
+  border-radius: 10px;
+  font-weight: 500;
+  font-size: 12px;
+  padding: 0 14px;
+  height: 34px;
+  gap: 8px;
+}
+.current.home .native-heading svg { font-size: 15px; }
+.current.home small, .native-lyrics small { display: block; font-size: 12px; color: var(--secondary); font-weight: 400; letter-spacing: 0; margin-top: 3px; }
+.banner { display: flex; align-items: center; gap: 14px; margin-top: 14px; background: var(--panel); padding: 14px; border-radius: 12px; }
+.banner img { border-radius: 8px; width: 96px; height: 96px; }
+.banner b { font-weight: 600; font-size: 18px; letter-spacing: -.018em; }
+.current .actions { margin-top: 10px; gap: 10px; }
+.current .actions .focus { background: var(--primary, var(--bg)); }
+.current .tabs { height: 44px; gap: 8px; }
+.current .tabs span, .album span, .mini > span:not(.pause), .toggles span {
+  background: var(--chip, var(--card));
+  border-radius: 20px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+}
+.current .tabs span:first-child, .toggles span:first-of-type { background: var(--selected, var(--accent)); color: var(--on-accent); }
+.current .shelf { margin: 0 6px; gap: 12px; }
+.current .album {
+  padding: 10px;
+  background: var(--panel);
+  height: 184px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.current .album img { width: 124px; height: 124px; margin: 0 auto 8px; }
+.current .album span { position: absolute; right: 24px; top: 102px; font-size: 16px; }
+.current .album small, .current .mini small { font-size: 11px; }
+.mini {
+  position: absolute;
+  inset: auto -26px 0 -236px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 20px 0 28px;
+  background: var(--panel);
+  height: 58px;
+  font-size: 18px;
+}
+.mini div { margin-right: auto; font-size: 13px; }
+.mini img { width: 36px; height: 36px; border-radius: 5px; }
+.mini .pause { width: 30px; height: 30px; }
+.native-lyrics {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.toggles { display: flex; align-items: center; font-size: 14px; font-weight: 600; gap: 8px; }
+.toggles span:first-of-type { margin-left: auto; }
+.native-lyrics .verse { padding: 0 6px; font-size: 19px; gap: 17px; font-weight: 400; }
+.native-lyrics .sung { font-size: 22px; color: var(--secondary); }
+.native-lyrics .sung b { color: var(--ink); }

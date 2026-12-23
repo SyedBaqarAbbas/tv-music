@@ -19,8 +19,8 @@ function draw() {
   const song = tracks[songIndex];
   const grid = !before && palette === 'all';
   const mode = before ? 'current' : layout;
-  const content = mode === 'current' ? nativeFrame(screen, nativePlayer(song)) : masthead(screen) + player(song);
-  const frame = `<div class="frame"><div class="tv ${mode}" aria-hidden="true">${content}</div></div>`;
+  const content = mockup(mode, screen, song);
+  const frame = `<div class="frame"><div class="tv ${mode} ${screen}" aria-hidden="true">${content}</div></div>`;
   $('sample').src = '../covers/' + song.art + '.jpg';
   $('sample').title = song.title + ' · ' + song.artist;
   gallery.classList.toggle('grid', grid);
@@ -89,11 +89,19 @@ $('next').onclick = () => step(1);
 $('prev').onclick = () => step(-1);
 $('full').onclick = fullScreen;
 $('before').onclick = () => { before = !before; draw(); };
-$('help').onclick = () => $('about').parentElement.showModal();
+$('help').onclick = () => $('guide').showModal();
 
 document.addEventListener('keydown', event => {
   if (event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return;
   const key = event.key.toLowerCase();
+  if (key === 'arrowup' || key === 'arrowdown') {
+    const screens = [...document.querySelectorAll('[data-screen]')];
+    const index = screens.findIndex(el => el.dataset.screen === screen);
+    const delta = key === 'arrowup' ? -1 : 1;
+    screens[(index + delta + screens.length) % screens.length].click();
+    event.preventDefault();
+    return;
+  }
   if (key === 'arrowleft' || key === 'arrowright') {
     const direction = key === 'arrowleft' ? -1 : 1;
     const start = palette === 'all' ? (direction > 0 ? -1 : 0) : colors.indexOf(palette);

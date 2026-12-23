@@ -1,14 +1,14 @@
 /* Shared roles for both layouts. Each TV uses the app's 960 x 540 design grid. */
 [data-palette="iris"] {
-  --bg: #0d0e1c; --glow: #534984; --panel: #18192d; --card: #27283f;
+  --bg: #0d0e1c; --glow: #493f78; --panel: #18192d; --card: #27283f;
   --ink: #faf9ff; --secondary: #c2c1d9; --accent: #c0b1ff; --on-accent: #1a1334;
 }
 [data-palette="ember"] {
-  --bg: #190f11; --glow: #904332; --panel: #27191a; --card: #402824;
+  --bg: #190f11; --glow: #803c2c; --panel: #27191a; --card: #402824;
   --ink: #fff5e9; --secondary: #ddc3b6; --accent: #ffb577; --on-accent: #301707;
 }
 [data-palette="jade"] {
-  --bg: #051a1b; --glow: #17625b; --panel: #0b2526; --card: #163b39;
+  --bg: #051a1b; --glow: #145953; --panel: #0b2526; --card: #163b39;
   --ink: #f0fffa; --secondary: #b2d4ce; --accent: #76e5be; --on-accent: #042b25;
 }
 [data-palette="porcelain"] {
@@ -34,6 +34,8 @@
   align-items: center;
 }
 .mast {
+  position: relative;
+  z-index: 1;
   height: 86px;
   justify-content: space-between;
   padding: 0 52px;
@@ -132,6 +134,7 @@
   color: var(--secondary);
   font-variant-numeric: tabular-nums;
 }
+.timeline time:first-child { text-align: left; }
 .timeline time:last-child { text-align: right; }
 .track { position: relative; height: 32px; grid-row: 1; grid-column: 1 / -1; }
 .track::after {
@@ -186,3 +189,91 @@
 }
 .utilities span { gap: 8px; }
 .utilities svg { font-size: 18px; }
+
+/* Home */
+.backdrop {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 650px;
+  height: 336px;
+  mask-image: linear-gradient(90deg, transparent, #000 52%);
+}
+.backdrop img {
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+  object-position: center 38%;
+  mask-image: linear-gradient(transparent 8%, #000 35%, #000 64%, transparent 98%);
+  opacity: .87;
+}
+/* Keep dark photos clear of the pale background and navigation. */
+[data-palette="porcelain"] .backdrop {
+  inset: 83px 52px auto auto;
+  width: 445px;
+  height: 184px;
+  mask-image: none;
+  border-radius: 10px;
+  overflow: hidden;
+}
+[data-palette="porcelain"] .backdrop img { mask-image: none; opacity: 1; }
+.feature { position: relative; height: 208px; padding: 9px 0 0 52px; width: 510px; }
+.feature .song { font-size: 48px; margin: 7px 0; }
+.feature .song.long { font-size: 32px; }
+.feature .credit { font-size: 18px; }
+.actions, .actions span, .tabs, .shelf { display: flex; align-items: center; }
+.refined .actions { margin: 23px 0 0 6px; gap: 24px; font-size: 20px; }
+.refined .actions span {
+  font-size: 15px;
+  font-weight: 640;
+  letter-spacing: -.25px;
+  height: 39px;
+  padding: 0 20px;
+  border-radius: 22px;
+  gap: 8px;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.refined .actions span svg { font-size: 19px; }
+.library { margin: 0 52px; position: relative; }
+.library .tabs { font-size: 16px; letter-spacing: -.3px; color: var(--secondary); gap: 26px; }
+.library .tabs span:first-child { font-weight: 650; color: var(--ink); position: relative; }
+.library .tabs span:first-child::after {
+  content: "";
+  position: absolute;
+  bottom: -9px;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.library .tabs svg { margin-left: auto; font-size: 18px; }
+.library .shelf { margin-top: 22px; gap: 18px; }
+.album { min-width: 0; flex: 1; position: relative; }
+.album img { width: 100%; aspect-ratio: 1; border-radius: 7px; }
+.album div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.library .album div { margin-top: 9px; font-weight: 610; letter-spacing: -.4px; font-size: 15px; }
+.album small { color: var(--secondary); display: block; font-weight: 430; }
+.library .album small { margin-top: 2px; font-size: 13px; }
+
+/* Lyrics */
+.lyric-view { height: 418px; display: grid; grid-template-columns: 284px 1fr; gap: 72px; margin: 0 60px; align-items: center; }
+.companion { text-align: center; }
+.companion img { width: 184px; height: 184px; border-radius: 9px; box-shadow: 0 10px 18px #0003; margin: auto; }
+.companion .song { font-size: 25px; margin: 17px 0 5px; letter-spacing: -.035em; }
+.companion .song.long { font-size: 20px; }
+.companion .credit { justify-content: center; font-size: 15px; gap: 9px; }
+.companion .timeline { margin-top: 16px; font-size: 12px; }
+.companion .track { height: 26px; }
+.companion .transport { margin-top: 2px; justify-content: center; gap: 27px; font-size: 21px; }
+.companion .pause { width: 43px; height: 43px; font-size: 20px; }
+.companion .transport span { display: none; }
+.companion .transport > svg:first-child, .companion .transport > svg:last-child { font-size: 17px; }
+.words { position: relative; }
+.words .kicker { position: absolute; top: -57px; }
+.verse { display: grid; color: var(--secondary); }
+.words .verse { gap: 25px; font-size: 26px; letter-spacing: -.035em; }
+.words .verse > :first-child, .words .verse > :last-child { opacity: .77; }
+.verse .sung { color: var(--ink); font-weight: 630; }
+.words .sung { font-size: 33px; letter-spacing: -.04em; }
+.verse b { color: var(--accent); font-weight: inherit; }

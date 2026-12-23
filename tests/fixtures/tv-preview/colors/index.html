@@ -14,7 +14,9 @@
   <header>
     <h1><span data-icon="mark"></span>Music for TV <span>Color study</span></h1>
     <div class="segment" role="group" aria-label="Screen" id="screens">
+      <button data-screen="home">Home</button>
       <button data-screen="player">Now Playing</button>
+      <button data-screen="lyrics">Lyrics</button>
     </div>
     <div class="tools">
       <div class="art-picker">
@@ -42,13 +44,14 @@
     <button id="before" aria-keyshortcuts="B">Show original <kbd>B</kbd></button>
   </footer>
   <div id="status" role="status"></div>
-  <dialog aria-labelledby="about">
+  <dialog id="guide" aria-labelledby="about">
     <form method="dialog"><button data-icon="close" aria-label="Close"></button></form>
     <h2 id="about">Music for TV</h2>
     <p>These silent mockups use the app’s Inter font and sample covers. The original approximates the Android layout with its navigation open. All four palettes show the same track and remote focus.</p>
     <p>Choose <b>Current layout</b> to isolate the color change. Switch to <b>Refined</b> to see the same palette with more room for the music. Select a preview to enlarge it.</p>
     <dl>
       <dt>← →</dt><dd>Change palette</dd>
+      <dt>↑ ↓</dt><dd>Switch screens</dd>
       <dt>1 – 4</dt><dd>Inspect one palette</dd>
       <dt>G</dt><dd>Compare all four</dd>
       <dt>B</dt><dd>Toggle the original design</dd>
