@@ -1,0 +1,81 @@
+#lyric-demo {
+  container-type: inline-size;
+  --sky: #83c9ff;
+  margin: 1.75rem 0;
+  padding: clamp(12px, 3%, 22px);
+  border: 1px solid #2a2a2e;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at top right, #19273a, transparent 72%), #161619;
+  color: #f9fbff;
+}
+#lyric-demo .lyric-heading,
+#lyric-demo .lyric-heading span,
+#lyric-demo .lyric-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#lyric-demo .lyric-heading { justify-content: space-between; }
+#lyric-demo h3 { font: 650 1.2rem/1.25 var(--display); margin: 0; }
+#lyric-demo .lyric-heading span {
+  font-size: .8125rem;
+  font-weight: 600;
+  color: var(--sky);
+}
+#lyric-demo p { margin: 6px 0 0; font-size: .9375rem; line-height: 1.5; color: #c3c7d0; }
+#lyric-demo .lyric-controls {
+  margin: 14px 0;
+  gap: 10px;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+#lyric-demo .lyric-controls button {
+  background: var(--sky);
+  color: #101925;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+}
+#lyric-demo .lyric-controls button:hover { background: #b2ddff; }
+#lyric-demo .lyric-controls svg { width: 22px; height: 22px; fill: currentColor; stroke: none; }
+#lyric-demo .playing path:first-child,
+#lyric-demo button:not(.playing) path:last-child { display: none; }
+#lyric-demo input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--sky);
+}
+#lyric-demo .lyric-cues button {
+  width: 100%;
+  min-height: 42px;
+  display: grid;
+  grid-template-columns: 3.2em 1fr;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 8px;
+  color: #aab2c1;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+#lyric-demo .lyric-cues button > span {
+  font: 600 clamp(1rem, 4cqi, 1.25rem)/1.35 var(--display);
+  letter-spacing: -.02em;
+}
+#lyric-demo .lyric-cues button:hover { background: #ffffff0c; color: white; }
+#lyric-demo .lyric-cues [aria-current] { background: #7ebdff16; color: var(--sky); }
+#lyric-demo [aria-current] > span { color: white; }
+#lyric-demo [aria-current] .lit { color: var(--sky); }
+#lyric-demo :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+@container (max-width: 280px) {
+  #lyric-demo h3 { font-size: 1.05rem; }
+  #lyric-demo .lyric-controls { margin: 10px 0; }
+  #lyric-demo .lyric-cues button { padding: 4px 6px; grid-template-columns: 2.9em 1fr; }
+  #lyric-demo .lyric-cues button > span { font-size: .9375rem; }
+}

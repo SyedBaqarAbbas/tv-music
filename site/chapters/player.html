@@ -7,6 +7,37 @@
 </ol>
 <p>The TV uses line timestamps from LRCLIB and estimates how long to highlight each word. If you see <strong>Untimed</strong>, you can read along, but the lines have no matching timestamps for this recording.</p>
 
+<section id="lyric-demo" aria-labelledby="lyric-title" hidden>
+  <div class="lyric-heading">
+    <h3 id="lyric-title">Try synced lyrics</h3>
+    <span>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M11 4 5 9H2v6h3l6 5zM16 9l6 6m0-6-6 6"/>
+      </svg>
+      No audio
+    </span>
+  </div>
+  <p>Choose a line to jump to it. Press play to follow the words.</p>
+  <div class="lyric-controls">
+    <button type="button" aria-label="Play lyrics">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+        <path d="M7 4v16l13-8z"/>
+        <path d="M6 4h4v16H6zm8 0h4v16h-4z"/>
+      </svg>
+    </button>
+    <span>0:00</span>
+    <input type="range" min="0" max="16" step="0.1" value="0" aria-label="Seek in the lyrics demo">
+    <span>0:16</span>
+  </div>
+  <div class="lyric-cues">
+    <button type="button" data-start="0">Streetlights on the water</button>
+    <button type="button" data-start="3">Our city fades to blue</button>
+    <button type="button" data-start="6">We drive into the afterglow</button>
+    <button type="button" data-start="10">The windows open wide</button>
+    <button type="button" data-start="13">With nowhere left to be</button>
+  </div>
+</section>
+
 <h2 id="waveform">Catch the start of a solo</h2>
 <p>Watch the waveform behind the playhead. Its peaks reflect the sound as the TV plays it. To hear a riff again, start on the play button and press <kbd>Down</kbd> in Classic or <kbd>Up</kbd> in Sleek. Press <kbd>Left</kbd> to rewind ten seconds or <kbd>Right</kbd> to skip ahead ten.</p>
 
