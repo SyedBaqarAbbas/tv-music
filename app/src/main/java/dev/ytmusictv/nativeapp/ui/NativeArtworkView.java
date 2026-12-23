@@ -76,9 +76,9 @@ final class NativeArtworkView extends ImageView {
         this(context,loader,pixels,6);
     }
     NativeArtworkView(Context context,Loader loader,int pixels,int radius){
-        super(context);this.loader=loader;this.pixels=pixels;setScaleType(ScaleType.CENTER_CROP);paint.setColor(NativeUi.BLUE);
+        super(context);this.loader=loader;this.pixels=pixels;setScaleType(ScaleType.CENTER_CROP);paint.setColor(NativeUi.theme(context).accent);
         cornerRadius=NativeUi.dp(context,radius);
-        setBackground(NativeUi.shape(context,NativeUi.CARD,radius,0));setClipToOutline(true);
+        setBackground(NativeUi.shape(context,NativeUi.theme(context).card,radius,0));setClipToOutline(true);
         debug=(context.getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)!=0;
     }
     @Override protected void onAttachedToWindow(){

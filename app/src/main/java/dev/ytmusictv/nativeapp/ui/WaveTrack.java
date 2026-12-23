@@ -21,6 +21,7 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
     private static final double TAU = 2 * Math.PI;
     private static final long FRAME_NS = 1_000_000_000L / 30;
     private final SeekBar bar;
+    private final TvTheme theme;
     private final Choreographer frames = Choreographer.getInstance();
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -34,6 +35,7 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
     WaveTrack(SeekBar bar) {
         this.bar = bar;
         Context context = bar.getContext();
+        theme = NativeUi.theme(context);
         scale = NativeUi.dp(context, 20) / 20f;
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeWidth(2f * scale);
@@ -42,7 +44,7 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
         bar.setMax(10000);
         bar.setProgressDrawable(this);
         bar.setSplitTrack(false);
-        GradientDrawable thumb = NativeUi.shape(context, 0xff91c1ff, 3, 0);
+        GradientDrawable thumb = NativeUi.shape(context, theme.accent, 3, 0);
         thumb.setSize(NativeUi.dp(context, 4), NativeUi.dp(context, 28));
         bar.setThumbTintList(null);
         bar.setThumb(thumb);
@@ -130,7 +132,7 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
         float head = bounds.left + width * getLevel() / 10000f;
         float gap = 4 * scale;
         if (head + gap < bounds.right) {
-            stroke.setColor(0xff636c7d);
+            stroke.setColor(theme.inactive);
             stroke.setAlpha(alpha);
             canvas.drawLine(head + gap, mid, bounds.right, mid, stroke);
         }
@@ -158,7 +160,7 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
             path.lineTo(bounds.left + x * scale, mid + height * fade * scale * (float) sin);
         }
         path.lineTo(head - gap, mid);
-        stroke.setColor(0xfff6f8ff);
+        stroke.setColor(theme.accent);
         stroke.setAlpha(alpha);
         canvas.drawPath(path, stroke);
     }

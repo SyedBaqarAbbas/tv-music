@@ -22,13 +22,15 @@ final class NowPlayingLink extends LinearLayout {
         setId(View.generateViewId());
         setGravity(Gravity.CENTER_VERTICAL);
         setPadding(dp(12), 0, dp(12), 0);
-        NativeUi.focusable(this, 0xff161618, 0xff172338, 11, 0xff29292c);
+        TvTheme theme = NativeUi.theme(context);
+        NativeUi.focusable(this, theme.panel, theme.tint, 11, theme.line);
         setOnClickListener(v -> open.run());
         label = artist ? "Artist" : "Album";
         profile = artist ? new ImageView(context) : null;
         if (profile != null) {
             profile.setImageResource(R.drawable.ic_account);
-            profile.setBackground(NativeUi.shape(context, 0xff263249, 24, 0));
+            profile.setColorFilter(theme.ink);
+            profile.setBackground(NativeUi.shape(context, theme.card, 24, 0));
             int inset = dp(9);
             profile.setPadding(inset, inset, inset, inset);
             addView(profile, new LayoutParams(dp(40), dp(40)));
@@ -39,8 +41,8 @@ final class NowPlayingLink extends LinearLayout {
         LinearLayout text = new LinearLayout(context);
         text.setOrientation(VERTICAL);
         text.setPadding(dp(12), 0, dp(8), 0);
-        TextView caption = NativeUi.line(context, label, 11, 0xffb2b2ba);
-        name = NativeUi.line(context, "", 16, NativeUi.INK);
+        TextView caption = NativeUi.line(context, label, 11, theme.muted);
+        name = NativeUi.line(context, "", 16, theme.ink);
         NativeUi.heading(name);
         name.setPadding(0, dp(2), 0, 0);
         text.addView(caption);
@@ -48,6 +50,7 @@ final class NowPlayingLink extends LinearLayout {
         addView(text, new LayoutParams(0, -2, 1));
         ImageView arrow = new ImageView(context);
         arrow.setImageResource(R.drawable.ic_expand);
+        arrow.setColorFilter(theme.muted);
         addView(arrow, new LayoutParams(dp(18), dp(18)));
         setVisibility(GONE);
     }

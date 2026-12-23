@@ -42,14 +42,15 @@ public final class NativeLyricsPanel extends LinearLayout {
     private final List<Line> lines=new ArrayList<>();
     private final Runnable frame=this::advance;
     private LyricHighlight highlight;
+    private final TvTheme theme;
 
     public NativeLyricsPanel(Context context,Clock clock){
-        super(context);this.clock=clock;setOrientation(VERTICAL);
+        super(context);this.clock=clock;theme=NativeUi.theme(context);setOrientation(VERTICAL);
         setPadding(dp(12),dp(6),dp(12),0);
-        setBackground(NativeUi.shape(context,0xd5080709,12,0));
+        setBackground(NativeUi.shape(context,(theme.bg&0xffffff)|0xe8000000,12,0));
         LinearLayout controls=new LinearLayout(context);
         controls.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        title=NativeUi.line(context,"Lyrics",14,NativeUi.SCREEN);NativeUi.heading(title);
+        title=NativeUi.line(context,"Lyrics",14,theme.ink);NativeUi.heading(title);
         controls.addView(title,new LayoutParams(0,-1,1));
         follow=NativeUi.button(context,"Follow on",()->{
             setFollowing(!following);
@@ -66,7 +67,7 @@ public final class NativeLyricsPanel extends LinearLayout {
             if(visible&&following&&b-t!=ob-ot)centerActive(false);
         });
         addView(list,new LayoutParams(-1,0,1));
-        status=NativeUi.text(context,"Play a track to see lyrics.",12,NativeUi.MUTED);status.setMaxLines(3);
+        status=NativeUi.text(context,"Play a track to see lyrics.",12,theme.muted);status.setMaxLines(3);
         addView(status,new LayoutParams(-1,dp(46)));
         setFollowing(true);
     }
@@ -171,7 +172,7 @@ public final class NativeLyricsPanel extends LinearLayout {
             if(active>=0){
                 Line line=lines.get(active);
                 long end=boundary==Long.MAX_VALUE?clock.duration():boundary;
-                highlight=new LyricHighlight(line.text,end-line.start);
+                highlight=new LyricHighlight(line.text,end-line.start,theme);
             }
             if(previous>=0)adapter.notifyItemChanged(previous,Boolean.TRUE);
             if(active>=0)adapter.notifyItemChanged(active,Boolean.TRUE);
@@ -210,9 +211,9 @@ public final class NativeLyricsPanel extends LinearLayout {
     private static final class Line {final long start;final String text;Line(long s,String t){start=s;text=t;}}
     private final class Lines extends RecyclerView.Adapter<LineHolder>{
         @Override public LineHolder onCreateViewHolder(ViewGroup parent,int type){
-            TextView text=NativeUi.text(getContext(),"",15,NativeUi.MUTED);
+            TextView text=NativeUi.text(getContext(),"",15,theme.muted);
             text.setPadding(dp(7),dp(7),dp(7),dp(7));
-            NativeUi.focusable(text,0,NativeUi.TINT,6,0);
+            NativeUi.focusable(text,0,theme.tint,6,0);
             text.setLayoutParams(new RecyclerView.LayoutParams(-1,-2));
             LineHolder holder=new LineHolder(text);
             text.setOnFocusChangeListener((v,focused)->{
@@ -234,9 +235,9 @@ public final class NativeLyricsPanel extends LinearLayout {
         private void emphasis(LineHolder holder,int position){
             boolean selected=position==active&&position>=0;
             TextView text=holder.text;
-            text.setTextColor(selected||text.hasFocus()?NativeUi.INK:NativeUi.MUTED);
-            NativeUi.weight(text,selected?600:400);
-            NativeUi.size(text,videoMode?(selected?15:14):(selected?22:19));
+            text.setTextColor(selected||text.hasFocus()?theme.ink:theme.muted);
+            NativeUi.display(text,selected?650:500);
+            NativeUi.size(text,videoMode?(selected?15:14):NativeUi.large(getContext())?(selected?29:23):(selected?22:19));
         }
         @Override public int getItemCount(){return lines.size();}
     }

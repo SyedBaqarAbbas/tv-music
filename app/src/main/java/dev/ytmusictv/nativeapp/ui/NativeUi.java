@@ -2,10 +2,10 @@ package dev.ytmusictv.nativeapp.ui;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.text.TextUtils;
@@ -18,9 +18,12 @@ import dev.ytmusictv.R;
 
 /** Shared Android equivalents of the Music for TV screen, panel, pill and remote focus styles. */
 final class NativeUi {
-    static final int BG=0xff080709, PANEL=0xff101012, CARD=0xff202020, CHIP=0xff171717,
-            LINE=0xff222222, BORDER=0xff444444, INK=0xffeeeeee, SCREEN=0xffdddddd,
-            MUTED=0xff999999, INACTIVE=0xff777777, BLUE=0xff1c69e9, TINT=0x47124bcc;
+    static TvTheme theme(Context c){
+        return c instanceof NativeTvActivity ? ((NativeTvActivity)c).theme : TvTheme.JADE;
+    }
+    static boolean large(Context c){
+        return !(c instanceof NativeTvActivity) || ((NativeTvActivity)c).largeType;
+    }
     private static final int[] FOCUSED={android.R.attr.state_focused}, SELECTED={android.R.attr.state_selected},
             PRESSED={android.R.attr.state_pressed}, DISABLED={-android.R.attr.state_enabled}, DEFAULT={};
     private NativeUi() {}
@@ -34,13 +37,20 @@ final class NativeUi {
         GradientDrawable d=new GradientDrawable();
         d.setColor(color);
         d.setCornerRadius(dp(c,radius));
-        if(border!=0)d.setStroke(Math.max(1,dp(c,border==BLUE?3:1)),border);
+        if(border!=0)d.setStroke(Math.max(1,dp(c,border==theme(c).accent?2.5f:1)),border);
         return d;
     }
     static StateListDrawable states(Context c,int color,int selected,int radius,int border){
         StateListDrawable d=new StateListDrawable();
-        d.addState(FOCUSED,shape(c,selected,radius,BLUE));
-        d.addState(PRESSED,shape(c,TINT,radius,BLUE));
+        TvTheme theme=theme(c);
+        if(color==theme.accent){
+            LayerDrawable ring=new LayerDrawable(new Drawable[]{shape(c,theme.bg,radius,theme.accent),
+                    shape(c,theme.accent,radius,0)});
+            int gap=dp(c,5);
+            ring.setLayerInset(1,gap,gap,gap,gap);
+            d.addState(FOCUSED,ring);
+        }else d.addState(FOCUSED,shape(c,selected,radius,theme.accent));
+        d.addState(PRESSED,shape(c,selected,radius,theme.accent));
         d.addState(SELECTED,shape(c,selected,radius,border));
         d.addState(DEFAULT,shape(c,color,radius,border));
         return d;
@@ -54,11 +64,27 @@ final class NativeUi {
         view.setTextSize(TypedValue.COMPLEX_UNIT_PX,dp(view.getContext(),units));
     }
     static void weight(TextView v,int weight){
-        Typeface font=v.getResources().getFont(R.font.inter);
+        weight(v,R.font.inter,weight);
+    }
+    static void weight(TextView v,int resource,int weight){
+        Typeface font=v.getResources().getFont(resource);
         if(Build.VERSION.SDK_INT>=28)v.setTypeface(Typeface.create(font,weight,false));
         else{v.setTypeface(font);v.setFontVariationSettings("'wght' "+weight);}
     }
-    static void heading(TextView v){weight(v,600);v.setLetterSpacing(-.018f);}
+    static void display(TextView v,int weight){
+        Context c=v.getContext();
+        TvTheme.Face face=c instanceof NativeTvActivity?((NativeTvActivity)c).face:TvTheme.Face.SPACE;
+        weight(v,face.resource,weight);
+        v.setLetterSpacing(face==TvTheme.Face.FRAUNCES?-.015f:-.035f);
+    }
+    static void heading(TextView v){display(v,650);}
+    static void primary(Button b){
+        TvTheme t=theme(b.getContext());
+        b.setTextColor(t.onAccent);
+        b.setCompoundDrawableTintList(ColorStateList.valueOf(t.onAccent));
+        weight(b,650);
+        focusable(b,t.accent,t.accent,32,0);
+    }
     static TextView text(Context c,String value,int units,int color){
         TextView v=new TextView(c);
         v.setText(value);size(v,units);v.setTextColor(color);
@@ -76,15 +102,17 @@ final class NativeUi {
         b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);
         b.setMaxLines(1);b.setEllipsize(TextUtils.TruncateAt.END);b.setIncludeFontPadding(false);
         b.setStateListAnimator(null);b.setPadding(dp(c,14),0,dp(c,14),0);
-        b.setTextColor(new ColorStateList(new int[][]{DISABLED,DEFAULT},new int[]{INACTIVE,INK}));
-        focusable(b,CARD,CARD,10,BORDER);
+        TvTheme t=theme(c);
+        b.setTextColor(new ColorStateList(new int[][]{DISABLED,SELECTED,DEFAULT},new int[]{t.inactive,t.accent,t.ink}));
+        focusable(b,t.card,t.tint,10,t.border);
         b.setOnClickListener(v->action.run());
         return b;
     }
     static void chip(Button b){
         Context c=b.getContext();
         size(b,11);b.setPadding(dp(c,10),0,dp(c,10),0);
-        focusable(b,CHIP,0xff333333,32,LINE);
+        TvTheme t=theme(c);
+        focusable(b,t.panel,t.tint,32,t.line);
     }
     static void icon(TextView v,int id,int units,int gap){
         Context c=v.getContext();
@@ -94,6 +122,7 @@ final class NativeUi {
         boolean rtl=c.getResources().getConfiguration().getLayoutDirection()==View.LAYOUT_DIRECTION_RTL;
         v.setCompoundDrawables(rtl?null:drawable,null,rtl?drawable:null,null);
         v.setCompoundDrawablePadding(dp(c,gap));
+        if(v.getCompoundDrawableTintList()==null)v.setCompoundDrawableTintList(v.getTextColors());
     }
     static void glyph(Button b,int id,String label,int width,boolean circle){
         Context c=b.getContext();
@@ -102,8 +131,8 @@ final class NativeUi {
         icon(b,id,edge,0);
         int inset=(dp(c,width)-dp(c,edge))/2;
         b.setPadding(inset,0,inset,0);
-        if(circle)b.setCompoundDrawableTintList(ColorStateList.valueOf(Color.BLACK));
-        focusable(b,circle?Color.WHITE:0,circle?Color.WHITE:CARD,circle?32:6,0);
+        if(circle)primary(b);
+        else focusable(b,0,theme(c).card,8,0);
     }
     static void playing(Button b,boolean running){
         String label=running?"Pause":"Play";

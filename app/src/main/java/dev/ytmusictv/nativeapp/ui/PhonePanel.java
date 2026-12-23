@@ -40,7 +40,7 @@ final class PhonePanel implements RemoteHost.Listener {
         parent.addView(view,p);
     }
     private TextView label(LinearLayout parent,String text,int size,int height){
-        TextView v=NativeUi.text(tv,text,size,NativeUi.INK);add(parent,v,-1,height);return v;
+        TextView v=NativeUi.text(tv,text,size,NativeUi.theme(tv).ink);add(parent,v,-1,height);return v;
     }
     private Button action(LinearLayout row,String text,int width,Runnable callback){
         Button b=NativeUi.button(tv,text,callback);b.setPadding(dp(6),0,dp(6),0);
@@ -60,7 +60,7 @@ final class PhonePanel implements RemoteHost.Listener {
         LinearLayout page=box(false);
         page.setPadding(dp(24),dp(16),dp(24),dp(20));
         NativeUi.heading(label(page,"Connect phone  ·  "+android.os.Build.MODEL,22,36));
-        description=label(page,"Starting phone control…",12,40);description.setTextColor(NativeUi.MUTED);
+        description=label(page,"Starting phone control…",12,40);description.setTextColor(NativeUi.theme(tv).muted);
         LinearLayout body=box(true);
         qr=new ImageView(tv);qr.setContentDescription("Scan to open Music for TV");add(body,qr,194,194);
         LinearLayout right=box(false);right.setPadding(dp(14),0,0,0);
@@ -106,7 +106,7 @@ final class PhonePanel implements RemoteHost.Listener {
         rows.removeAllViews();
         if(host.devices().isEmpty()){
             TextView tip=label(rows,"Waiting for a request…\n\nIf the page won’t open, check local network access on your phone and avoid isolated guest Wi-Fi.",13,146);
-            tip.setTextColor(NativeUi.MUTED);
+            tip.setTextColor(NativeUi.theme(tv).muted);
         }
         for(Phone phone:host.devices()){
             LinearLayout row=box(true);
@@ -136,7 +136,7 @@ final class PhonePanel implements RemoteHost.Listener {
         NativeUi.heading(label(content,phone.name,18,34));
         TextView note=label(content,"All phones see the shared queue. TV playlists are shared with phones that have access. "+
                 (host.linked()?"Each account edit needs TV approval.":"Account access needs HTTPS and a linked YouTube account."),12,64);
-        note.setTextColor(NativeUi.MUTED);
+        note.setTextColor(NativeUi.theme(tv).muted);
         int[] flags={Phones.LOCAL,Phones.VIEW,Phones.EDIT};
         String[] labels={"Manage TV playlists","View account playlists","Edit account playlists"};
         Button[] buttons=new Button[3];

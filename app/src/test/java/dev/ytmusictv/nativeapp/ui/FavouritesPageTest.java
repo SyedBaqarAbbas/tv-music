@@ -125,7 +125,7 @@ public class FavouritesPageTest {
         assertSame(getField(holder, "main"), focus());
         assertEquals(song.title, ((TextView) getField(holder, "title")).getText().toString());
         press(KeyEvent.KEYCODE_MENU);
-        assertEquals(5, ((GridLayoutManager) grid.getLayoutManager()).getSpanCount());
+        assertEquals(6, ((GridLayoutManager) grid.getLayoutManager()).getSpanCount());
         open("Home");
         ((Button) getField(app, "favouritesTab")).performClick();
         settle();

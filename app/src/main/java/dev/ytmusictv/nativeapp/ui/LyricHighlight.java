@@ -13,8 +13,10 @@ final class LyricHighlight {
     private final List<LyricWords.Word> words;
     private long elapsed = -1;
     private boolean motion;
+    private final TvTheme theme;
 
-    LyricHighlight(String line, long duration) {
+    LyricHighlight(String line, long duration, TvTheme theme) {
+        this.theme = theme;
         text = new SpannableString(line);
         words = LyricWords.estimate(line, duration);
         for (LyricWords.Word word : words) {
@@ -43,19 +45,19 @@ final class LyricHighlight {
         @Override public void updateDrawState(TextPaint paint) {
             float progress = word.progress(elapsed);
             if (progress >= 1f || !motion) {
-                paint.setColor(elapsed >= word.start ? NativeUi.INK : NativeUi.MUTED);
+                paint.setColor(elapsed >= word.start ? theme.accent : theme.muted);
                 return;
             }
 
             // Fast attack followed by a softer return to the sung line's resting color.
             float rise = smooth(progress / .32f);
             float pulse = rise * smooth((1f - progress) / .62f);
-            int level = Math.round(153 + 85 * rise + 17 * pulse);
-            paint.setColor(Color.rgb(level, level, level));
+            int resting = TvTheme.blend(theme.muted, theme.accent, rise);
+            paint.setColor(TvTheme.blend(resting, theme.ink, pulse));
             if (pulse > 0) {
                 paint.baselineShift -= Math.round(.14f * paint.getTextSize() * pulse);
                 paint.setShadowLayer(.32f * paint.getTextSize(), 0, 0,
-                        Color.argb(Math.round(155 * pulse), 185, 218, 255));
+                        Color.argb(Math.round(155 * pulse), Color.red(theme.accent), Color.green(theme.accent), Color.blue(theme.accent)));
             }
         }
     }

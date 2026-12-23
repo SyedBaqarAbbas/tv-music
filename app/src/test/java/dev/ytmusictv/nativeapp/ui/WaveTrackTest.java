@@ -95,7 +95,7 @@ public class WaveTrackTest {
         Bitmap start = draw(track, 0, 0);
         assertEquals(1, height(start, 6, 318));
         Bitmap half = draw(track, 5000, 50_000);
-        assertEquals(0xff636c7d, half.getPixel(180, 16));
+        assertEquals(TvTheme.JADE.inactive, half.getPixel(180, 16));
         assertEquals(1, height(half, 166, 318));
         assertEquals(0, half.getPixel(160, 16));
         assertTrue(height(half, 30, 70) < 4);
