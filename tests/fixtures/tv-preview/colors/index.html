@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Music for TV · Color study</title>
+  <link rel="stylesheet" href="study.css">
+  <link rel="stylesheet" href="tv.css">
+  <link rel="stylesheet" href="current.css">
+  <script defer src="screens.js"></script>
+  <script defer src="study.js"></script>
+</head>
+<body>
+  <header>
+    <h1><span data-icon="mark"></span>Music for TV <span>Color study</span></h1>
+    <div class="segment" role="group" aria-label="Screen" id="screens">
+      <button data-screen="player">Now Playing</button>
+    </div>
+    <div class="tools">
+      <div class="art-picker">
+        <button data-icon="left" id="prev" aria-label="Previous cover" title="Previous cover"></button>
+        <img id="sample" width="28" height="28" alt="">
+        <button data-icon="right" id="next" aria-label="Next cover" title="Next cover (A)"></button>
+      </div>
+      <button data-icon="expand" id="full" aria-label="Full screen" title="Full screen (F)"></button>
+      <button data-icon="help" id="help" aria-label="About this study" title="About this study (?)"></button>
+    </div>
+  </header>
+  <main aria-label="TV previews" id="gallery"></main>
+  <footer>
+    <div class="segment" role="group" aria-label="Layout">
+      <button data-layout="current">Current layout</button>
+      <button data-layout="refined">Refined</button>
+    </div>
+    <div id="palettes" role="group" aria-label="Color palette">
+      <button data-palette="all"><span data-icon="grid"></span>All four</button>
+      <button data-palette="iris"><i></i>Iris</button>
+      <button data-palette="ember"><i></i>Ember</button>
+      <button data-palette="jade"><i></i>Jade</button>
+      <button data-palette="porcelain"><i></i>Porcelain</button>
+    </div>
+    <button id="before" aria-keyshortcuts="B">Show original <kbd>B</kbd></button>
+  </footer>
+  <div id="status" role="status"></div>
+  <dialog aria-labelledby="about">
+    <form method="dialog"><button data-icon="close" aria-label="Close"></button></form>
+    <h2 id="about">Music for TV</h2>
+    <p>These silent mockups use the app’s Inter font and sample covers. The original approximates the Android layout with its navigation open. All four palettes show the same track and remote focus.</p>
+    <p>Choose <b>Current layout</b> to isolate the color change. Switch to <b>Refined</b> to see the same palette with more room for the music. Select a preview to enlarge it.</p>
+    <dl>
+      <dt>← →</dt><dd>Change palette</dd>
+      <dt>1 – 4</dt><dd>Inspect one palette</dd>
+      <dt>G</dt><dd>Compare all four</dd>
+      <dt>B</dt><dd>Toggle the original design</dd>
+      <dt>L</dt><dd>Switch layouts</dd>
+      <dt>A</dt><dd>Try another cover</dd>
+      <dt>F</dt><dd>Enter or leave full screen</dd>
+      <dt>Esc</dt><dd>Go back</dd>
+    </dl>
+  </dialog>
+</body>
+</html>
