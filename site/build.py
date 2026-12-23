@@ -58,6 +58,11 @@ SCREENS = {
         ("phone-player", "Now playing", "Once approved, use the transport controls to pause, skip or seek."),
         ("phone-queue", "Queue", "Drag a handle to move a song. Everyone sees the new order."),
     ],
+    "inside": [
+        ("afterglow", "Waveform", "The TV measures the audio as you listen. Notice how the waveform stops at the playhead."),
+        ("lyrics", "Timing", "The same playback clock drives the highlighted words in the lyrics panel."),
+        ("queue", "Shared queue", "The TV and every connected phone edit the same queue, one change at a time."),
+    ],
     "appearance": [
         ("player", "Wildfire", "Dynamic theme on Android TV. Warm cover art tints the controls red."),
         ("afterglow", "Afterglow", "Same layout, different record. The TV now picks up the blue stage lighting."),
@@ -150,7 +155,7 @@ def build(slug, search):
         content = render("chapter", heading=escape(heading), intro=description, slug=slug,
                          label=label, gallery=gallery(slug), links=links, installation=install,
                          prose=body, pager=pager(slug), sections=sections)
-    demo = {"player": "lyrics", "library": "queue"}.get(slug)
+    demo = {"play": "remote", "player": "lyrics", "library": "queue"}.get(slug)
     extras = (f'<link rel="stylesheet" href="assets/{demo}.css"><script src="assets/{demo}.js" defer></script>' if demo else "")
     html = render("base", title=escape(title), description=escape(description), slug=slug,
                   icons=(HERE / "icons.svg").read_text(), content=content, extras=extras, repo=REPO,

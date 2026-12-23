@@ -1,0 +1,28 @@
+#remote-demo {
+  margin: 28px 0; padding: clamp(14px, 3vw, 24px); border-radius: 16px;
+  border: 1px solid #47302c; background: radial-gradient(ellipse at top right,#45231d,transparent 64%), var(--panel);
+  font-size: 15px; line-height: 1.5; container-type: inline-size;
+}
+#remote-demo h3 { margin: 0; font-size: 20px }
+#remote-demo p { margin: 8px 0 }
+#remote-demo .practice { display: flex; align-items: center; gap: 16px; margin: 18px 0 }
+#remote-demo .picks { display: grid; gap: 8px; flex: 1 }
+#remote-demo button { display: flex; align-items: center; justify-content: center; padding: 8px 12px; border-radius: 9px; font-weight: 600; color: white; border: 1px solid #ffffff29; background: #ffffff07; min-height: 40px }
+#remote-demo button:hover { background: #ffffff1c }
+#remote-demo .picks button { gap: 12px; justify-content: flex-start; text-align: left }
+#remote-demo img { width: 35px; height: 35px; border-radius: 5px }
+#remote-demo button[aria-pressed=true] { border-color: var(--accent); background: #ff805717 }
+#remote-demo .pad { display: flex; align-items: center; flex-direction: column; gap: 5px; min-width: 120px }
+#remote-demo .pad :is(.prev,.next) { border: none; background: none; padding: 0 18px }
+#remote-demo .pad .prev svg { transform: rotate(180deg) }
+#remote-demo .pad .ok { background: var(--accent); border-radius: 50%; color: #161619; width: 58px; height: 58px; user-select: none; touch-action: manipulation }
+#remote-demo .pad .ok:active { background: white }
+#remote-demo .hold { font-size: 14px }
+#remote-demo [role=status] { color: #ffb599; margin-bottom: 0 }
+#remote-demo .options:not([hidden]) { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px }
+@container (max-width: 360px) {
+  #remote-demo .practice { gap: 8px }
+  #remote-demo .pad { min-width: 78px }
+  #remote-demo .picks button { padding: 6px; gap: 6px; font-size: 14px }
+  #remote-demo img { width: 26px; height: 26px }
+}

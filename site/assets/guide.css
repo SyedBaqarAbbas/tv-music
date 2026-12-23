@@ -207,6 +207,7 @@ article figcaption { text-align: center; font-size: 14px; color: var(--muted); m
 .prose a { color: #ffa281; text-decoration: underline; text-underline-offset: 4px }
 .prose ul,.prose ol { padding-left: 1.35em }
 .prose li { padding-left: 6px }
+.prose #lyric-demo .lyric-controls svg { fill: currentColor; stroke: none }
 .prose li::marker { color: var(--accent); font-weight: 650 }
 .prose kbd { border-radius: 6px; border: 1px solid #ffffff24; border-bottom-width: 2px; padding: 2px 6px; font: 600 .84em system-ui; color: #fff; background: #232327 }
 .prose aside,.prose details { padding: 20px 24px; margin: 22px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 16px }
