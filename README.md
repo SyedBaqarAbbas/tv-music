@@ -21,4 +21,4 @@ The [listening guide](docs/usage.md) covers playback, lyrics and managing your l
 
 ## For developers
 
-The Android app uses Java, Android Views and Media3. Start with [development and testing](docs/development.md) or read [how the player works](docs/native-tv-proposal.md). See [TV test results](docs/native-preview-validation.md) for hardware coverage and [third-party notices](THIRD_PARTY_NOTICES.md) for dependencies and licences.
+The Android app uses Java, Android Views and Media3. Start with [development and testing](docs/development.md) or read [how the player works](docs/architecture.md). See [TV test results](docs/native-preview-validation.md) for hardware coverage and [third-party notices](THIRD_PARTY_NOTICES.md) for dependencies and licences.

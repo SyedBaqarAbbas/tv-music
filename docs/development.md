@@ -1,6 +1,6 @@
 # Development and testing
 
-Run these commands from the root of your [checkout](install.md#1-get-the-code). You can try the interface with Python 3 alone. To change the Android app, see [how the player works](native-tv-proposal.md).
+Run these commands from the root of your [checkout](install.md#1-get-the-code). You can try the interface with Python 3 alone. To change the Android app, see [how the player works](architecture.md).
 
 ## Try the TV interface in a browser
 
