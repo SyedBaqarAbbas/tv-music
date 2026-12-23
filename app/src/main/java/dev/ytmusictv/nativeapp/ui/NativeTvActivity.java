@@ -101,6 +101,7 @@ public final class NativeTvActivity extends Activity {
     private TrackRows favouriteRows;
     private RecyclerView favouritesList;
     private TextView favouritesHint;
+    private View favouritesEmpty;
     private AccountPage account;
     private AccountPage.State accountState=AccountPage.State.CHECKING;
     private NativeMusicProvider.AccountProfile profile;
@@ -359,13 +360,20 @@ public final class NativeTvActivity extends Activity {
             Button find=add(heading,"Find music",this::findMusic);
             NativeUi.icon(find,R.drawable.ic_search,15,8);
             firstFocus.put(Screen.FAVOURITES,find);
+            LinearLayout empty=banner(page,112);
+            TextView icon=subtitle("");
+            NativeUi.icon(icon,R.drawable.ic_heart,44,0);
+            empty.addView(icon,box(62,-1));
+            labels(empty,title("No favourites yet"),subtitle("Select the heart in Now Playing to save a song here."));
+            favouritesEmpty=empty;
             favouritesList=recycler(favouriteRows());
             favouritesList.setLayoutManager(new GridLayoutManager(this,chromeExpanded?4:5));
             page.addView(favouritesList,flexVertical());
             pages.put(Screen.FAVOURITES,page);
         }
         int count=favouriteRows.getItemCount();
-        favouritesHint.setText(count==0?"No favourites yet. Select the heart in Now Playing to save songs on this TV."
+        favouritesEmpty.setVisibility(count==0?View.VISIBLE:View.GONE);
+        favouritesHint.setText(count==0?"Songs saved on this TV"
                 :count+(count==1?" song":" songs")+" saved on this TV · Hold OK for actions");
     }
     private void showFavourites(boolean local){

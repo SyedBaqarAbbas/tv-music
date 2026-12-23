@@ -253,7 +253,8 @@ function showFavourites(local) {
 function renderFavourites() {
   const count = favourites.size;
   const empty = 'No favourites yet. Select the heart in Now Playing to save songs on this TV.';
-  $('#favouritesHint').textContent = count ? count + (count === 1 ? ' song' : ' songs') + ' saved on this TV' : empty;
+  $('#favouritesEmpty').hidden = count > 0;
+  $('#favouritesHint').textContent = count ? count + (count === 1 ? ' song' : ' songs') + ' saved on this TV' : 'Songs saved on this TV';
   const home = $('#favourites'), grid = $('#favouritesGrid');
   home.className = count ? 'card-grid' : 'screen-subtitle';
   home.textContent = count ? '' : empty;

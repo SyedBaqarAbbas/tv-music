@@ -25,7 +25,8 @@
       button('#miniPlayer').getBoundingClientRect().top);
     favourites.click();
     check('Empty Favourites offers Find music',active()==='screen-favourites' && favourites.classList.contains('active') &&
-      button('#favouritesHint').textContent.includes('heart') && document.activeElement.textContent.trim()==='Find music');
+      inside(button('#favouritesEmpty')) && button('#favouritesEmpty').textContent.includes('heart') &&
+      document.activeElement.textContent.trim()==='Find music');
     key('Escape');
     check('Back restores focus to the Favourites shortcut',active()==='screen-home' && document.activeElement===favourites);
     button('#collapseNavBtn').click();
@@ -141,7 +142,8 @@
     check('Saved track is available on Home',button('#favourites .media-title')?.textContent==='Open skies');
     favourites.click();
     const saved = button('#favouritesGrid .media-card');
-    check('Favourites opens the first saved song',saved===document.activeElement && inside(saved) && saved.textContent.includes('Open skies'));
+    check('Favourites focuses the first saved song',saved===document.activeElement && inside(saved) &&
+      saved.textContent.includes('Open skies') && button('#favouritesEmpty').hidden);
     saved.click();
     check('Sidebar favourite opens Now Playing',active()==='screen-now-playing' && heart.getAttribute('aria-pressed')==='true');
     key('Escape');
