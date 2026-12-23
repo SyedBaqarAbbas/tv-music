@@ -7,7 +7,9 @@
   <link rel="stylesheet" href="study.css">
   <link rel="stylesheet" href="tv.css">
   <link rel="stylesheet" href="current.css">
+  <link rel="stylesheet" href="builder.css">
   <script defer src="screens.js"></script>
+  <script defer src="builder.js"></script>
   <script defer src="study.js"></script>
 </head>
 <body>
@@ -41,12 +43,44 @@
       <button data-palette="jade"><i></i>Jade</button>
       <button data-palette="iris"><i></i>Iris</button>
       <button data-palette="ember"><i></i>Ember</button>
+      <button data-palette="custom" id="custom" hidden><i></i>Custom</button>
+      <button id="customize" aria-haspopup="dialog" aria-controls="builder" title="Theme builder (C)"><span></span>Customize</button>
       <button id="compare"><span data-icon="grid"></span>Compare</button>
     </div>
     <button id="before" aria-keyshortcuts="B">Show original <kbd>B</kbd></button>
   </footer>
   <div id="status" role="status"></div>
   <div id="storage-note" role="status" hidden>Browser storage is unavailable. Changes last until you reload.</div>
+  <dialog id="builder" aria-labelledby="builder-title">
+    <section id="live">
+      <div class="segment" role="group" aria-label="Preview screen">
+        <button data-view="home">Home</button>
+        <button data-view="player">Now Playing</button>
+        <button data-view="lyrics">Lyrics</button>
+      </div>
+      <div id="example" data-palette="custom"></div>
+    </section>
+    <form id="editor">
+      <div class="editor-heading">
+        <h2 id="builder-title">Theme builder</h2>
+        <button type="button" id="dismiss" data-icon="close" aria-label="Cancel changes"></button>
+      </div>
+      <p>Select a swatch. Use the wheel and brightness slider, or enter a hex code.</p>
+      <div class="picker">
+        <div id="wheel" role="group" tabindex="0" aria-label="Color wheel. Left and right adjust hue. Up and down adjust saturation.">
+          <i></i>
+        </div>
+        <input id="brightness" type="range" min="0" max="100" step="0.1" aria-label="Brightness" title="Brightness">
+      </div>
+      <div id="fields"></div>
+      <div id="color-hint" role="status"></div>
+      <div class="editor-actions">
+        <button type="button" id="reset-colors">Reset</button>
+        <button type="button" id="cancel-colors">Cancel</button>
+        <button type="submit" id="save-colors">Save theme</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="typography" aria-labelledby="type-heading">
     <form method="dialog"><button data-icon="close" aria-label="Close"></button></form>
     <h2 id="type-heading">Typography</h2>
@@ -74,12 +108,14 @@
   <dialog id="guide" aria-labelledby="about">
     <form method="dialog"><button data-icon="close" aria-label="Close"></button></form>
     <h2 id="about">Music for TV</h2>
-    <p>These silent previews start with Jade. Compare shows the three themes alongside a recreation of the Android screen with navigation open.</p>
+    <p>These silent previews start with Jade and Space Grotesk. Compare shows the three presets alongside your custom theme or the original Android layout.</p>
+    <p>Customize starts from the selected theme. Save updates the single Custom slot in this browser. Use the wheel, brightness slider or hex fields. Cancel discards edits.</p>
     <p>Choose <b>Current layout</b> to isolate the color change. Switch to <b>Refined</b> to see the same palette with more room for the music. Select a preview to enlarge it.</p>
     <dl>
       <dt>← →</dt><dd>Change palette</dd>
       <dt>↑ ↓</dt><dd>Switch screens</dd>
       <dt>1 – 3</dt><dd>Jade, Iris or Ember</dd>
+      <dt>C</dt><dd>Customize colors</dd>
       <dt>G</dt><dd>Compare themes</dd>
       <dt>T</dt><dd>Cycle title and lyric fonts</dd>
       <dt>S</dt><dd>Switch between current and larger type</dd>

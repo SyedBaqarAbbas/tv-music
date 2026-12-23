@@ -2,7 +2,7 @@
 
 const $ = id => document.getElementById(id);
 const gallery = $('gallery');
-const paletteButtons = [...$('palettes').querySelectorAll('[data-palette]')];
+const paletteButtons = [...$('palettes').querySelectorAll('[data-palette]:not(#custom)')];
 const colors = paletteButtons.map(button => button.dataset.palette);
 const faces = [...$('faces').querySelectorAll('button')];
 const storageKey = 'music-for-tv.design.v1';
@@ -11,6 +11,8 @@ function readPreferences() {
   catch { return {}; }
 }
 const preferences = readPreferences();
+let custom = themeBuilder.restore(preferences.custom);
+if (custom) showCustom();
 let face = faces.find(el => el.dataset.face === preferences.face) || faces[0];
 let scale = preferences.scale === 'current' ? 'current' : 'large';
 let palette = colors.includes(preferences.palette) ? preferences.palette : 'jade';
@@ -19,7 +21,7 @@ let before = false, comparing = false;
 
 function savePreferences() {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ palette, face: face.dataset.face, scale }));
+    localStorage.setItem(storageKey, JSON.stringify({ palette, face: face.dataset.face, scale, custom }));
   } catch {
     $('storage-note').hidden = false;
   }
@@ -34,11 +36,20 @@ function fit() {
 }
 new ResizeObserver(fit).observe(gallery);
 
-function frame(mode) {
+function frame(mode, view = screen) {
   const type = mode === 'refined' ? `data-face="${face.dataset.face}" data-scale="${scale}"` : '';
-  return `<div class="frame"><div class="tv ${mode} ${screen}" ${type} aria-hidden="true">
-    ${mockup(mode, screen, tracks[songIndex])}
+  return `<div class="frame"><div class="tv ${mode} ${view}" ${type} aria-hidden="true">
+    ${mockup(mode, view, tracks[songIndex])}
   </div></div>`;
+}
+
+function showCustom() {
+  themeBuilder.apply(document.documentElement, custom);
+  if ($('custom').hidden) {
+    $('custom').hidden = false;
+    paletteButtons.push($('custom'));
+    colors.push('custom');
+  }
 }
 
 function draw() {
@@ -65,7 +76,8 @@ function draw() {
   gallery.dataset.palette = before ? 'original' : palette;
   if (grid) {
     const preview = frame(layout);
-    gallery.innerHTML = [...colors, 'original'].map((color, index) => `
+    const options = custom ? colors : [...colors, 'original'];
+    gallery.innerHTML = options.map((color, index) => `
       <button class="tile" data-palette="${color}" aria-label="Enlarge ${color}">
         ${color === 'original' ? frame('current') : preview}
         <span class="caption">${paletteButtons[index]?.textContent ?? 'Original'}
@@ -148,6 +160,16 @@ $('next').onclick = () => step(1);
 $('prev').onclick = () => step(-1);
 $('full').onclick = fullScreen;
 $('type').onclick = () => { $('typography').showModal(); face.focus(); };
+$('customize').onclick = () => {
+  const base = paletteButtons[colors.indexOf(palette)];
+  themeBuilder.open(base, screen, view => frame('refined', view), (theme, view) => {
+    custom = theme;
+    showCustom();
+    screen = view;
+    layout = 'refined';
+    choose('custom');
+  });
+};
 $('compare').onclick = () => { comparing = before || !comparing; before = false; draw(); };
 $('before').onclick = () => { before = !before; draw(); };
 $('help').onclick = () => $('guide').showModal();
@@ -174,6 +196,7 @@ document.addEventListener('keydown', event => {
     before = false;
     draw();
   } else if (key === 'a') step(1);
+  else if (key === 'c') $('customize').click();
   else if (key === 't') setType(faces[(faces.indexOf(face) + 1) % faces.length], scale);
   else if (key === 's') setType(face, scale === 'large' ? 'current' : 'large');
   else if (key === 'g') $('compare').click();
