@@ -80,6 +80,30 @@ final class PlaylistEditor implements AutoCloseable {
         tv.showPanel(dialog);
     }
 
+    void lists(Consumer<List<Summary>> loaded, Consumer<String> failed) {
+        run(library::lists, loaded, failed);
+    }
+
+    void open(String id, Consumer<Playlist> loaded, Consumer<String> failed) {
+        run(() -> library.open(id), loaded, failed);
+    }
+
+    void edit(Playlist item, List<NativeTrack> tracks, Consumer<Playlist> saved) {
+        run(() -> library.save(item, item.title, tracks), saved, this::notice);
+    }
+
+    void confirmDelete(Playlist item, Runnable deleted) {
+        AlertDialog dialog = new AlertDialog.Builder(tv, R.style.AppDialogTheme)
+                .setTitle("Delete playlist?").setMessage("Delete “" + item.title + "” from this TV and connected phones?")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete", (d, which) -> run(() -> {
+                    library.delete(item);
+                    return null;
+                }, result -> deleted.run(), this::notice)).create();
+        show(dialog);
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
+    }
+
     void choose(List<NativeTrack> songs, Consumer<Playlist> saved) {
         if (songs.isEmpty()) {
             notice("Choose a song first.");
