@@ -1,27 +1,19 @@
-Catalogue parser fixtures, captured 14 November 2026.
+Catalogue parser fixtures captured on 14 November 2026
 
-public-search.json retains four public responsive-list rows from an unauthenticated
-YouTube Music search for "aespa Lemonade". library-shelf.json retains three rows
-from the public album result in a playlist-style shelf matching the liked-tracks
-browse envelope. The latter validates the shared row/container shape, not access
-to a real account or completeness of a private library.
+These files contain only the public metadata needed to reproduce the parser
+tests. The tests run offline. The fixtures exclude account data, request
+headers, cookies, tokens, tracking fields, stream URLs, lyrics and media.
 
-Only metadata required by the parser is retained. Tracking/logging fields, menus,
-request context, account data, cookies, headers, tokens, and expiring media URLs
-are absent. Tests make no network calls. Titles and artist metadata are retained
-to catch actual upstream field layout differences; no lyrics or media are stored.
+public-search.json contains four rows from a signed-out search.
+library-shelf.json puts three public album rows into the same container used
+for liked tracks. This tests the response format. It cannot verify access to
+a private library.
 
-artist-albums.json and album-easy.json are sanitized public WEB_REMIX responses for
-LE SSERAFIM and the selected EASY release, captured 2026-11-14. The selected
-server edition has seven ordered tracks (including sped-up and slowed versions).
-It must not be truncated to the five tracks of another edition. Browse params
-remain on album cards so the selected edition is requested. Telemetry, menus,
-visitor context, and account fields are excluded. Tests add unrelated shelves
-and continuations to ensure album queues contain only the primary track list.
+artist-albums.json and the two album fixtures cover edition and artwork bugs.
+The selected seven-track edition includes two alternate versions. Keep the
+browse parameters on the album card so the parser requests that edition and
+preserves its order. Other shelves must stay out of the queue.
 
-album-drama.json is a sanitized public WEB_REMIX response for aespa's
-Drama - The 4th Mini Album, captured 2026-11-14. Its six ordered song rows
-omit thumbnails; only the selected primary album header provides the cover.
-Regression checks require that cover on every missing row, preserve explicit
-row artwork, and reject artist-avatar/related-image substitutions. Selected
-collection artwork is used only when the primary header cover is absent.
+The six-track album omits all row thumbnails. Use the primary album header
+for missing covers, falling back to the selected album card. Preserve any
+explicit row artwork and ignore artist avatars and related releases.
