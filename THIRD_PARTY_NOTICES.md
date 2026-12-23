@@ -6,6 +6,8 @@ The app and the offline TV preview use a Latin subset of [Inter](https://github.
 
 Juice generated the screen designs, interface icons and example cover images for this redesign. The preview images in `tests/fixtures/tv-preview/covers/` stay outside the APK. The app uses the catalogue artwork when available.
 
+The app and [design preview](dev/color-study/index.html) also include Latin subsets for [Space Grotesk](https://github.com/google/fonts/tree/main/ofl/spacegrotesk) and [Fraunces](https://github.com/google/fonts/tree/main/ofl/fraunces) from Google Fonts. The APK includes the TrueType versions and the licenses for [Space Grotesk](app/src/main/assets/space-grotesk-OFL.txt) and [Fraunces](app/src/main/assets/fraunces-OFL.txt).
+
 ## Native preview runtime
 
 The native preview is an independently implemented TV interface and player. It does not copy Cliamp, Metrolist, SimpMusic, InnerTubeX, or the Better Lyrics Chrome extension. Its native dependencies are pinned in `app/build.gradle`:

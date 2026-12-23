@@ -19,13 +19,17 @@ import java.util.function.LongSupplier;
 /** Keep the platform slider, thumb positioning, accessibility and touch handling. */
 final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
     private static final double TAU = 2 * Math.PI;
+    private static final float QUIET_HEIGHT = 1.1f, HEIGHT_RANGE = 12f;
     private static final long FRAME_NS = 1_000_000_000L / 30;
     private final SeekBar bar;
+    private final TvTheme theme;
+    private final boolean sleek;
     private final Choreographer frames = Choreographer.getInstance();
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final float[] rms = new float[BINS], strength = new float[BINS], heights = new float[BINS];
     private final float scale;
+    private int accent;
     private int alpha = 255;
     private PlaybackWaveform waveform;
     private LongSupplier clock;
@@ -34,21 +38,31 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
     WaveTrack(SeekBar bar) {
         this.bar = bar;
         Context context = bar.getContext();
+        theme = NativeUi.theme(context);
+        accent = theme.accent;
+        sleek = context instanceof NativeTvActivity && ((NativeTvActivity) context).sleek;
         scale = NativeUi.dp(context, 20) / 20f;
         stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeWidth(2f * scale);
+        stroke.setStrokeWidth((sleek ? 2.6f : 2f) * scale);
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeJoin(Paint.Join.ROUND);
         bar.setMax(10000);
         bar.setProgressDrawable(this);
         bar.setSplitTrack(false);
-        GradientDrawable thumb = NativeUi.shape(context, 0xff91c1ff, 3, 0);
+        GradientDrawable thumb = NativeUi.shape(context, theme.accent, 3, 0);
         thumb.setSize(NativeUi.dp(context, 4), NativeUi.dp(context, 28));
         bar.setThumbTintList(null);
         bar.setThumb(thumb);
         bar.setThumbOffset(NativeUi.dp(context, 2));
         int inset = NativeUi.dp(context, 12);
         bar.setPadding(inset, 0, inset, 0);
+    }
+
+    void setAccent(int color) {
+        if (color == accent) return;
+        accent = color;
+        bar.getThumb().setTint(color);
+        invalidateSelf();
     }
 
     void bind(PlaybackWaveform waveform, LongSupplier clock) {
@@ -119,7 +133,7 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
                 sum += w * strength[j];
                 weight += w;
             }
-            heights[i] = weight == 0 ? 2.2f : 1.1f + 12 * sum / weight;
+            heights[i] = weight == 0 ? 2.2f : QUIET_HEIGHT + HEIGHT_RANGE * sum / weight;
         }
     }
 
@@ -130,14 +144,19 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
         float head = bounds.left + width * getLevel() / 10000f;
         float gap = 4 * scale;
         if (head + gap < bounds.right) {
-            stroke.setColor(0xff636c7d);
-            stroke.setAlpha(alpha);
+            stroke.setColor(theme.inactive);
+            stroke.setAlpha(sleek ? Math.round(alpha * .48f) : alpha);
             canvas.drawLine(head + gap, mid, bounds.right, mid, stroke);
         }
         float length = (head - gap - bounds.left) / scale;
         if (length <= 0) return;
 
         updateHeights();
+        // Fit the entire envelope in the compact lyrics rail, including the round stroke
+        // and a gap from the focus ring. Clamping individual points flattens the peaks.
+        float inset = (bar.isFocused() ? 4f : 1.25f) * scale;
+        float room = (bounds.height() - stroke.getStrokeWidth()) * .5f - inset;
+        float verticalScale = Math.min(scale, Math.max(0f, room) / (QUIET_HEIGHT + HEIGHT_RANGE));
         float span = width / scale;
         // Only the phase travels. Sample the envelope against the entire song width.
         double phase = TAU * positionMs * .00068;
@@ -155,10 +174,10 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
             int a = (int) bin, b = Math.min(BINS - 1, a + 1);
             float height = heights[a] + (heights[b] - heights[a]) * (bin - a);
             float fade = Math.min(1, Math.min(x, length - x) / 5);
-            path.lineTo(bounds.left + x * scale, mid + height * fade * scale * (float) sin);
+            path.lineTo(bounds.left + x * scale, mid + height * fade * verticalScale * (float) sin);
         }
         path.lineTo(head - gap, mid);
-        stroke.setColor(0xfff6f8ff);
+        stroke.setColor(accent);
         stroke.setAlpha(alpha);
         canvas.drawPath(path, stroke);
     }

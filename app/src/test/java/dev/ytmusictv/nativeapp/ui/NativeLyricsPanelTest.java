@@ -37,8 +37,8 @@ public class NativeLyricsPanelTest {
             TextView active = (TextView) lines.findViewHolderForAdapterPosition(0).itemView;
             TextView next = (TextView) lines.findViewHolderForAdapterPosition(1).itemView;
             assertEquals(words, active.getText().toString());
-            assertEquals(video ? 15 : 22, active.getTextSize(), 0);
-            assertEquals(video ? 14 : 19, next.getTextSize(), 0);
+            assertEquals(video ? 15 : 29, active.getTextSize(), 0);
+            assertEquals(video ? 14 : 23, next.getTextSize(), 0);
             assertTrue(active.getLineCount() > 1);
             assertTrue(active.getBottom() <= lines.getHeight());
             assertEquals(0, active.getLayout().getEllipsisCount(active.getLineCount() - 1));

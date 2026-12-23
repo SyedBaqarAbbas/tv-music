@@ -214,11 +214,18 @@ public class PlaylistEditorTest {
         var mix = library.save(null, "Mix", List.of(song, video, song));
         showPlaylists();
         assertEquals(2, list().getAdapter().getItemCount());
+        View openButton = row(1, "actions");
+        assertEquals(ViewGroup.LayoutParams.WRAP_CONTENT, openButton.getLayoutParams().width);
+        assertEquals(34, openButton.getHeight());
         View open = row(1, "main");
+        assertFalse(open.isLongClickable());
         assertTrue(open.requestFocusFromTouch());
         open.performClick();
         settle();
         assertEquals(3, list().getAdapter().getItemCount());
+        assertEquals(36, row(2, "actions").getWidth());
+        assertEquals(36, row(2, "actions").getHeight());
+        assertTrue(row(2, "main").isLongClickable());
         row(2, "actions").performClick();
         click("Move up");
         settle();

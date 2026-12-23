@@ -1,7 +1,6 @@
 package dev.ytmusictv.nativeapp.ui;
 
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -31,6 +30,7 @@ final class AccountPage {
     final LinearLayout root;
     final Button signIn;
     private final Context context;
+    private final TvTheme theme;
     private final NativeArtworkView.Loader covers;
     private final Consumer<Action> action;
     private final Consumer<NativeTrack> play, options;
@@ -44,6 +44,7 @@ final class AccountPage {
     AccountPage(Context context, NativeArtworkView.Loader covers, Consumer<Action> action,
             Consumer<NativeTrack> play, Consumer<NativeTrack> options) {
         this.context = context;
+        theme = NativeUi.theme(context);
         this.covers = covers;
         this.action = action;
         this.play = play;
@@ -52,20 +53,21 @@ final class AccountPage {
         LinearLayout header = row();
         header.addView(heading("Account", 22), fill());
         Button home = button("Home", R.drawable.ic_home, Action.HOME);
-        NativeUi.chip(home);
-        header.addView(home, box(-2, 30));
+        header.addView(home, box(-2, NativeUi.ACTION_HEIGHT));
         root.addView(header, box(-1, 40));
         space(root, 0, 10);
 
         LinearLayout banner = row();
         GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xff151b2b, 0xff172541, 0xff25438a});
+                new int[]{theme.panel, theme.card, theme.glow});
         background.setCornerRadius(dp(14));
         banner.setBackground(background);
+        if (theme == TvTheme.DYNAMIC) CoverControls.bind(banner, palette ->
+                background.setColors(new int[]{palette.panel, palette.card, palette.tint}));
         banner.setClipToOutline(true);
         banner.setPadding(dp(24), 0, 0, 0);
         FrameLayout avatar = new FrameLayout(context);
-        avatar.setBackground(NativeUi.shape(context, 0xff263b61, 60, 0xff4c628b));
+        NativeUi.surface(avatar, theme.card, 60, theme.border);
         guest = icon(R.drawable.ic_account);
         avatar.addView(guest, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
         photo = new NativeArtworkView(context, covers, 208, 60);
@@ -78,24 +80,21 @@ final class AccountPage {
         dot = new View(context);
         badge.addView(dot, box(7, 7));
         space(badge, 7, 0);
-        status = NativeUi.line(context, "", 12, 0xffcddafa);
+        status = NativeUi.line(context, "", 12, theme.ink);
         badge.addView(status, fill());
         identity.addView(badge, box(-1, 18));
         title = heading("", 26);
         identity.addView(title, box(-1, 37));
-        detail = NativeUi.line(context, "", 13, 0xffbfcae2);
+        detail = NativeUi.line(context, "", 13, theme.muted);
         identity.addView(detail, box(-1, 20));
         space(identity, 0, 14);
         LinearLayout actions = row();
         signIn = button("Sign in", R.drawable.ic_account, Action.SIGN_IN);
-        NativeUi.focusable(signIn, 0xfff1f5ff, 0xffffffff, 22, 0);
-        signIn.setTextColor(0xff111521);
-        signIn.setCompoundDrawableTintList(ColorStateList.valueOf(0xff111521));
-        actions.addView(signIn, box(-2, 36));
+        NativeUi.primary(signIn);
+        actions.addView(signIn, box(-2, NativeUi.ACTION_HEIGHT));
         space(actions, 10, 0);
         refresh = button("Refresh library", R.drawable.ic_refresh, Action.REFRESH);
-        NativeUi.focusable(refresh, 0x1affffff, 0xff293f6a, 22, 0x44ffffff);
-        actions.addView(refresh, box(-2, 36));
+        actions.addView(refresh, box(-2, NativeUi.ACTION_HEIGHT));
         signIn.setNextFocusUpId(home.getId());
         refresh.setNextFocusUpId(home.getId());
         home.setNextFocusDownId(refresh.getId());
@@ -115,14 +114,13 @@ final class AccountPage {
         likedTitle = heading("Liked songs", 16);
         likedHeader.addView(likedTitle, fill());
         viewAll = button("View all", R.drawable.ic_expand, Action.LIBRARY);
-        NativeUi.chip(viewAll);
-        likedHeader.addView(viewAll, box(-2, 28));
+        likedHeader.addView(viewAll, box(-2, NativeUi.ACTION_HEIGHT));
         likes.addView(likedHeader, box(-1, 42));
         for (int i = 0; i < songs.length; i++) {
             songs[i] = new SongRow();
             likes.addView(songs[i].view, box(-1, 46));
         }
-        hint = NativeUi.text(context, "", 13, 0xffb0b3be);
+        hint = NativeUi.text(context, "", 13, theme.muted);
         hint.setMaxLines(3);
         likes.addView(hint, box(-1, 66));
         find = button("Find music", R.drawable.ic_search, Action.SEARCH);
@@ -149,8 +147,8 @@ final class AccountPage {
         String name = signedIn && profile != null ? profile.name : "";
         String handle = signedIn && profile != null ? profile.handle : "";
         String portrait = signedIn && profile != null ? profile.photo : "";
-        dot.setBackground(NativeUi.shape(context, signedIn ? 0xff6ce4b4 : offline || state == State.EXPIRED
-                ? 0xffffbf78 : 0xff9fbfff, 4, 0));
+        NativeUi.surface(dot, signedIn ? 0xff6ce4b4 : offline || state == State.EXPIRED
+                ? 0xffffbf78 : theme.accent, 4, 0);
         photo.load(portrait);
         photo.setVisibility(portrait.isEmpty() ? View.GONE : View.VISIBLE);
         guest.setVisibility(portrait.isEmpty() ? View.VISIBLE : View.GONE);
@@ -191,10 +189,10 @@ final class AccountPage {
     private final class SongRow {
         final LinearLayout view = row();
         final NativeArtworkView cover = new NativeArtworkView(context, covers, 96, 5);
-        final TextView name = heading("", 13), artist = NativeUi.line(context, "", 11, 0xffb0b3be);
+        final TextView name = heading("", 13), artist = NativeUi.line(context, "", 11, theme.muted);
         NativeTrack track;
         SongRow() {
-            NativeUi.focusable(view, 0, NativeUi.TINT, 9, 0);
+            NativeUi.focusable(view, 0, theme.tint, 9, 0);
             view.setPadding(dp(6), 0, dp(10), 0);
             view.addView(cover, box(34, 34));
             space(view, 11, 0);
@@ -225,10 +223,10 @@ final class AccountPage {
     private View shortcut(int drawable, String title, String subtitle, Action target) {
         LinearLayout view = row();
         view.setPadding(dp(14), 0, dp(12), 0);
-        NativeUi.focusable(view, NativeUi.PANEL, NativeUi.TINT, 11, NativeUi.LINE);
+        NativeUi.focusable(view, theme.panel, theme.tint, 11, theme.line);
         view.addView(icon(drawable), box(21, 21));
         space(view, 12, 0);
-        view.addView(labels(heading(title, 14), NativeUi.line(context, subtitle, 11, 0xffb0b3be)), fill());
+        view.addView(labels(heading(title, 14), NativeUi.line(context, subtitle, 11, theme.muted)), fill());
         view.addView(icon(R.drawable.ic_expand), box(16, 16));
         view.setOnClickListener(v -> action.accept(target));
         return view;
@@ -260,7 +258,7 @@ final class AccountPage {
     }
     private void space(LinearLayout parent, int w, int h) { parent.addView(new View(context), box(w, h)); }
     private TextView heading(String title, int size) {
-        TextView label = NativeUi.line(context, title, size, NativeUi.INK);
+        TextView label = NativeUi.line(context, title, size, theme.ink);
         NativeUi.heading(label);
         return label;
     }

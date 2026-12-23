@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Music for TV · Design preview</title>
+  <link rel="stylesheet" href="study.css">
+  <link rel="stylesheet" href="tv.css">
+  <link rel="stylesheet" href="current.css">
+  <link rel="stylesheet" href="builder.css">
+  <script defer src="screens.js"></script>
+  <script defer src="builder.js"></script>
+  <script defer src="study.js"></script>
+</head>
+<body>
+  <header>
+    <h1><span data-icon="mark"></span>Music for TV <span>Design preview</span></h1>
+    <div class="segment" role="group" aria-label="Screen" id="screens">
+      <button data-screen="home">Home</button>
+      <button data-screen="player">Now Playing</button>
+      <button data-screen="lyrics">Lyrics</button>
+    </div>
+    <div class="tools">
+      <button id="type" aria-haspopup="dialog" aria-controls="typography" title="Typography (T to cycle fonts)">
+        <b>Aa</b><span id="family">Space Grotesk</span><span data-icon="right"></span>
+      </button>
+      <div class="art-picker">
+        <button data-icon="left" id="prev" aria-label="Previous cover" title="Previous cover"></button>
+        <img id="sample" width="28" height="28" alt="">
+        <button data-icon="right" id="next" aria-label="Next cover" title="Next cover (A)"></button>
+      </div>
+      <button data-icon="expand" id="full" aria-label="Full screen" title="Full screen (F)"></button>
+      <button data-icon="help" id="help" aria-label="About this study" title="About this study (?)"></button>
+    </div>
+  </header>
+  <main aria-label="TV previews" id="gallery"></main>
+  <footer>
+    <div class="segment" role="group" aria-label="Layout">
+      <button data-layout="current">Current layout</button>
+      <button data-layout="refined">Refined</button>
+    </div>
+    <div id="palettes" role="group" aria-label="Color palette">
+      <button data-palette="jade"><i></i>Jade</button>
+      <button data-palette="iris"><i></i>Iris</button>
+      <button data-palette="ember"><i></i>Ember</button>
+      <button data-palette="custom" id="custom" aria-haspopup="dialog" aria-controls="saved" hidden><i></i>Custom ▾</button>
+      <button id="customize" aria-haspopup="dialog" aria-controls="builder" title="Theme builder (C)"><span></span>Customize</button>
+      <button id="compare"><span data-icon="grid"></span>Compare</button>
+    </div>
+    <button id="before" aria-keyshortcuts="B">Show original <kbd>B</kbd></button>
+  </footer>
+  <div id="status" role="status"></div>
+  <div id="storage-note" role="status" hidden>Browser storage is unavailable. Changes last until you reload.</div>
+  <dialog id="saved" aria-labelledby="saved-heading">
+    <form method="dialog"><button data-icon="close" aria-label="Close"></button></form>
+    <h2 id="saved-heading">Saved themes</h2>
+    <div id="saved-list"></div>
+  </dialog>
+  <dialog id="builder" aria-labelledby="builder-title">
+    <section id="live">
+      <div class="segment" role="group" aria-label="Preview screen">
+        <button data-view="home">Home</button>
+        <button data-view="player">Now Playing</button>
+        <button data-view="lyrics">Lyrics</button>
+      </div>
+      <div id="example" data-palette="custom"></div>
+    </section>
+    <form id="editor">
+      <div class="editor-heading">
+        <h2 id="builder-title">Theme builder</h2>
+        <button type="button" id="dismiss" data-icon="close" aria-label="Cancel changes"></button>
+      </div>
+      <p>Select a swatch. Use the wheel and brightness slider, or enter a hex code.</p>
+      <div class="picker">
+        <div id="wheel" role="group" tabindex="0" aria-label="Color wheel. Left and right adjust hue. Up and down adjust saturation.">
+          <i></i>
+        </div>
+        <input id="brightness" type="range" min="0" max="100" step="0.1" aria-label="Brightness" title="Brightness">
+      </div>
+      <div id="fields"></div>
+      <div id="color-hint" role="status"></div>
+      <label class="name-field">Theme name
+        <input id="theme-name" maxlength="28" autocomplete="off" required>
+      </label>
+      <label id="update-choice" hidden><input id="update-existing" type="checkbox"> Update <span></span></label>
+      <div class="editor-actions">
+        <button type="button" id="reset-colors">Reset</button>
+        <button type="button" id="cancel-colors">Cancel</button>
+        <button type="submit" id="save-colors">Save theme</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="typography" aria-labelledby="type-heading">
+    <form method="dialog"><button data-icon="close" aria-label="Close"></button></form>
+    <h2 id="type-heading">Typography</h2>
+    <p>Choose a face for song titles and lyrics. Controls, credits and timestamps stay in Inter.</p>
+    <div id="faces" role="group" aria-label="Title and lyric font">
+      <button data-face="space" aria-label="Space Grotesk"></button>
+      <button data-face="inter" aria-label="Inter"></button>
+      <button data-face="fraunces" aria-label="Fraunces"></button>
+    </div>
+    <div class="sizes">
+      <h3>Type size</h3>
+      <div class="segment" role="group" aria-label="Type size">
+        <button data-scale="current">Current</button>
+        <button data-scale="large">Larger</button>
+      </div>
+    </div>
+    <div id="scale-preview">
+      <div><span>Featured song</span><b>18 → 48</b></div>
+      <div><span>Now Playing</span><b>32 → 55</b></div>
+      <div><span>Active lyric</span><b>22 → 33</b></div>
+      <div><span>Library title</span><b>12 → 15</b></div>
+    </div>
+    <p>Sizes use the TV’s 960 × 540 layout. Long titles scale down to fit. Select a font or size to try it on the refined layout.</p>
+  </dialog>
+  <dialog id="guide" aria-labelledby="about">
+    <form method="dialog"><button data-icon="close" aria-label="Close"></button></form>
+    <h2 id="about">Music for TV</h2>
+    <p>These silent previews start with Jade and Space Grotesk. Compare shows the three presets alongside your custom theme or the original Android layout.</p>
+    <p>Customize starts from the selected theme. Give each new theme a name and choose Custom to reopen it. Check Update to change the selected copy. Themes stay in this browser.</p>
+    <p>Choose <b>Current layout</b> to isolate the color change. Switch to <b>Refined</b> to see the same palette with more room for the music. Select a preview to enlarge it.</p>
+    <dl>
+      <dt>← →</dt><dd>Change palette</dd>
+      <dt>↑ ↓</dt><dd>Switch screens</dd>
+      <dt>1 – 3</dt><dd>Jade, Iris or Ember</dd>
+      <dt>C</dt><dd>Customize colors</dd>
+      <dt>G</dt><dd>Compare themes</dd>
+      <dt>T</dt><dd>Cycle title and lyric fonts</dd>
+      <dt>S</dt><dd>Switch between current and larger type</dd>
+      <dt>B</dt><dd>Toggle the original design</dd>
+      <dt>L</dt><dd>Switch layouts</dd>
+      <dt>A</dt><dd>Try another cover</dd>
+      <dt>F</dt><dd>Enter or leave full screen</dd>
+      <dt>Esc</dt><dd>Go back</dd>
+    </dl>
+  </dialog>
+</body>
+</html>

@@ -6,9 +6,34 @@
 
 1. Open **Home → Find music**. Type a title or artist and choose **Search**. To speak instead, choose **Voice** and allow microphone access when asked.
 2. Choose **Songs** for a recording or **Videos** for a music video or live performance. Changing filters keeps your search. Select **Show more** for more matches.
-3. Move the blue outline to a result and press **OK** to play. To keep listening to the current song, hold **OK** on the result and choose **Play next** or **Add to queue**.
+3. Move the focus ring to a result and press **OK** to play. To keep listening to the current song, hold **OK** on the result and choose **Play next** or **Add to queue**.
 
-Press **Back** to return to your results. Music continues while you browse. **Menu** expands or collapses the sidebar. If you leave the app, playback pauses unless you turn on **Preferences → Background playback**.
+Press **Back** to return to your results. Music continues while you browse. **Menu** opens the sidebar in Sleek and changes its width in Classic. If you leave the app, playback pauses unless you turn on **Preferences → Background playback**.
+
+With a song loaded, hold **OK** on a control such as **Open player** or **Shuffle** to pause or resume without leaving the page. A short press still selects the control. Holding **OK** on a song or the heart opens its actions. The playback shortcut stays off while you type or move a queue entry.
+
+## Switch to Sleek
+
+Open **Preferences → Appearance → Layout**, select **Sleek**, then choose **Apply**. The layout works with every theme and display font. Choose **Classic** in the same place to restore the original layout.
+
+- **Library** in the top bar or **Menu** on the remote opens the full sidebar. It includes Preferences, Playlists, Favourites and Resume saved queue. **Back** closes it.
+- Use **Open player** on Home to return to the current track. Hold **OK** on a cover for song actions.
+- In the player, press **Up** from Play to reach the waveform. Go up again to browse the artist or album. Press **Down** from Play for Lyrics, Video and More.
+- In lyrics, move right to browse lines. Focus the lyrics heading to show Follow and Retry. Press **Down** from the playback buttons to reveal the player shortcuts, or **Back** to close lyrics.
+
+## Change the theme and text
+
+Open **Preferences → Appearance**. The TV starts with **Jade**, **Space Grotesk** and **Large** text. Choose **Theme** to try Iris, Ember or a saved palette. Choose **Display font** for Space Grotesk, Inter or Fraunces. **Text size** switches between Standard and Large. Controls and timestamps use Inter.
+
+The dot beside each theme shows its accent color. Choose **Theme → Dynamic · Album art → Apply** to use the current cover across the app. As songs change, the background and controls on Home, Queue and other pages fade to the new color, along with the player and waveform. Missing or monochrome artwork uses soft blue. Choose any other theme to return to fixed colors.
+
+To make a custom theme, start with a fixed palette and highlight one of its five colors.
+
+- Press **OK** on the color to enter a three- or six-digit hex code, such as `#76E5BE`.
+- To use the wheel, move right and press **OK**. Left and right change hue. Up and down change saturation. Press **OK** or **Back** to leave the wheel, then move down to adjust brightness.
+- Check the preview and contrast warning. Choose **Save as new…**, give the theme a name and select **Save and apply**. **Update theme** changes only the selected custom theme.
+
+Use **Apply** to switch themes or change typography. The TV remembers the font and size when you change palettes. Themes stay on this TV. Deleting the active custom theme switches back to Jade.
 
 ## Save music on this TV
 
@@ -36,7 +61,7 @@ To see your likes, open **Account → Sign in**. Use the arrows to move the curs
 - **Reorder** with the arrows next to a song. For a longer move, choose **••• → Move**, press Up or Down, then **OK** to save or **Back** to cancel.
 - **Reverse** flips the order of upcoming songs. The current song stays in place.
 - **Remove** takes out one copy. **Clear** removes all upcoming songs. **Undo** restores the most recent removal or clear for 15 seconds.
-- After a restart, choose **Home → Resume saved queue** and press **Play** if playback is paused.
+- After a restart, choose **Home → Resume saved queue** in Classic or **Library → Resume saved queue** in Sleek. Press **Play** if playback is paused.
 
 Editing the queue leaves saved playlists alone. To change a saved list, open **Playlists**, select the list and hold **OK** on a song to move or remove that copy. **Rename** and **Delete** apply to the whole list. If a [connected phone](phone-remote.md) changed it, choose **Refresh** before editing.
 
@@ -44,9 +69,9 @@ Editing the queue leaves saved playlists alone. To change a saved list, open **P
 
 | Action | Remote control |
 | --- | --- |
-| Seek | Press Down from the playback buttons, then Left or Right to skip ten seconds. |
+| Seek | From the playback buttons press Down in Classic or Up in Sleek, then Left or Right to skip ten seconds. |
 | Browse the album or artist | Move Up from the playback controls to the album or artist name and press **OK**. Some recordings have no album link. |
-| Follow lyrics | Choose **Lyrics**. Select a timed line to jump to it. After scrolling manually, select **Follow off** to turn automatic scrolling back on. |
+| Follow lyrics | Choose **Lyrics** or press **Info**. Press **Info** again to close lyrics. Select a timed line to jump to it. After scrolling manually, select **Follow off** to turn automatic scrolling back on. |
 | Change playback mode | Choose **Video** or **Audio**. This keeps your place in the same recording. For a different edit, use **Search → Videos**. |
 | Exit full screen | Press **Back** to hide visible controls, then **Back** again to leave full screen. |
 | Repeat a song | Select **Repeat** to cycle through off, one song and the whole queue. |

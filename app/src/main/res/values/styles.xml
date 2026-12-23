@@ -2,22 +2,22 @@
 <resources>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">@font/inter</item>
-        <item name="android:colorAccent">#226DF1</item>
+        <item name="android:colorAccent">#76E5BE</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#080709</item>
+        <item name="android:windowBackground">#051A1B</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:navigationBarColor">#080709</item>
-        <item name="android:statusBarColor">#080709</item>
-        <item name="android:textColorPrimary">#EEEEEE</item>
-        <item name="android:textColorSecondary">#999999</item>
+        <item name="android:navigationBarColor">#051A1B</item>
+        <item name="android:statusBarColor">#051A1B</item>
+        <item name="android:textColorPrimary">#F0FFFA</item>
+        <item name="android:textColorSecondary">#B2D4CE</item>
     </style>
     <style name="AppDialogTheme" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:fontFamily">@font/inter</item>
-        <item name="android:colorAccent">#226DF1</item>
+        <item name="android:colorAccent">#76E5BE</item>
         <item name="android:windowBackground">@drawable/dialog_panel</item>
-        <item name="android:colorBackground">#101012</item>
-        <item name="android:textColorPrimary">#EEEEEE</item>
-        <item name="android:textColorSecondary">#999999</item>
+        <item name="android:colorBackground">#0B2526</item>
+        <item name="android:textColorPrimary">#F0FFFA</item>
+        <item name="android:textColorSecondary">#B2D4CE</item>
         <item name="android:windowMinWidthMajor">45%</item>
         <item name="android:windowMinWidthMinor">45%</item>
     </style>

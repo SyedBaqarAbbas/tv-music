@@ -13,14 +13,22 @@ final class LyricHighlight {
     private final List<LyricWords.Word> words;
     private long elapsed = -1;
     private boolean motion;
+    private final TvTheme theme;
+    private int accent;
+    private final int upcoming;
 
-    LyricHighlight(String line, long duration) {
+    LyricHighlight(String line, long duration, TvTheme theme, boolean sleek) {
+        this.theme = theme;
+        accent = theme.accent;
+        upcoming = sleek ? theme.ink : theme.muted;
         text = new SpannableString(line);
         words = LyricWords.estimate(line, duration);
         for (LyricWords.Word word : words) {
             text.setSpan(new Highlight(word), word.from, word.to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
     }
+
+    void setAccent(int color) { accent = color; }
 
     boolean update(long position, boolean animate) {
         if (words.isEmpty()) return false;
@@ -43,19 +51,19 @@ final class LyricHighlight {
         @Override public void updateDrawState(TextPaint paint) {
             float progress = word.progress(elapsed);
             if (progress >= 1f || !motion) {
-                paint.setColor(elapsed >= word.start ? NativeUi.INK : NativeUi.MUTED);
+                paint.setColor(elapsed >= word.start ? accent : upcoming);
                 return;
             }
 
             // Fast attack followed by a softer return to the sung line's resting color.
             float rise = smooth(progress / .32f);
             float pulse = rise * smooth((1f - progress) / .62f);
-            int level = Math.round(153 + 85 * rise + 17 * pulse);
-            paint.setColor(Color.rgb(level, level, level));
+            int resting = TvTheme.blend(upcoming, accent, rise);
+            paint.setColor(TvTheme.blend(resting, theme.ink, pulse));
             if (pulse > 0) {
                 paint.baselineShift -= Math.round(.14f * paint.getTextSize() * pulse);
                 paint.setShadowLayer(.32f * paint.getTextSize(), 0, 0,
-                        Color.argb(Math.round(155 * pulse), 185, 218, 255));
+                        Color.argb(Math.round(155 * pulse), Color.red(accent), Color.green(accent), Color.blue(accent)));
             }
         }
     }
