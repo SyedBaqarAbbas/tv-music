@@ -6,6 +6,7 @@ on:
     paths:
       - 'site/**'
       - 'dev/color-study/fonts/**'
+      - 'tests/fixtures/tv-preview/covers/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 

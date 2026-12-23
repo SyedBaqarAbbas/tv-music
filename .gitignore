@@ -22,3 +22,6 @@ __pycache__/
 # Owner-provisioned TV identity and private remote settings
 phone-remote.properties
 phone-remote.p12
+
+# Generated GitHub Pages guide
+/_site/
