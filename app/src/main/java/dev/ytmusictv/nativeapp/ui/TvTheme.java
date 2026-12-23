@@ -26,6 +26,8 @@ final class TvTheme {
             0xfffaf9ff, 0xffc2c1d9, 0xff18192d, 0xff27283f, 0xff1a1334);
     static final TvTheme EMBER = new TvTheme("Ember", 0xffffb577, 0xff190f11, 0xff803c2c,
             0xfffff5e9, 0xffddc3b6, 0xff27191a, 0xff402824, 0xff301707);
+    static final TvTheme DYNAMIC = new TvTheme("Dynamic", CoverColors.FALLBACK, CoverColors.BACKGROUND, 0xff2f3a53,
+            0xfff8faff, 0xffc5cddd, 0xff171b24, 0xff282d3b, CoverColors.BACKGROUND);
 
     final String name;
     final int accent, bg, glow, ink, muted, panel, card, onAccent;
@@ -57,7 +59,7 @@ final class TvTheme {
 
     int[] roles() { return new int[]{accent, bg, glow, ink, muted}; }
 
-    boolean builtIn() { return this == JADE || this == IRIS || this == EMBER; }
+    boolean builtIn() { return this == JADE || this == IRIS || this == EMBER || this == DYNAMIC; }
 
     GradientDrawable backdrop(int radius) {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{glow, bg});

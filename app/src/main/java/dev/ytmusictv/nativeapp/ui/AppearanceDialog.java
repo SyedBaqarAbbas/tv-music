@@ -40,7 +40,8 @@ final class AppearanceDialog extends Dialog {
     private int[] colors;
     private int role;
     private Button theme, layout, font, size, delete, apply, save;
-    private LinearLayout sample;
+    private LinearLayout sample, editor, dynamic;
+    private CoverBackdrop preview;
     private View cover, label;
     private TextView title, credit, caption, hint, contrast, level, layoutHint;
     private ColorWheel wheel;
@@ -66,7 +67,10 @@ final class AppearanceDialog extends Dialog {
         page.addView(body, box(-1, 386));
         body.addView(preferences(), box(344, -1));
         body.addView(new View(context), box(40, -1));
-        body.addView(editor(), box(500, -1));
+        editor = editor();
+        body.addView(editor, box(500, -1));
+        dynamic = albumPreview();
+        body.addView(dynamic, box(500, -1));
         LinearLayout actions = row();
         page.addView(actions, box(-1, 62));
         delete = button("Delete theme", this::confirmDelete);
@@ -135,6 +139,28 @@ final class AppearanceDialog extends Dialog {
         layoutHint = text("", 11, UI.muted);
         left.addView(layoutHint, box(-1, 32));
         return left;
+    }
+
+    private LinearLayout albumPreview() {
+        LinearLayout right = column();
+        TextView heading = text("Colors from album art", 18, UI.ink);
+        NativeUi.heading(heading);
+        right.addView(heading, box(-1, 40));
+        right.addView(text("The background and player controls follow each cover.", 15, UI.ink), box(-1, 36));
+        right.addView(text("Missing or monochrome artwork uses soft blue.", 13, UI.muted), box(-1, 30));
+        right.addView(text("Preview a color change", 14, UI.muted), box(-1, 58));
+        int[] colors = {0xffdc1934, 0xff3348e0, 0xffe7a12d};
+        String[] labels = {"Crimson", "Indigo", "Amber"};
+        for (int i = 0; i < colors.length; i++) {
+            int color = colors[i];
+            Button example = selector(() -> preview.transitionTo(color));
+            example.setText(labels[i]);
+            swatch(example, color);
+            LinearLayout.LayoutParams bounds = box(-1, 48);
+            bounds.bottomMargin = dp(8);
+            right.addView(example, bounds);
+        }
+        return right;
     }
 
     private LinearLayout editor() {
@@ -209,12 +235,20 @@ final class AppearanceDialog extends Dialog {
     }
 
     @Override public void dismiss() {
+        if (preview != null) preview.finish();
         if (popup != null) popup.dismiss();
         super.dismiss();
     }
 
     private void select(TvTheme palette) {
+        if (preview != null) preview.finish();
         selected = palette;
+        boolean fromAlbum = palette == TvTheme.DYNAMIC;
+        editor.setVisibility(fromAlbum ? View.GONE : View.VISIBLE);
+        dynamic.setVisibility(fromAlbum ? View.VISIBLE : View.GONE);
+        save.setVisibility(fromAlbum ? View.GONE : View.VISIBLE);
+        sample.setClipToOutline(fromAlbum);
+        preview = fromAlbum ? new CoverBackdrop(accent -> tintPreview(accent, palette.glow)) : null;
         colors = selected.roles();
         setRole(role);
     }
@@ -234,25 +268,31 @@ final class AppearanceDialog extends Dialog {
 
     private boolean edited() { return !Arrays.equals(colors, selected.roles()); }
 
+    private void tintPreview(int accent, int glow) {
+        GradientDrawable art = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{accent, glow});
+        art.setCornerRadius(dp(8));
+        cover.setBackground(art);
+        label.setBackground(NativeUi.shape(context, accent, 30, 0));
+        caption.setTextColor(accent);
+        caption.setCompoundDrawableTintList(ColorStateList.valueOf(accent));
+    }
+
     private void refresh() {
         boolean draft = edited();
         TvTheme t = draft ? TvTheme.custom("", colors) : selected;
-        theme.setText(selected.name);
+        theme.setText(themeLabel(selected));
         layout.setText(sleek ? "Sleek" : "Classic");
         layoutHint.setText(sleek ? "Library or Menu opens the hidden sidebar." : "Menu expands or collapses the sidebar.");
         swatch(theme, selected.accent);
         font.setText(face.label);
         NativeUi.weight(font, face.resource, 600);
         size.setText(large ? "Large" : "Standard");
-        GradientDrawable backdrop = t.backdrop(dp(248));
-        backdrop.setCornerRadius(dp(15));
-        sample.setBackground(backdrop);
-        GradientDrawable art = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{t.accent, t.glow});
-        art.setCornerRadius(dp(8));
-        cover.setBackground(art);
-        label.setBackground(NativeUi.shape(context, t.accent, 30, 0));
-        caption.setTextColor(t.accent);
-        caption.setCompoundDrawableTintList(ColorStateList.valueOf(t.accent));
+        if (preview == null || sample.getBackground() != preview) {
+            GradientDrawable backdrop = preview == null ? t.backdrop(dp(248)) : preview;
+            backdrop.setCornerRadius(dp(15));
+            sample.setBackground(backdrop);
+            tintPreview(t.accent, t.glow);
+        }
         title.setTextColor(t.ink);
         NativeUi.weight(title, face.resource, 660);
         title.setLetterSpacing(-.03f);
@@ -318,7 +358,8 @@ final class AppearanceDialog extends Dialog {
 
     private void confirmDelete() {
         LinearLayout panel = panel("Delete “" + selected.name + "”?");
-        boolean active = store.active().name.equals(selected.name);
+        TvTheme current = store.active();
+        boolean active = !current.builtIn() && current.name.equals(selected.name);
         panel.addView(text(active ? "The TV will switch back to Jade." : "This cannot be undone.", 13, UI.muted), box(-1, 38));
         LinearLayout row = row();
         Button cancel = button("Cancel", () -> popup.dismiss());
@@ -333,6 +374,10 @@ final class AppearanceDialog extends Dialog {
         showPopup(panel, cancel);
     }
 
+    private String themeLabel(TvTheme t) {
+        return t == TvTheme.DYNAMIC ? "Dynamic · Album art" : t.name;
+    }
+
     private void chooseTheme() {
         LinearLayout panel = panel("Choose a theme");
         LinearLayout items = column();
@@ -340,11 +385,12 @@ final class AppearanceDialog extends Dialog {
         scroll.addView(items);
         Button focus = null;
         List<TvTheme> themes = store.themes();
+        themes.add(3, TvTheme.DYNAMIC);
         for (TvTheme t : themes) {
             Button item = selector(() -> { popup.dismiss(); select(t); });
-            item.setText(t.name);
+            item.setText(themeLabel(t));
             swatch(item, t.accent);
-            if (t.name.equals(selected.name)) {
+            if (t.builtIn() == selected.builtIn() && t.name.equals(selected.name)) {
                 item.setSelected(true);
                 focus = item;
             }

@@ -37,6 +37,8 @@ final class ThemeStore {
     }
 
     TvTheme active() {
+        // Dynamic is a mode. A saved custom palette may already have the same name.
+        if (prefs.getBoolean("albumColors", false)) return TvTheme.DYNAMIC;
         String name = prefs.getString("palette", "");
         for (TvTheme theme : themes()) if (theme.name.equals(name)) return theme;
         return TvTheme.JADE;
@@ -58,7 +60,9 @@ final class ThemeStore {
     }
 
     private SharedPreferences.Editor selection(TvTheme theme, TvTheme.Face face, boolean large) {
-        return prefs.edit().putString("palette", theme.name).putString("face", face.name()).putBoolean("large", large);
+        SharedPreferences.Editor edit = prefs.edit().putString("face", face.name()).putBoolean("large", large)
+                .putBoolean("albumColors", theme == TvTheme.DYNAMIC);
+        return theme == TvTheme.DYNAMIC ? edit.remove("palette") : edit.putString("palette", theme.name);
     }
 
     void save(String name, int[] roles, TvTheme.Face face, boolean large, TvTheme updating) {

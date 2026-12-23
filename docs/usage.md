@@ -23,7 +23,9 @@ Open **Preferences → Appearance → Layout**, select **Sleek**, then choose **
 
 Open **Preferences → Appearance**. The TV starts with **Jade**, **Space Grotesk** and **Large** text. Choose **Theme** to try Iris, Ember or a saved palette. Choose **Display font** for Space Grotesk, Inter or Fraunces. **Text size** switches between Standard and Large. Controls and timestamps use Inter.
 
-To make a custom theme, start with a palette and highlight one of its five colors.
+Choose **Theme → Dynamic · Album art → Apply** to match the player to each song. The background, waveform and playback controls fade to a color from the cover. Missing or monochrome artwork uses soft blue. Choose any other theme to return to fixed colors.
+
+To make a custom theme, start with a fixed palette and highlight one of its five colors.
 
 - Press **OK** on the color to enter a three- or six-digit hex code, such as `#76E5BE`.
 - To use the wheel, move right and press **OK**. Left and right change hue. Up and down change saturation. Press **OK** or **Back** to leave the wheel, then move down to adjust brightness.

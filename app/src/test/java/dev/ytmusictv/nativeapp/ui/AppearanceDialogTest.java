@@ -133,6 +133,23 @@ public class AppearanceDialogTest {
         assertEquals(3, applied);
     }
 
+    @Test public void dynamicColorsArePreviewedBeforeApplyingAndStaticThemesRemainAvailable() {
+        click("Jade");
+        click("Dynamic · Album art");
+        click("Crimson");
+        assertFalse(lookup("Save as new…").isShown());
+        assertFalse(lookup("Custom colors").isShown());
+        assertSame(TvTheme.JADE, store.active());
+        click("Apply");
+        assertSame(TvTheme.DYNAMIC, store.active());
+        open();
+        click("Dynamic · Album art");
+        click("Iris");
+        assertTrue(lookup("Custom colors").isShown());
+        click("Apply");
+        assertSame(TvTheme.IRIS, store.active());
+    }
+
     @Test public void layoutIsOptInAndIndependentOfPalette() {
         assertFalse(store.sleek());
         click("Classic");

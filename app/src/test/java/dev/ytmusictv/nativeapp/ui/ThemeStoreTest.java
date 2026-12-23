@@ -45,6 +45,17 @@ public class ThemeStoreTest {
         assertArrayEquals(TvTheme.IRIS.roles(), new ThemeStore(context).active().roles());
     }
 
+    @Test public void dynamicModeKeepsACustomPaletteWithTheSameName() {
+        store.save("Dynamic", TvTheme.EMBER.roles(), TvTheme.Face.INTER, true, null);
+        TvTheme saved = store.active();
+        assertFalse(saved.builtIn());
+        store.select(TvTheme.DYNAMIC, store.face(), true);
+        assertSame(TvTheme.DYNAMIC, new ThemeStore(context).active());
+        assertEquals(TvTheme.Face.INTER, store.face());
+        store.select(saved, store.face(), true);
+        assertArrayEquals(TvTheme.EMBER.roles(), new ThemeStore(context).active().roles());
+    }
+
     @Test public void brokenSelectionFallsBackAndInvalidColorsAreRejected() {
         context.getSharedPreferences("appearance", 0).edit().putString("palette", "Bad")
                 .putString("custom.Bad", "#ccc,abc,ccc,ddd,orange").apply();
