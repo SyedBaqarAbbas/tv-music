@@ -212,7 +212,9 @@ public final class NativeTvActivity extends Activity {
             try{searchKind=SearchKind.valueOf(state.getString("searchKind","SONGS"));}catch(IllegalArgumentException ignored){}
             resultList.setAdapter(searchKind.tracks()?searchRows:collectionSearchRows);styleSearchFilters();
         }
-        show(state!=null&&state.getBoolean("appearance")?Screen.PREFERENCES:Screen.HOME,false);loadLibrary();
+        show(Screen.HOME,false);
+        if(state!=null&&state.getBoolean("appearance"))show(Screen.PREFERENCES,true);
+        loadLibrary();
     }
     private final NativeArtworkView.Loader covers=new NativeArtworkView.Loader();
     private final EnumMap<Screen,View> pages=new EnumMap<>(Screen.class);

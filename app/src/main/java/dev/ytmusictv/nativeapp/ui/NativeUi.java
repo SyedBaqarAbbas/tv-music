@@ -2,13 +2,14 @@ package dev.ytmusictv.nativeapp.ui;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.StateListDrawable;
-import android.os.Build;
 import android.text.TextUtils;
+import android.util.SparseArray;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -66,10 +67,21 @@ final class NativeUi {
     static void weight(TextView v,int weight){
         weight(v,R.font.inter,weight);
     }
+    // The bundled variable fonts start at different weights. Some TV builds synthesize
+    // bold from that starting face unless the variable axis is explicitly set.
+    private static final SparseArray<SparseArray<Typeface>> fonts=new SparseArray<>();
     static void weight(TextView v,int resource,int weight){
-        Typeface font=v.getResources().getFont(resource);
-        if(Build.VERSION.SDK_INT>=28)v.setTypeface(Typeface.create(font,weight,false));
-        else{v.setTypeface(font);v.setFontVariationSettings("'wght' "+weight);}
+        SparseArray<Typeface> weights=fonts.get(resource);
+        if(weights==null){weights=new SparseArray<>();fonts.put(resource,weights);}
+        Typeface font=weights.get(weight);
+        if(font==null){
+            Paint paint=new Paint();
+            paint.setTypeface(v.getResources().getFont(resource));
+            paint.setFontVariationSettings("'wght' "+weight);
+            font=paint.getTypeface();
+            weights.put(weight,font);
+        }
+        v.setTypeface(font);
     }
     static void display(TextView v,int weight){
         Context c=v.getContext();
