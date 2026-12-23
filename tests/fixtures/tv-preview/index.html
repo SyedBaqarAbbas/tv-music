@@ -113,6 +113,8 @@
             <div class="action-row section-label">
               <button class="chip" data-focusable id="likedTab" aria-pressed="true" onclick="showFavourites(false)">Liked Songs</button>
               <button class="chip" data-focusable id="favouritesTab" aria-pressed="false" onclick="showFavourites(true)">TV Favourites</button>
+              <button class="chip" data-focusable id="followedTab" aria-pressed="false" onclick="showFollowedArtists()">Followed artists</button>
+              <button class="chip" data-focusable id="findArtists" onclick="findArtists()" hidden>Find artists</button>
             </div>
             <div id="favourites" hidden></div>
             <div class="card-grid" id="likedSongs">
@@ -136,6 +138,16 @@
                 <div class="media-title">Dust</div>
                 <div class="media-meta">The Postal Service</div>
               </button>
+            </div>
+            <div id="followedArtists" hidden>
+              <p class="screen-subtitle" id="followedEmpty">Choose Follow on an artist page to save that artist on this TV.</p>
+              <div class="card-grid">
+                <button class="media-card" data-focusable id="followedCard" onclick="navigateTo('artist')" hidden>
+                  <img src="covers/5.jpg" alt="" />
+                  <div class="media-title">The Postal Service</div>
+                  <div class="media-meta">Artist</div>
+                </button>
+              </div>
             </div>
           </section>
 
@@ -162,7 +174,7 @@
             <div class="pills-row">
               <button class="pill active" data-focusable onclick="setSearchFilter(this, 'all')">All</button>
               <button class="pill" data-focusable onclick="setSearchFilter(this, 'songs')">Songs</button>
-              <button class="pill" data-focusable onclick="setSearchFilter(this, 'artists')">Artists</button>
+              <button class="pill" data-focusable id="artistsFilter" onclick="setSearchFilter(this, 'artists')">Artists</button>
               <button class="pill" data-focusable onclick="setSearchFilter(this, 'albums')">Albums</button>
             </div>
 
@@ -204,7 +216,10 @@
                   <p class="screen-subtitle">Alternative · 4 releases</p>
                 </div>
               </div>
-              <button class="btn btn-primary" id="playArtist" data-focusable onclick="playCollection(artistSongs)">Play all</button>
+              <div class="action-row">
+                <button class="btn btn-primary" id="playArtist" data-focusable onclick="playCollection(artistSongs)">Play all</button>
+                <button class="btn" id="followArtist" data-focusable onclick="toggleArtistFollow()">Follow</button>
+              </div>
             </div>
 
             <div class="section-label">Releases</div>
