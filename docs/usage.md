@@ -4,7 +4,7 @@
 
 ## Play a song
 
-1. Open **Home → Find music**. Type a title or artist with the TV keyboard and choose **Search**, or choose **Voice** and allow microphone access when asked.
+1. Open **Home → Find music**. Type a title or artist and choose **Search**. To speak instead, choose **Voice** and allow microphone access when asked.
 2. Choose **Songs** for a recording or **Videos** for a music video or live performance. Changing filters keeps your search. Select **Show more** for more matches.
 3. Move the blue outline to a result and press **OK** to play. To keep listening to the current song, hold **OK** on the result and choose **Play next** or **Add to queue**.
 
@@ -25,9 +25,9 @@ To stop following an artist, open their page and choose **Unfollow**. Following 
 
 ### What the heart means
 
-A filled heart means the song is in TV Favourites, the loaded YouTube Music likes, or both. A short press on the heart normally changes both lists when signed in. If the song is only in your account likes, the app offers a choice. **Hold OK** to change just one list or retry a failed account update.
+A filled heart means the song is a TV favourite, a YouTube Music like, or both. Press **OK** to save or remove it on the TV. When you’re signed in, the same press also likes or unlikes it on YouTube Music. If it’s only in your account likes, the app asks which list to change. Hold **OK** to change just one list or retry a failed account update.
 
-Use **Account → Sign in**, then **Refresh library** to load up to 60 liked songs. Older likes may appear with an empty heart. Signing in later won’t upload favourites saved while signed out.
+To see your likes, open **Account → Sign in**. Use the arrows to move the cursor and **OK** to click. Enter your details only on Google’s page. Back in the app, choose **Refresh library** to load up to 60 liked songs. Older likes may appear with an empty heart. Signing in later won’t upload favourites saved while signed out.
 
 ## Choose what plays next
 
