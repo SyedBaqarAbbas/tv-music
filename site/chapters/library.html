@@ -6,6 +6,42 @@
   <li>Removed the wrong song? Choose <strong>Undo</strong> within 15 seconds. It also works after <strong>Clear</strong> empties the upcoming songs.</li>
 </ul>
 
+<section id="queue-demo" hidden aria-labelledby="practice-title">
+  <div class="queue-bar">
+    <div>
+      <h3 id="practice-title">Practice queue</h3>
+      <small>Sample tracks · No audio</small>
+    </div>
+    <button type="button" class="reset">Reset</button>
+  </div>
+  <div class="playing">
+    <img src="assets/2.jpg" alt="" loading="lazy">
+    <span><b>Wildfire</b><small>Eden Row</small></span>
+    <span class="now"><svg aria-hidden="true"><use href="#i-player"/></svg>Now playing</span>
+  </div>
+  <div class="queue-bar">
+    <b>Up next</b>
+    <button type="button" class="reverse">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V4L2 9m5-5 5 5m5-5v16l-5-5m5 5 5-5"/></svg>
+      Reverse
+    </button>
+  </div>
+  <ol aria-label="Upcoming songs">
+    <li><img src="assets/5.jpg" alt="" loading="lazy"><span><b>Time After Time</b><small>Aster</small></span></li>
+    <li><img src="assets/6.jpg" alt="" loading="lazy"><span><b>Daylight</b><small>Briar</small></span></li>
+    <li><img src="assets/1.jpg" alt="" loading="lazy"><span><b>Sunrise</b><small>Arc</small></span></li>
+  </ol>
+  <template>
+    <div class="queue-actions">
+      <button type="button" class="up"><svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
+      <button type="button" class="down"><svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
+      <button type="button" class="remove"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+  </template>
+  <small class="empty" hidden>No songs left. Choose Reset to try again.</small>
+  <span role="status"></span>
+</section>
+
 <h2 id="playlists">Keep the mix for next Friday</h2>
 <p>Choose <strong>Queue → Save queue</strong> to keep the current song and everything coming up. Choose <strong>New playlist</strong> if you see a list of destinations. Name it “Friday night” and select <strong>Save</strong>. Now you can experiment with the queue and keep the original mix intact.</p>
 <p>Next time, open <strong>Playlists → Friday night</strong>. Choose <strong>Play all</strong> to replace the queue and start the mix, or <strong>Play next</strong> to let the current song finish first.</p>
