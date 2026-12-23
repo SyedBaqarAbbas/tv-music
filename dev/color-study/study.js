@@ -5,9 +5,25 @@ const gallery = $('gallery');
 const paletteButtons = [...$('palettes').querySelectorAll('[data-palette]')];
 const colors = paletteButtons.map(button => button.dataset.palette);
 const faces = [...$('faces').querySelectorAll('button')];
-let face = faces[0], scale = 'large';
-let palette = 'jade', layout = 'refined', screen = 'player', songIndex = 0;
+const storageKey = 'music-for-tv.design.v1';
+function readPreferences() {
+  try { return JSON.parse(localStorage.getItem(storageKey)) || {}; }
+  catch { return {}; }
+}
+const preferences = readPreferences();
+let face = faces.find(el => el.dataset.face === preferences.face) || faces[0];
+let scale = preferences.scale === 'current' ? 'current' : 'large';
+let palette = colors.includes(preferences.palette) ? preferences.palette : 'jade';
+let layout = 'refined', screen = 'player', songIndex = 0;
 let before = false, comparing = false;
+
+function savePreferences() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({ palette, face: face.dataset.face, scale }));
+  } catch {
+    $('storage-note').hidden = false;
+  }
+}
 
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 
@@ -75,6 +91,7 @@ function choose(color) {
   before = false;
   comparing = false;
   palette = color;
+  savePreferences();
   draw();
 }
 
@@ -89,6 +106,7 @@ function setType(nextFace, nextScale) {
   before = false;
   layout = 'refined';
   $('typography').close();
+  savePreferences();
   draw();
 }
 

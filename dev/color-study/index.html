@@ -20,7 +20,7 @@
     </div>
     <div class="tools">
       <button id="type" aria-haspopup="dialog" aria-controls="typography" title="Typography (T to cycle fonts)">
-        <b>Aa</b><span id="family">Inter</span><span data-icon="right"></span>
+        <b>Aa</b><span id="family">Space Grotesk</span><span data-icon="right"></span>
       </button>
       <div class="art-picker">
         <button data-icon="left" id="prev" aria-label="Previous cover" title="Previous cover"></button>
@@ -46,13 +46,14 @@
     <button id="before" aria-keyshortcuts="B">Show original <kbd>B</kbd></button>
   </footer>
   <div id="status" role="status"></div>
+  <div id="storage-note" role="status" hidden>Browser storage is unavailable. Changes last until you reload.</div>
   <dialog id="typography" aria-labelledby="type-heading">
     <form method="dialog"><button data-icon="close" aria-label="Close"></button></form>
     <h2 id="type-heading">Typography</h2>
     <p>Choose a face for song titles and lyrics. Controls, credits and timestamps stay in Inter.</p>
     <div id="faces" role="group" aria-label="Title and lyric font">
-      <button data-face="inter" aria-label="Inter"></button>
       <button data-face="space" aria-label="Space Grotesk"></button>
+      <button data-face="inter" aria-label="Inter"></button>
       <button data-face="fraunces" aria-label="Fraunces"></button>
     </div>
     <div class="sizes">

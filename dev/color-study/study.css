@@ -130,6 +130,7 @@ dialog form { float: right; }
 dialog dl { display: grid; grid-template-columns: 65px 1fr; gap: 12px; margin: 25px 0 0; }
 dialog dd { margin: 0; color: #c3c3ce; }
 #status { position: fixed; clip-path: inset(100%); }
+#storage-note { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); padding: 8px 14px; border-radius: 6px; background: #312914; color: #ffeab2; }
 :fullscreen { background: #080809; }
 :fullscreen body { display: grid; grid-template-rows: 1fr; background: #080809; }
 :fullscreen header, :fullscreen footer { display: none; }
