@@ -25,6 +25,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
@@ -71,6 +72,47 @@ public class NowPlayingControlsTest {
             activity.destroy();
         }
     }
+
+    private void pressInfo(NativeTvActivity app) {
+        int key = KeyEvent.KEYCODE_INFO;
+        assertTrue(app.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key)));
+        assertTrue(app.dispatchKeyEvent(new KeyEvent(0, 100, KeyEvent.ACTION_DOWN, key, 1)));
+        assertTrue(app.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key)));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private void checkInfoShortcut(boolean sleek) {
+        new ThemeStore(RuntimeEnvironment.getApplication()).setSleek(sleek);
+        var activity = Robolectric.buildActivity(NativeTvActivity.class).create().visible().windowFocusChanged(true);
+        var app = activity.get();
+        try {
+            setField(app, "foreground", true);
+            View panel = getField(app, "lyrics"), button = getField(app, "lyricsButton");
+            View play = getField(app, "play");
+            // Lyrics can still be enabled after navigating away from the player.
+            setField(app, "lyricsShown", true);
+            pressInfo(app);
+            assertTrue(panel.isShown());
+            assertTrue(play.requestFocusFromTouch());
+            pressInfo(app);
+            assertFalse(panel.isShown());
+            assertTrue(play.hasFocus());
+            assertTrue(button.isShown());
+            button.performClick();
+            assertTrue(panel.isShown());
+            pressInfo(app);
+            assertFalse(panel.isShown());
+            app.onBackPressed();
+            assertFalse(play.isShown());
+        } finally {
+            setField(app, "foreground", false);
+            activity.destroy();
+        }
+    }
+
+    @Test public void infoTogglesClassicLyricsOncePerPress() { checkInfoShortcut(false); }
+
+    @Test public void infoTogglesSleekLyricsOncePerPress() { checkInfoShortcut(true); }
 
     private void snapshot(NativeTvActivity app, String id, int repeat) {
         var track = new NativeTrack(id, "Open Skies", "Northline", "Golden Hour", 222, "", false);

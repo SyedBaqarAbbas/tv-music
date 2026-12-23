@@ -779,7 +779,7 @@ public final class NativeTvActivity extends Activity {
     private View createNow(){
         nowHeader=row();
         if(!sleek)nowHeader.addView(title("Now Playing"),flex(-1));
-        lyricsButton=chip(nowHeader,"Lyrics",()->{lyricsShown=!lyricsShown;updateNow();});
+        lyricsButton=chip(nowHeader,"Lyrics",this::toggleLyrics);
         modeButton=chip(nowHeader,"Video",()->send(NativePlaybackCommands.SET_VIDEO,NativePlaybackCommands.boolArgs(!videoMode),""));
         LinearLayout videoTools=sleek?row():nowHeader;
         if(sleek)videoTools.setGravity(Gravity.CENTER);
@@ -1214,7 +1214,7 @@ public final class NativeTvActivity extends Activity {
         option(guide,"Arrows and OK","Move the focus ring and select. Hold OK on a song for actions.","",null);
         option(guide,"Menu and Back",sleek?"Open the sidebar with Menu or Library. Back closes lyrics or returns to the previous screen."
                 :"Expand or collapse navigation with Menu. Back returns to the previous screen.","",null);
-        option(guide,"Search and Info","Search opens the keyboard. Info opens lyrics. Choose Voice to speak a search.","",null);
+        option(guide,"Search and Info","Search opens the keyboard. Info toggles lyrics. Choose Voice to speak a search.","",null);
         option(guide,"Queue","Choose Move in Actions, use Up or Down, then OK to save or Back to cancel.","",null);
         option(guide,"Playback","Channel +/− skips tracks. Left or Right on the seek bar skips 10 seconds.","",null);
         option(guide,"Full screen","OK shows controls. Back hides them. Press Back again to exit.","",null);
@@ -1883,6 +1883,14 @@ public final class NativeTvActivity extends Activity {
             bounds.width=width;bounds.height=height;bounds.gravity=gravity;view.setLayoutParams(bounds);
         }
     }
+    private void toggleLyrics(){
+        // A previous lyrics session can be hidden by another page or fullscreen video.
+        if(screen!=Screen.NOW){lyricsShown=true;show(Screen.NOW,true);return;}
+        if(fullscreen){lyricsShown=true;exitFullscreen(true);return;}
+        if(lyrics.hasFocus())focusTarget(play);
+        lyricsShown=!lyricsShown;
+        updateNow();
+    }
     private void updateLyrics(){
         boolean visible=screen==Screen.NOW&&lyricsShown&&resumed&&foreground&&!fullscreen;
         NativeTrack selected=playing;
@@ -2546,12 +2554,11 @@ public final class NativeTvActivity extends Activity {
         if(relevant&&foreground&&!destroyed&&hasWindowFocus()&&!typing()&&moving.isEmpty()&&voiceDialog==null){
             InputDevice device=event.getDevice();boolean tcl=device!=null&&"BT_RC813_MA".equals(device.getName());
             boolean keyboard=key==KeyEvent.KEYCODE_SEARCH||(tcl&&scan==235);
-            boolean openLyrics=key==KeyEvent.KEYCODE_INFO||key==KeyEvent.KEYCODE_CAPTIONS||(tcl&&scan==358);
+            boolean lyricsShortcut=key==KeyEvent.KEYCODE_INFO||key==KeyEvent.KEYCODE_CAPTIONS||(tcl&&scan==358);
             boolean openSearch=key==KeyEvent.KEYCODE_EXPLORER||(tcl&&scan==651);
-            if((keyboard||openLyrics||openSearch)&&event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){
+            if((keyboard||lyricsShortcut||openSearch)&&event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){
                 heldShortcuts.add(press);
-                if(fullscreen)exitFullscreen(false);
-                if(openLyrics){lyricsShown=true;show(Screen.NOW,true);updateNow();}
+                if(lyricsShortcut)toggleLyrics();
                 else{if(screen!=Screen.SEARCH)selectSearchKind(SearchKind.SONGS,false);show(Screen.SEARCH,true);if(keyboard){focusTarget(search);openKeyboard();}}
                 return true;
             }
