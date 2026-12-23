@@ -170,8 +170,7 @@ final class AppearanceDialog extends Dialog {
         NativeUi.heading(heading);
         head.addView(heading, fill(40));
         Button reset = button("Reset colors", () -> select(selected));
-        NativeUi.chip(reset);
-        head.addView(reset, box(-2, 28));
+        head.addView(reset, box(-2, NativeUi.ACTION_HEIGHT));
         right.addView(head, box(-1, 40));
         LinearLayout body = row();
         LinearLayout roles = column();
@@ -324,10 +323,7 @@ final class AppearanceDialog extends Dialog {
         if (newOnly != save.isSelected()) {
             save.setSelected(newOnly);
             if (newOnly) NativeUi.primary(save);
-            else {
-                save.setTextColor(UI.ink);
-                NativeUi.focusable(save, UI.card, UI.tint, 24, UI.border);
-            }
+            else NativeUi.secondary(save);
         }
     }
 

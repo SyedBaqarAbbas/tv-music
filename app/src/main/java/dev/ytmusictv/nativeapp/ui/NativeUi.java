@@ -20,6 +20,10 @@ import java.util.function.IntConsumer;
 
 /** Shared Android equivalents of the Music for TV screen, panel, pill and remote focus styles. */
 final class NativeUi {
+    static final int ACTION_HEIGHT=34, ACTION_RADIUS=10;
+    static final int ICON_SIZE=36, ICON_RADIUS=9;
+    // Android caps the radius at half the shorter edge, including the 68-unit Play button.
+    static final int PILL_RADIUS=40;
     static TvTheme theme(Context c){
         return c instanceof NativeTvActivity ? ((NativeTvActivity)c).theme : TvTheme.JADE;
     }
@@ -46,6 +50,7 @@ final class NativeUi {
         StateListDrawable d=new StateListDrawable();
         TvTheme theme=theme(c);
         if(color==theme.accent){
+            d.addState(DISABLED,shape(c,theme.card,radius,theme.line));
             LayerDrawable ring=new LayerDrawable(new Drawable[]{shape(c,theme.bg,radius,theme.accent),
                     shape(c,theme.accent,radius,0)});
             int gap=dp(c,c instanceof NativeTvActivity&&((NativeTvActivity)c).sleek?7:5);
@@ -93,18 +98,25 @@ final class NativeUi {
     static void heading(TextView v){display(v,650);}
     static void primary(Button b){
         TvTheme t=theme(b.getContext());
-        b.setTextColor(t.onAccent);
-        b.setCompoundDrawableTintList(ColorStateList.valueOf(t.onAccent));
+        b.setTextColor(new ColorStateList(new int[][]{DISABLED,DEFAULT},new int[]{t.muted,t.onAccent}));
+        b.setCompoundDrawableTintList(b.getTextColors());
         weight(b,650);
-        focusable(b,t.accent,t.accent,32,0);
+        focusable(b,t.accent,t.accent,PILL_RADIUS,0);
+    }
+    static void secondary(Button b){
+        TvTheme t=theme(b.getContext());
+        b.setTextColor(new ColorStateList(new int[][]{DISABLED,SELECTED,DEFAULT},new int[]{t.inactive,t.accent,t.ink}));
+        b.setCompoundDrawableTintList(b.getTextColors());
+        weight(b,500);
+        focusable(b,t.card,t.tint,ACTION_RADIUS,t.border);
     }
     /** Retain the focus ring and all drawables through a color transition. */
     static IntConsumer playerTint(Button button){
         Context c=button.getContext();
         TvTheme t=theme(c);
-        GradientDrawable normal=shape(c,t.accent,32,0);
+        GradientDrawable normal=shape(c,t.accent,PILL_RADIUS,0);
         LayerDrawable ring=new LayerDrawable(new Drawable[]{
-                shape(c,t.bg,32,t.accent),shape(c,t.accent,32,0)});
+                shape(c,t.bg,PILL_RADIUS,t.accent),shape(c,t.accent,PILL_RADIUS,0)});
         int gap=dp(c,((NativeTvActivity)c).sleek?7:5);
         ring.setLayerInset(1,gap,gap,gap,gap);
         StateListDrawable states=new StateListDrawable();
@@ -133,13 +145,11 @@ final class NativeUi {
     static Button button(Context c,String label,Runnable action){
         Button b=new Button(c);
         b.setId(View.generateViewId());b.setText(label);b.setAllCaps(false);
-        b.setLetterSpacing(0);size(b,12);weight(b,500);
+        b.setLetterSpacing(0);size(b,12);
         b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);
         b.setMaxLines(1);b.setEllipsize(TextUtils.TruncateAt.END);b.setIncludeFontPadding(false);
         b.setStateListAnimator(null);b.setPadding(dp(c,14),0,dp(c,14),0);
-        TvTheme t=theme(c);
-        b.setTextColor(new ColorStateList(new int[][]{DISABLED,SELECTED,DEFAULT},new int[]{t.inactive,t.accent,t.ink}));
-        focusable(b,t.card,t.tint,10,t.border);
+        secondary(b);
         b.setOnClickListener(v->action.run());
         return b;
     }
@@ -147,7 +157,7 @@ final class NativeUi {
         Context c=b.getContext();
         size(b,11);b.setPadding(dp(c,10),0,dp(c,10),0);
         TvTheme t=theme(c);
-        focusable(b,t.panel,t.tint,32,t.line);
+        focusable(b,t.panel,t.tint,PILL_RADIUS,t.line);
     }
     static void icon(TextView v,int id,int units,int gap){
         Context c=v.getContext();

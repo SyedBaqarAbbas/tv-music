@@ -53,8 +53,7 @@ final class AccountPage {
         LinearLayout header = row();
         header.addView(heading("Account", 22), fill());
         Button home = button("Home", R.drawable.ic_home, Action.HOME);
-        NativeUi.chip(home);
-        header.addView(home, box(-2, 30));
+        header.addView(home, box(-2, NativeUi.ACTION_HEIGHT));
         root.addView(header, box(-1, 40));
         space(root, 0, 10);
 
@@ -90,11 +89,10 @@ final class AccountPage {
         LinearLayout actions = row();
         signIn = button("Sign in", R.drawable.ic_account, Action.SIGN_IN);
         NativeUi.primary(signIn);
-        actions.addView(signIn, box(-2, 36));
+        actions.addView(signIn, box(-2, NativeUi.ACTION_HEIGHT));
         space(actions, 10, 0);
         refresh = button("Refresh library", R.drawable.ic_refresh, Action.REFRESH);
-        NativeUi.focusable(refresh, theme.panel, theme.tint, 22, theme.border);
-        actions.addView(refresh, box(-2, 36));
+        actions.addView(refresh, box(-2, NativeUi.ACTION_HEIGHT));
         signIn.setNextFocusUpId(home.getId());
         refresh.setNextFocusUpId(home.getId());
         home.setNextFocusDownId(refresh.getId());
@@ -114,8 +112,7 @@ final class AccountPage {
         likedTitle = heading("Liked songs", 16);
         likedHeader.addView(likedTitle, fill());
         viewAll = button("View all", R.drawable.ic_expand, Action.LIBRARY);
-        NativeUi.chip(viewAll);
-        likedHeader.addView(viewAll, box(-2, 28));
+        likedHeader.addView(viewAll, box(-2, NativeUi.ACTION_HEIGHT));
         likes.addView(likedHeader, box(-1, 42));
         for (int i = 0; i < songs.length; i++) {
             songs[i] = new SongRow();

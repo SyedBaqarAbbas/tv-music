@@ -5,6 +5,7 @@ import static org.robolectric.util.ReflectionHelpers.getField;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.View;
@@ -74,6 +75,28 @@ public class AppearanceDialogTest {
         assertTrue(v.isShown());
         assertTrue(v.performClick());
         idle();
+    }
+
+    @Test public void resettingABuiltInPaletteRestoresTheWholeSaveButtonStyle() {
+        Button save = (Button) lookup("Save as new…");
+        View apply = lookup("Apply");
+        var initialFace = save.getTypeface();
+        int initialColor = save.getCurrentTextColor();
+        float radius = ((GradientDrawable) save.getBackground().getCurrent()).getCornerRadius();
+        assertEquals(10f, radius, 0f);
+        click("Accent");
+        ((EditText) lookup("#76E5BE")).setText("#EDAC7D");
+        click("Set color");
+        assertTrue(save.isSelected());
+        assertFalse(apply.isShown());
+        click("Reset colors");
+        assertFalse(save.isSelected());
+        assertTrue(apply.isShown());
+        assertEquals(initialColor, save.getCurrentTextColor());
+        assertSame(initialFace, save.getTypeface());
+        assertEquals(radius, ((GradientDrawable) save.getBackground().getCurrent()).getCornerRadius(), 0f);
+        assertTrue(save.requestFocusFromTouch());
+        assertEquals(radius, ((GradientDrawable) save.getBackground().getCurrent()).getCornerRadius(), 0f);
     }
 
     @Test public void wheelRequiresOKAndBackDoesNotSaveDraft() {
