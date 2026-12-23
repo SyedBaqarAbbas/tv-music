@@ -14,6 +14,7 @@ import android.widget.TextView;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import dev.ytmusictv.LyricsRepository;
+import dev.ytmusictv.R;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
 import org.json.JSONObject;
 import java.util.ArrayList;
@@ -43,11 +44,15 @@ public final class NativeLyricsPanel extends LinearLayout {
     private final Runnable frame=this::advance;
     private LyricHighlight highlight;
     private final TvTheme theme;
+    private final boolean sleek;
 
     public NativeLyricsPanel(Context context,Clock clock){
         super(context);this.clock=clock;theme=NativeUi.theme(context);setOrientation(VERTICAL);
-        setPadding(dp(12),dp(6),dp(12),0);
-        setBackground(NativeUi.shape(context,(theme.bg&0xffffff)|0xe8000000,12,0));
+        sleek=context instanceof NativeTvActivity&&((NativeTvActivity)context).sleek;
+        if(!sleek){
+            setPadding(dp(12),dp(6),dp(12),0);
+            setBackground(NativeUi.shape(context,(theme.bg&0xffffff)|0xe8000000,12,0));
+        }
         LinearLayout controls=new LinearLayout(context);
         controls.setGravity(android.view.Gravity.CENTER_VERTICAL);
         title=NativeUi.line(context,"Lyrics",14,theme.ink);NativeUi.heading(title);
@@ -59,7 +64,7 @@ public final class NativeLyricsPanel extends LinearLayout {
         NativeUi.chip(follow);controls.addView(follow,new LayoutParams(-2,dp(28)));
         again=NativeUi.button(context,"Retry",()->{retry++;load(true);});NativeUi.chip(again);
         LayoutParams action=new LayoutParams(-2,dp(28));action.setMarginStart(dp(8));
-        controls.addView(again,action);addView(controls,new LayoutParams(-1,dp(40)));
+        controls.addView(again,action);addView(controls,new LayoutParams(-1,dp(sleek?52:40)));
         list=new RecyclerView(context);list.setLayoutManager(new LinearLayoutManager(context));
         list.setAdapter(adapter);list.setItemAnimator(null);
         list.setPadding(0,dp(4),0,dp(4));
@@ -69,7 +74,30 @@ public final class NativeLyricsPanel extends LinearLayout {
         addView(list,new LayoutParams(-1,0,1));
         status=NativeUi.text(context,"Play a track to see lyrics.",12,theme.muted);status.setMaxLines(3);
         addView(status,new LayoutParams(-1,dp(46)));
+        if(sleek){
+            SleekUi.kicker(title,R.drawable.ic_sleek_lyrics);
+            NativeUi.focusable(title,0,theme.tint,9,0);
+            title.setOnClickListener(v->{
+                if(follow.getVisibility()==VISIBLE)follow.requestFocus();
+                else if(again.getVisibility()==VISIBLE)again.requestFocus();
+            });
+            for(View v:new View[]{title,follow,again})v.setOnFocusChangeListener((item,focused)->{
+                if(focused)showOptions();
+                else post(this::showOptions);
+            });
+            list.setPadding(0,dp(7),0,dp(34));
+            list.setVerticalFadingEdgeEnabled(true);
+            list.setFadingEdgeLength(dp(50));
+            status.setGravity(android.view.Gravity.TOP);
+        }
         setFollowing(true);
+    }
+    private void showOptions(){
+        if(!sleek||lines.isEmpty())return;
+        boolean show=title.hasFocus()||follow.hasFocus()||again.hasFocus();
+        follow.setVisibility(show&&lines.get(0).start>=0?VISIBLE:GONE);
+        again.setVisibility(show?VISIBLE:GONE);
+        status.setVisibility(show?VISIBLE:GONE);
     }
     private int dp(int value){return NativeUi.dp(getContext(),value);}
     void setVideoMode(boolean video){
@@ -98,6 +126,7 @@ public final class NativeLyricsPanel extends LinearLayout {
     public void stop(){visible=false;removeCallbacks(frame);list.stopScroll();generation++;if(loading){loading=false;loadedKey="";}if(repository!=null){repository.close();repository=null;}}
     private void clearLines(){
         removeCallbacks(frame);
+        status.setVisibility(VISIBLE);
         active=-1;highlight=null;lines.clear();adapter.notifyDataSetChanged();
     }
     private String lookupKey(){
@@ -137,6 +166,7 @@ public final class NativeLyricsPanel extends LinearLayout {
             boolean timed=!lines.isEmpty()&&lines.get(0).start>=0;
             title.setText(timed?"Synced Lyrics":"Lyrics");
             follow.setVisibility(timed?VISIBLE:GONE);again.setVisibility(VISIBLE);
+            showOptions();
             adapter.notifyDataSetChanged();updateClock();
         });
     }
@@ -172,10 +202,15 @@ public final class NativeLyricsPanel extends LinearLayout {
             if(active>=0){
                 Line line=lines.get(active);
                 long end=boundary==Long.MAX_VALUE?clock.duration():boundary;
-                highlight=new LyricHighlight(line.text,end-line.start,theme);
+                highlight=new LyricHighlight(line.text,end-line.start,theme,sleek);
             }
             if(previous>=0)adapter.notifyItemChanged(previous,Boolean.TRUE);
             if(active>=0)adapter.notifyItemChanged(active,Boolean.TRUE);
+            if(sleek){
+                // A cue change also moves the two brighter lines around the current lyric.
+                refreshNeighbors(previous);
+                refreshNeighbors(active);
+            }
             if(following&&active>=0)centerActive(previous>=0);
         }
         if(highlight!=null){
@@ -190,6 +225,11 @@ public final class NativeLyricsPanel extends LinearLayout {
         // The regular transport tick is 500ms apart. Wake precisely at a nearby cue
         // even after the last word has settled, without animating through silence.
         if(boundary-at<500&&clock.playing())postDelayed(frame,boundary-at);
+    }
+    private void refreshNeighbors(int position){
+        if(position<0)return;
+        if(position>0)adapter.notifyItemChanged(position-1,Boolean.TRUE);
+        if(position+1<lines.size())adapter.notifyItemChanged(position+1,Boolean.TRUE);
     }
     private void centerActive(boolean animate){
         if(active<0||!(list.getLayoutManager() instanceof LinearLayoutManager))return;
@@ -212,7 +252,8 @@ public final class NativeLyricsPanel extends LinearLayout {
     private final class Lines extends RecyclerView.Adapter<LineHolder>{
         @Override public LineHolder onCreateViewHolder(ViewGroup parent,int type){
             TextView text=NativeUi.text(getContext(),"",15,theme.muted);
-            text.setPadding(dp(7),dp(7),dp(7),dp(7));
+            if(sleek)text.setPadding(0,dp(12),0,dp(12));
+            else text.setPadding(dp(7),dp(7),dp(7),dp(7));
             NativeUi.focusable(text,0,theme.tint,6,0);
             text.setLayoutParams(new RecyclerView.LayoutParams(-1,-2));
             LineHolder holder=new LineHolder(text);
@@ -237,7 +278,11 @@ public final class NativeLyricsPanel extends LinearLayout {
             TextView text=holder.text;
             text.setTextColor(selected||text.hasFocus()?theme.ink:theme.muted);
             NativeUi.display(text,selected?650:500);
-            NativeUi.size(text,videoMode?(selected?15:14):NativeUi.large(getContext())?(selected?29:23):(selected?22:19));
+            if(sleek){
+                if(Math.abs(position-active)>=2&&active>=0&&!text.hasFocus())text.setAlpha(.77f);
+                else text.setAlpha(1);
+                NativeUi.size(text,NativeUi.large(getContext())?(selected?33:26):(selected?22:19));
+            }else NativeUi.size(text,videoMode?(selected?15:14):NativeUi.large(getContext())?(selected?29:23):(selected?22:19));
         }
         @Override public int getItemCount(){return lines.size();}
     }

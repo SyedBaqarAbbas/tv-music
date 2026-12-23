@@ -22,6 +22,7 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
     private static final long FRAME_NS = 1_000_000_000L / 30;
     private final SeekBar bar;
     private final TvTheme theme;
+    private final boolean sleek;
     private final Choreographer frames = Choreographer.getInstance();
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -36,9 +37,10 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
         this.bar = bar;
         Context context = bar.getContext();
         theme = NativeUi.theme(context);
+        sleek = context instanceof NativeTvActivity && ((NativeTvActivity) context).sleek;
         scale = NativeUi.dp(context, 20) / 20f;
         stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeWidth(2f * scale);
+        stroke.setStrokeWidth((sleek ? 2.6f : 2f) * scale);
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeJoin(Paint.Join.ROUND);
         bar.setMax(10000);
@@ -133,7 +135,7 @@ final class WaveTrack extends Drawable implements Choreographer.FrameCallback {
         float gap = 4 * scale;
         if (head + gap < bounds.right) {
             stroke.setColor(theme.inactive);
-            stroke.setAlpha(alpha);
+            stroke.setAlpha(sleek ? Math.round(alpha * .48f) : alpha);
             canvas.drawLine(head + gap, mid, bounds.right, mid, stroke);
         }
         float length = (head - gap - bounds.left) / scale;

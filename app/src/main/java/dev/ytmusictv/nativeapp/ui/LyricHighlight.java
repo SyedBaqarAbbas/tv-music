@@ -14,9 +14,11 @@ final class LyricHighlight {
     private long elapsed = -1;
     private boolean motion;
     private final TvTheme theme;
+    private final int upcoming;
 
-    LyricHighlight(String line, long duration, TvTheme theme) {
+    LyricHighlight(String line, long duration, TvTheme theme, boolean sleek) {
         this.theme = theme;
+        upcoming = sleek ? theme.ink : theme.muted;
         text = new SpannableString(line);
         words = LyricWords.estimate(line, duration);
         for (LyricWords.Word word : words) {
@@ -45,14 +47,14 @@ final class LyricHighlight {
         @Override public void updateDrawState(TextPaint paint) {
             float progress = word.progress(elapsed);
             if (progress >= 1f || !motion) {
-                paint.setColor(elapsed >= word.start ? theme.accent : theme.muted);
+                paint.setColor(elapsed >= word.start ? theme.accent : upcoming);
                 return;
             }
 
             // Fast attack followed by a softer return to the sung line's resting color.
             float rise = smooth(progress / .32f);
             float pulse = rise * smooth((1f - progress) / .62f);
-            int resting = TvTheme.blend(theme.muted, theme.accent, rise);
+            int resting = TvTheme.blend(upcoming, theme.accent, rise);
             paint.setColor(TvTheme.blend(resting, theme.ink, pulse));
             if (pulse > 0) {
                 paint.baselineShift -= Math.round(.14f * paint.getTextSize() * pulse);

@@ -47,7 +47,7 @@ final class NativeUi {
         if(color==theme.accent){
             LayerDrawable ring=new LayerDrawable(new Drawable[]{shape(c,theme.bg,radius,theme.accent),
                     shape(c,theme.accent,radius,0)});
-            int gap=dp(c,5);
+            int gap=dp(c,c instanceof NativeTvActivity&&((NativeTvActivity)c).sleek?7:5);
             ring.setLayerInset(1,gap,gap,gap,gap);
             d.addState(FOCUSED,ring);
         }else d.addState(FOCUSED,shape(c,selected,radius,theme.accent));
@@ -130,11 +130,24 @@ final class NativeUi {
         Context c=v.getContext();
         Drawable drawable=c.getDrawable(id).mutate();
         drawable.setBounds(0,0,dp(c,units),dp(c,units));
-        // The rail and retained pages can be bound before Android resolves their direction.
-        boolean rtl=c.getResources().getConfiguration().getLayoutDirection()==View.LAYOUT_DIRECTION_RTL;
-        v.setCompoundDrawables(rtl?null:drawable,null,rtl?drawable:null,null);
+        setStartIcon(v,drawable);
         v.setCompoundDrawablePadding(dp(c,gap));
         if(v.getCompoundDrawableTintList()==null)v.setCompoundDrawableTintList(v.getTextColors());
+    }
+    static Drawable startIcon(TextView v){
+        Drawable[] icons=v.getCompoundDrawables();
+        return icons[0]!=null?icons[0]:icons[2];
+    }
+    static void setStartIcon(TextView v,Drawable drawable){
+        // The rail and retained pages can be bound before Android resolves their direction.
+        boolean rtl=v.getResources().getConfiguration().getLayoutDirection()==View.LAYOUT_DIRECTION_RTL;
+        v.setCompoundDrawables(rtl?null:drawable,null,rtl?drawable:null,null);
+    }
+    static void replaceIcon(Button b,int resource){
+        Drawable previous=startIcon(b);
+        Drawable next=b.getContext().getDrawable(resource).mutate();
+        next.setBounds(previous.getBounds());
+        setStartIcon(b,next);
     }
     static void glyph(Button b,int id,String label,int width,boolean circle){
         Context c=b.getContext();
@@ -150,7 +163,7 @@ final class NativeUi {
         String label=running?"Pause":"Play";
         if(label.contentEquals(b.getContentDescription()))return;
         b.setContentDescription(label);
-        icon(b,running?R.drawable.ic_pause:R.drawable.ic_play,16,0);
+        replaceIcon(b,running?R.drawable.ic_pause:R.drawable.ic_play);
     }
     static String time(long ms){
         long seconds=Math.max(0,ms)/1000;
