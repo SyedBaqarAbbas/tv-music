@@ -102,7 +102,7 @@
     check('Play next inserts after current',queue.children.length===4 && upcoming.textContent.includes('Open skies'));
     upcoming.querySelector('button:nth-of-type(2)').click();
     check('Move keeps current pinned',queue.children[2]===upcoming && queue.firstElementChild===current);
-    upcoming.querySelector('button:last-child').click();button('#undoBtn').click();
+    upcoming.querySelector('button:nth-of-type(3)').click();button('#undoBtn').click();
     check('Undo restores original slot',queue.children[2]===upcoming);
     const reverse=button('#reverseBtn'), order=[...queue.children];
     reverse.previousElementSibling.focus();key('ArrowRight');
@@ -119,6 +119,67 @@
     check('Clear retains current',queue.children.length===1 && queue.firstElementChild===current);
     button('#undoBtn').click();
     check('Undo restores all upcoming entries',queue.children.length===4 && queue.children[2]===upcoming);
+    const playlistNav = button('[data-screen="playlists"]');
+    playlistNav.focus();
+    playlistNav.click();
+    check('Playlists opens signed out with a focused creation action',
+      inside(playlistNav) && active()==='screen-playlists' && document.activeElement===button('#newPlaylist'));
+    button('#newPlaylist').click();
+    key('Enter');
+    check('An empty playlist name stays in the editor',document.activeElement===button('#playlistName') &&
+      button('#playlistPrompt').textContent.includes('1–100'));
+    button('#playlistName').value='  Evening <mix>  ';
+    key('Enter');
+    check('New empty list has a literal name and a way to find music',
+      active()==='screen-playlist' && button('#playlistTitle').textContent==='Evening <mix>' &&
+      inside(button('#findMusic')) && document.activeElement===button('#findMusic') && button('#playPlaylist').disabled);
+    button('#findMusic').click();
+    const songAction=button('#searchResults button');
+    songAction.focus();songAction.click();
+    button('#addToPlaylist').click();
+    key('ArrowDown');
+    check('D-pad reaches the existing playlist',document.activeElement.textContent==='Evening <mix> · 0 songs');
+    document.activeElement.click();
+    check('Adding a song returns to its actions',document.activeElement===songAction);
+    key('Escape');
+    check('Back shows the updated playlist',active()==='screen-playlist' && button('#playlistCount').textContent==='1 song');
+    button('#renamePlaylist').click();
+    button('#playlistName').value='Evening';
+    key('Enter');key('Escape');
+    check('Back restores the renamed playlist row',document.activeElement===button('#playlistRows button') &&
+      document.activeElement.textContent==='Evening · 1 song');
+    button('[data-screen="queue"]').click();
+    button('#saveQueue').click();
+    button('#playlistOptions button:last-child').click();
+    playlistNav.click();
+    button('#playlistRows button').click();
+    const playlistSongs=button('#playlistSongs');
+    check('Save queue includes current, upcoming and duplicates',document.activeElement===button('#playPlaylist') && playlistSongs.children.length===5 &&
+      playlistSongs.children[1].textContent.includes('Open skies') && playlistSongs.lastElementChild.textContent.includes('Cold Hard Fact'));
+    playlistSongs.lastElementChild.querySelector('button').click();
+    button('#playlistEdits button').click();
+    check('Move up preserves focus on the moved song',document.activeElement===playlistSongs.children[3] &&
+      document.activeElement.textContent.includes('Cold Hard Fact'));
+    playlistSongs.firstElementChild.querySelector('button').click();
+    button('#playlistEdits button:last-child').click();
+    check('Removing one copy leaves the other and does not edit the queue',playlistSongs.children.length===4 &&
+      playlistSongs.firstElementChild.textContent.includes('Open skies') && queue.firstElementChild===current);
+    button('#playPlaylist + button').click();
+    check('Play next inserts a whole list after the current song',queue.children.length===8 &&
+      queue.firstElementChild===current && queue.children[3].textContent.includes('Cold Hard Fact'));
+    button('#playPlaylist').click();
+    check('Play all starts a fresh queue in playlist order',active()==='screen-now-playing' &&
+      queue.children.length===4 && queue.children[2].textContent.includes('Cold Hard Fact'));
+    button('#playingActions').click();
+    button('#addToPlaylist').click();
+    key('Escape');key('Escape');
+    button('#deletePlaylist').click();
+    key('Escape');
+    check('Cancelling deletion retains the list',active()==='screen-playlist' && playlistSongs.children.length===4);
+    button('#deletePlaylist').click();
+    button('#playlistOptions button:last-child').click();
+    check('Confirmed delete returns to empty playlists without clearing playback',
+      active()==='screen-playlists' && !button('#playlistRows button') && queue.children.length===4);
     button('[data-screen="artist"]').click();
     const playArtist=button('#playArtist');
     check('Artist Play all is reachable',document.activeElement===playArtist && inside(playArtist));

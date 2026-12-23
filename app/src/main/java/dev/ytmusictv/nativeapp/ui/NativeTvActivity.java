@@ -55,6 +55,8 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.common.util.concurrent.ListenableFuture;
 import dev.ytmusictv.SignInActivity;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
+import dev.ytmusictv.nativeapp.remote.Library.Playlist;
+import dev.ytmusictv.nativeapp.remote.Library.Summary;
 import dev.ytmusictv.nativeapp.model.NativeSongPage;
 import dev.ytmusictv.nativeapp.model.NativeCollection;
 import dev.ytmusictv.nativeapp.model.NativeArtistPage;
@@ -75,7 +77,7 @@ import java.util.function.LongSupplier;
 /** Real native catalogue, session controls and recycled lyrics. No Music website is loaded. */
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
 public final class NativeTvActivity extends Activity {
-    private enum Screen { HOME, SEARCH, ARTIST, ALBUM, NOW, QUEUE, ACCOUNT, PREFERENCES, GUIDE, FAVOURITES }
+    private enum Screen { HOME, SEARCH, ARTIST, ALBUM, NOW, QUEUE, ACCOUNT, PREFERENCES, GUIDE, FAVOURITES, PLAYLISTS }
     private enum FavouriteTarget { TV, ACCOUNT, BOTH }
     private enum SearchKind {
         SONGS, VIDEOS, ARTISTS, ALBUMS;
@@ -214,6 +216,8 @@ public final class NativeTvActivity extends Activity {
     private NativeTrack featured;
     private String libraryMessage="Loading your liked songs…";
 
+    private PlaylistPage playlists;
+    private PlaylistEditor playlistEditor;
     private PhonePanel phones;
     private void buildUi(){
         root=vertical();root.setBackgroundColor(NativeUi.BG);setContentView(root);
@@ -228,6 +232,7 @@ public final class NativeTvActivity extends Activity {
         header.addView(status,flex(44));
         Button connect=chip(header,"Connect phone",this::connectPhone);
         phones=new PhonePanel(this,connect);
+        playlistEditor=new PlaylistEditor(this);
         accountButton=chip(header,"Account",()->show(Screen.ACCOUNT,true));
         NativeUi.icon(accountButton,R.drawable.ic_account,13,6);
         root.addView(header,box(-1,44));
@@ -242,6 +247,7 @@ public final class NativeTvActivity extends Activity {
         destination(Screen.QUEUE,"Queue",R.drawable.ic_queue);
         destination(Screen.ARTIST,"Artist",R.drawable.ic_artist);
         destination(Screen.ALBUM,"Album",R.drawable.ic_album);
+        destination(Screen.PLAYLISTS,"Playlists",R.drawable.ic_playlist);
         nav.addView(new View(this),flexVertical());
         destination(Screen.PREFERENCES,"Preferences",R.drawable.ic_preferences);
         destination(Screen.GUIDE,"Remote Guide",R.drawable.ic_remote);
@@ -255,6 +261,8 @@ public final class NativeTvActivity extends Activity {
         pages.put(Screen.NOW,createNow());pages.put(Screen.QUEUE,createQueue());
         pages.put(Screen.ACCOUNT,createAccount());pages.put(Screen.PREFERENCES,createPreferences());
         pages.put(Screen.GUIDE,createGuide());
+        playlists=new PlaylistPage();
+        pages.put(Screen.PLAYLISTS,playlists.page);
 
         mini=row();mini.setBackgroundColor(NativeUi.PANEL);mini.setPadding(dp(20),0,dp(20),0);
         LinearLayout identity=row();
@@ -274,6 +282,7 @@ public final class NativeTvActivity extends Activity {
     }
     private void destination(Screen target,String label,int icon){
         Button button=NativeUi.button(this,label,()->{
+            if(target==Screen.PLAYLISTS&&screen==target&&!playlists.id.isEmpty()){onBackPressed();return;}
             if(target==Screen.ARTIST&&selectedArtist==null){browse(SearchKind.ARTISTS);return;}
             if(target==Screen.ALBUM&&selectedAlbum==null){browse(SearchKind.ALBUMS);return;}
             if(target==Screen.SEARCH&&screen!=Screen.SEARCH)selectSearchKind(SearchKind.SONGS,false);
@@ -624,9 +633,7 @@ public final class NativeTvActivity extends Activity {
         fullScreenButton=chip(nowHeader,"Full screen",this::enterFullscreen);
         qualityButton=chip(nowHeader,"Quality",this::showVideoQuality);
         chip(nowHeader,"Queue",()->show(Screen.QUEUE,true));
-        chip(nowHeader,"•••",()->dialog("Playback",new String[]{"Restart","Retry playback"},which->{
-            if(which==0){if(controller!=null)controller.seekTo(0);}else retryPlayback();
-        })).setContentDescription("More playback options");
+        chip(nowHeader,"•••",this::playbackOptions).setContentDescription("More playback options");
         nowIdentity=vertical();nowIdentity.setGravity(Gravity.CENTER_VERTICAL);
         artFrame=new FrameLayout(this);artFrame.setBackground(NativeUi.shape(this,NativeUi.PANEL,12,NativeUi.LINE));
         artwork=new NativeArtworkView(this,covers,640,12);
@@ -754,7 +761,208 @@ public final class NativeTvActivity extends Activity {
         chip(tools,"Clear",this::clearUpcoming);
         undoButton=chip(tools,"Undo",()->send(NativePlaybackCommands.UNDO,Bundle.EMPTY,"Removal undone."));
         undoButton.setEnabled(false);
+        chip(tools,"Save queue",this::saveQueue);
         queueList=recycler(queueRows);page.addView(queueList,flexVertical());return page;
+    }
+    /** Browse one list at a time. History retains IDs, never old copies of editable playlists. */
+    private final class PlaylistPage extends RecyclerView.Adapter<TrackHolder> {
+        final LinearLayout page=vertical(),heading=row(),tools=row();
+        final TextView name=title("Playlists"),detail=subtitle(getString(R.string.playlist_saved_here));
+        final TextView hint=subtitle("");
+        final Button create,backButton,rename,delete,refresh,playAll,next,append,find;
+        List<Summary> index=Collections.emptyList();
+        final RecyclerView list=recycler(this);
+        Playlist current;
+        String id="";
+
+        PlaylistPage(){
+            labels(heading,name,detail);
+            create=add(heading,"New playlist",()->playlistEditor.name(null,Collections.emptyList(),this::open));
+            backButton=add(heading,"Back",NativeTvActivity.this::onBackPressed);
+            refresh=add(heading,"Refresh",this::reload);
+            rename=add(heading,"Rename",()->playlistEditor.name(current,current.tracks,this::updateHeader));
+            delete=add(heading,"Delete",this::confirmDelete);
+            page.addView(heading,box(-1,52));
+            playAll=add(tools,"Play all",()->queue(NativePlaybackCommands.PLAY_COLLECTION));
+            next=add(tools,"Play next",()->queue(NativePlaybackCommands.PLAY_NEXT_COLLECTION));
+            append=add(tools,"Add all to queue",()->queue(NativePlaybackCommands.ADD_COLLECTION));
+            find=add(tools,"Find music",NativeTvActivity.this::findMusic);
+            NativeUi.icon(find,R.drawable.ic_search,15,8);
+            page.addView(tools,box(-1,50));
+            page.addView(hint,box(-1,34));
+            page.addView(list,flexVertical());
+        }
+
+        void clearRows(){
+            int previous=getItemCount();
+            index=Collections.emptyList();
+            current=null;
+            if(previous>0)notifyItemRangeRemoved(0,previous);
+        }
+        void reload(){enter(captureNavigation());}
+        void enter(NavigationState state){
+            playlistEditor.leave();
+            id=state==null?"":state.playlistId;
+            clearRows();
+            boolean shelf=id.isEmpty();
+            name.setText(shelf?"Playlists":"TV playlist");
+            detail.setText(R.string.playlist_saved_here);
+            hint.setText(shelf?"Loading playlists…":"Opening playlist…");
+            create.setVisibility(shelf?View.VISIBLE:View.GONE);
+            backButton.setVisibility(shelf?View.GONE:View.VISIBLE);
+            rename.setVisibility(View.GONE);delete.setVisibility(View.GONE);tools.setVisibility(View.GONE);
+            focusTarget(shelf?create:refresh);
+            if(shelf){
+                playlistEditor.lists(items->{
+                    index=items;
+                    hint.setText(items.isEmpty()?"Choose New playlist or hold OK on a song and select Add to playlist."
+                            :"Select a playlist to play or edit it.");
+                    if(!items.isEmpty())notifyItemRangeInserted(0,items.size());
+                    restore(state);
+                },hint::setText);
+            }else{
+                playlistEditor.open(id,playlist->{bind(playlist);restore(state);},hint::setText);
+            }
+        }
+
+        void restore(NavigationState state){
+            if(!page.hasFocus())return;
+            if(state!=null){
+                if(state.position>=0&&getItemCount()>0){
+                    int position=Math.min(state.position,getItemCount()-1);
+                    if(current==null){
+                        for(int i=0;i<index.size();i++)if(index.get(i).id.equals(state.playlistRow))position=i;
+                    }
+                    restoreRowFocus(list,position,state.action,0);
+                    return;
+                }
+                if(state.focus!=null&&isWithin(page,state.focus)&&state.focus.isShown()&&state.focus.isEnabled()){
+                    focusTarget(state.focus);return;
+                }
+            }
+            focusTarget(current==null?create:current.tracks.isEmpty()?find:playAll);
+        }
+
+        void open(Summary item){
+            rememberNavigation();
+            if(item instanceof Playlist){
+                id=item.id;
+                create.setVisibility(View.GONE);backButton.setVisibility(View.VISIBLE);
+                bind((Playlist)item);
+                focusTarget(find);
+            }else{
+                NavigationState state=new NavigationState();state.playlistId=item.id;
+                enter(state);
+            }
+            list.scrollToPosition(0);
+        }
+
+        void bind(Playlist item){
+            clearRows();
+            updateHeader(item);
+            if(!item.tracks.isEmpty())notifyItemRangeInserted(0,item.tracks.size());
+        }
+
+        void updateHeader(Playlist item){
+            current=item;
+            name.setText(item.title);
+            detail.setText(getString(R.string.playlist_summary,PlaylistEditor.count(item.count)));
+            rename.setVisibility(View.VISIBLE);delete.setVisibility(View.VISIBLE);tools.setVisibility(View.VISIBLE);
+            boolean empty=item.tracks.isEmpty();
+            playAll.setEnabled(!empty);next.setEnabled(!empty);append.setEnabled(!empty);
+            hint.setText(empty?"Find music, hold OK on a song and choose Add to playlist."
+                    :"Play all replaces the queue. Hold OK on a song to move or remove it.");
+        }
+
+        void confirmDelete(){
+            playlistEditor.confirmDelete(current,()->{
+                back.removeIf(state->state.screen==Screen.PLAYLISTS&&id.equals(state.playlistId));
+                if(!back.isEmpty())restoreNavigation(back.removeLast());
+                else enter(null);
+                forward.clear();
+            });
+        }
+
+        void queue(String action){
+            if(controller==null){status.setText(R.string.player_connecting);return;}
+            try{
+                Bundle args=NativePlaybackCommands.collectionArgs(current.tracks);
+                boolean play=action.equals(NativePlaybackCommands.PLAY_COLLECTION);
+                send(action,args,play?"Playing "+current.title:action.equals(NativePlaybackCommands.PLAY_NEXT_COLLECTION)
+                        ?"Playlist will play next.":"Playlist added to your queue.");
+                if(play)show(Screen.NOW,true);
+            }catch(IllegalArgumentException invalid){status.setText(invalid.getMessage());}
+        }
+
+        private void options(TrackHolder holder){
+            int position=holder.getBindingAdapterPosition();
+            Playlist item=current;
+            if(position==RecyclerView.NO_POSITION||item==null)return;
+            NativeTrack track=item.tracks.get(position);
+            List<String> names=new ArrayList<>();
+            names.add("Play next");names.add("Add to queue");names.add("Add to playlist");
+            if(position>0)names.add("Move up");
+            if(position+1<item.count)names.add("Move down");
+            names.add("Remove from playlist");
+            dialog(track.title,names.toArray(new String[0]),which->{
+                if(which==0){queueTrack(track,NativePlaybackCommands.PLAY_NEXT);return;}
+                if(which==1){queueTrack(track,NativePlaybackCommands.ADD_END);return;}
+                if(which==2){
+                    playlistEditor.choose(Collections.singletonList(track),saved->{
+                        if(!saved.id.equals(id))return;
+                        bind(saved);
+                        if(page.hasFocus())restoreRowFocus(list,Math.min(position,saved.count-1),true,0);
+                    });
+                    return;
+                }
+                List<NativeTrack> edited=new ArrayList<>(item.tracks);
+                edited.remove(position);
+                boolean remove=which==names.size()-1;
+                int target=remove?Math.min(position,edited.size()-1):position+(position>0&&which==3?-1:1);
+                if(!remove)edited.add(target,track);
+                playlistEditor.edit(item,edited,saved->{
+                    updateHeader(saved);
+                    // The track number is part of the label, so renumber only the affected rows.
+                    if(remove){
+                        notifyItemRemoved(position);
+                        if(position<edited.size())notifyItemRangeChanged(position,edited.size()-position);
+                    }else notifyItemRangeChanged(Math.min(position,target),2);
+                    if(!page.hasFocus())return;
+                    if(target<0)focusTarget(find);
+                    else restoreRowFocus(list,target,true,0);
+                });
+            });
+        }
+
+        @Override public int getItemCount(){return current==null?index.size():current.tracks.size();}
+        @Override public TrackHolder onCreateViewHolder(ViewGroup parent,int type){
+            return new TrackHolder(false,42,false);
+        }
+        @Override public void onBindViewHolder(TrackHolder holder,int position){
+            Playlist item=current;
+            if(item==null){
+                Summary summary=index.get(position);
+                holder.art.setVisibility(View.GONE);
+                holder.title.setText(summary.title);NativeUi.icon(holder.title,R.drawable.ic_playlist,14,8);
+                holder.detail.setText(PlaylistEditor.count(summary.count));
+                holder.actions.setText(R.string.open_playlist);
+                holder.actions.setContentDescription(getString(R.string.open_playlist_named,summary.title));
+                holder.main.setOnLongClickListener(null);
+                holder.main.setOnClickListener(v->open(summary));holder.actions.setOnClickListener(v->open(summary));
+            }else{
+                NativeTrack track=item.tracks.get(position);
+                holder.art.setVisibility(View.VISIBLE);holder.art.load(track.thumbnailUrl);
+                holder.title.setCompoundDrawables(null,null,null,null);
+                holder.title.setText(getString(R.string.playlist_track,position+1,track.title));
+                String duration=track.durationSeconds>0?NativeUi.time(track.durationSeconds*1000L):"";
+                holder.detail.setText(track.artist.isEmpty()?duration:duration.isEmpty()?track.artist
+                        :getString(R.string.artist_and_duration,track.artist,duration));
+                holder.actions.setText("•••");holder.actions.setContentDescription("Actions");
+                holder.main.setOnClickListener(v->queueTrack(track,NativePlaybackCommands.PLAY_NOW));
+                holder.actions.setOnClickListener(v->options(holder));
+                holder.main.setOnLongClickListener(v->{options(holder);return true;});
+            }
+        }
     }
     private View createAccount(){
         account=new AccountPage(this,covers,action->{
@@ -863,6 +1071,7 @@ public final class NativeTvActivity extends Activity {
         hideKeyboard();
         if(record&&destination!=screen)rememberNavigation();
         if(screen!=destination){
+            playlistEditor.leave();
             if(screen==Screen.ARTIST){playingArtist.leavePage();cancelArtistPlay();artistSongRows.stopPaging();}
             if(screen==Screen.SEARCH)searchRows.stopPaging();
         }
@@ -884,7 +1093,8 @@ public final class NativeTvActivity extends Activity {
         if(destination==Screen.QUEUE)requestSnapshot();
         if(libraryNeedsRefresh&&(destination==Screen.HOME||destination==Screen.ACCOUNT))loadLibrary();
         else if(destination==Screen.ACCOUNT)updateAccount();
-        if(!restoringNavigation)page.post(()->{
+        if(!restoringNavigation&&destination==Screen.PLAYLISTS)playlists.enter(null);
+        else if(!restoringNavigation)page.post(()->{
             if(screen!=destination||destroyed)return;
             View restore=retainedFocus.get(destination);
             if(restore!=null&&restore.isShown()&&isWithin(page,restore))focusTarget(restore);
@@ -1301,12 +1511,32 @@ public final class NativeTvActivity extends Activity {
             }
         });
     }
+    private void playbackOptions(){
+        NativeTrack current=playing;
+        String[] actions=current==null?new String[]{"Restart","Retry playback"}
+                :new String[]{"Restart","Retry playback","Add to playlist"};
+        dialog("Playback",actions,which->{
+            if(which==0){if(controller!=null)controller.seekTo(0);}
+            else if(which==1)retryPlayback();
+            else saveSong(current);
+        });
+    }
+    private void saveQueue(){
+        List<NativeTrack> songs=new ArrayList<>();
+        for(Entry entry:shownEntries())songs.add(entry.track);
+        playlistEditor.choose(songs,saved->{});
+    }
+    private void saveSong(NativeTrack track){
+        playlistEditor.choose(Collections.singletonList(track),saved->{});
+    }
     private void trackActions(NativeTrack track){
         ArrayList<String> names=new ArrayList<>();names.add("Play now");names.add("Play next");names.add("Add to queue");
+        names.add("Add to playlist");
         if(!track.artist.isEmpty())names.add("Search artist");if(!track.album.isEmpty())names.add("Search album");
         dialog(track.title,names.toArray(new String[0]),which->{
             if(which<3)queueTrack(track,new String[]{NativePlaybackCommands.PLAY_NOW,NativePlaybackCommands.PLAY_NEXT,NativePlaybackCommands.ADD_END}[which]);
-            else if(which==3&&!track.artist.isEmpty())navigateSearch(track.artist,SearchKind.ARTISTS);
+            else if(which==3)saveSong(track);
+            else if(which==4&&!track.artist.isEmpty())navigateSearch(track.artist,SearchKind.ARTISTS);
             else navigateSearch(track.album,SearchKind.ALBUMS);
         });
     }
@@ -1670,9 +1900,17 @@ public final class NativeTvActivity extends Activity {
     }
     private void detachVideo(){if(surfaceAttached&&controller!=null&&video!=null)controller.clearVideoSurfaceView(video);surfaceAttached=false;}
     private void queueActions(Entry entry){
-        if(entry.current){dialog(entry.track.title,new String[]{"Restart","Next track"},which->{if(which==0&&controller!=null)controller.seekTo(0);else next();});return;}
-        dialog(entry.track.title,new String[]{"Play this entry","Move","Remove"},which->{
-            if(which==0)playEntry(entry.id);else if(which==1)startMove(entry);else removeEntry(entry);
+        if(entry.current){
+            dialog(entry.track.title,new String[]{"Restart","Next track","Add to playlist"},which->{
+                if(which==0){if(controller!=null)controller.seekTo(0);}
+                else if(which==1)next();
+                else saveSong(entry.track);
+            });
+            return;
+        }
+        dialog(entry.track.title,new String[]{"Play this entry","Move","Remove","Add to playlist"},which->{
+            if(which==0)playEntry(entry.id);else if(which==1)startMove(entry);
+            else if(which==2)removeEntry(entry);else saveSong(entry.track);
         });
     }
     private void playEntry(String id){
@@ -1719,7 +1957,20 @@ public final class NativeTvActivity extends Activity {
         }
         if(screen==Screen.ALBUM)state.tracks=new ArrayList<>(albumTracks);
         if(screen==Screen.HOME)state.homeSection=homeSection;
-        state.focus=getCurrentFocus();RecyclerView list=visibleList();
+        state.focus=getCurrentFocus();
+        if(screen==Screen.PLAYLISTS){
+            state.playlistId=playlists.id;
+            RecyclerView list=playlists.list;
+            RecyclerView.ViewHolder holder=state.focus==null?null:list.findContainingViewHolder(state.focus);
+            if(holder instanceof TrackHolder){
+                state.position=holder.getBindingAdapterPosition();
+                state.action=state.focus==((TrackHolder)holder).actions;
+                if(state.position>=0&&state.position<playlists.index.size())state.playlistRow=playlists.index.get(state.position).id;
+                state.focus=null;
+            }
+            return state;
+        }
+        RecyclerView list=visibleList();
         if(list!=null&&list.getLayoutManager()!=null){
             state.scroll=list.getLayoutManager().onSaveInstanceState();
             RecyclerView.ViewHolder holder=state.focus==null?null:list.findContainingViewHolder(state.focus);
@@ -1756,6 +2007,7 @@ public final class NativeTvActivity extends Activity {
             }
         }
         show(state.screen,false);restoringNavigation=false;
+        if(state.screen==Screen.PLAYLISTS){playlists.enter(state);return;}
         if(state.loaded&&lastError.isEmpty()){
             if(screen==Screen.SEARCH)status.setText((searchKind.tracks()?results.size():searchCollections.size())+" "+searchKind.name().toLowerCase(java.util.Locale.ROOT)+" · "+state.query);
             else if(screen==Screen.ARTIST)status.setText(artistStatus());
@@ -1794,6 +2046,7 @@ public final class NativeTvActivity extends Activity {
         });
     }
     private static final class NavigationState {
+        String playlistId="",playlistRow="";
         Screen screen;SearchKind kind;String query="";NativeCollection artist,album;
         HomeSection homeSection;String followedId;
         NativeSongPage songs;boolean showSongs;
@@ -1957,12 +2210,14 @@ public final class NativeTvActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();resumed=true;covers.setRunning(true);refreshPreloads();
+        if(screen==Screen.PLAYLISTS)playlists.reload();
         if(screen==Screen.ARTIST)scheduleArtistSongs();
         if(screen==Screen.NOW){updateNow();updateTransport();}
         else preparePlayingArtist();
         scheduleClock();resumeVoicePlayback();
     }
     @Override protected void onPause(){
+        playlistEditor.leave();
         if(phones!=null)phones.close();
         artistSongRows.stopPaging();
         cancelArtistPlay();
@@ -2005,7 +2260,7 @@ public final class NativeTvActivity extends Activity {
         }
         return dialog;
     }
-    private void showPanel(AlertDialog dialog){
+    void showPanel(AlertDialog dialog){
         dialog.show();
         if(dialog.getWindow()!=null){
             dialog.getWindow().setDimAmount(.82f);
@@ -2182,6 +2437,7 @@ public final class NativeTvActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("query",search.getText().toString());state.putBoolean("lyrics",lyricsShown);state.putString("searchKind",searchKind.name());}
     @Override protected void onDestroy(){
+        playlistEditor.close();
         closeLikeWriter();
         destroyed=true;dismissQualityDialog();video.setKeepScreenOn(false);main.removeCallbacks(hideFullscreenControlsTask);cancelArtworkRepair();cancelNativeVoice(false,false);videoCaptureGeneration++;main.removeCallbacksAndMessages(null);playingArtist.close();provider.close();libraryProvider.close();lyrics.stop();covers.close();
         if(controller!=null)controller.removeListener(playerListener);

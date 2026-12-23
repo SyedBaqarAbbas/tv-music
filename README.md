@@ -34,6 +34,12 @@ Use **Lyrics** to show the synchronized panel, select a timed line to seek and t
 
 In **Queue**, select **⇅ Reverse** to flip the upcoming songs without interrupting playback. It works with at least two upcoming songs and follows the displayed order when shuffle is on. Press it again to flip them back. Select **↑** or **↓** beside a song to move that copy one place, or select **Remove** to take it out of the queue. Use **••• → Move** to move it several places, then press **OK** to save or **Back** to cancel.
 
+Choose **Playlists** in the sidebar to browse or create playlists on this TV. To add a song, hold **OK** on it or open **•••** in Now Playing, then choose **Add to playlist**. **Queue → Save queue** saves the current song and everything upcoming in the displayed order. Choose an existing playlist to append the songs or give a new one a name.
+
+Open a playlist to **Rename** or **Delete** it. Hold **OK** on a song to move that copy up or down, remove it, or add it to another playlist. **Play all** replaces the queue, **Play next** inserts the playlist after the current song, and **Add all to queue** appends it. Repeated songs keep their places.
+
+The TV stores up to 100 playlists of 200 songs each across restarts and account changes. No phone, sign-in or Google Cloud setup is required. Phones with **Manage TV playlists** access share these same lists. Choose **Refresh** to see edits made on a phone. If another device changed a playlist, refresh and review it before retrying your edit. Clearing app data or uninstalling removes the playlists.
+
 The native preview uses Java Android Views, recycled lists, one Media3 player/session, and a native lyrics panel. D-pad moves focus; OK activates. Search results have an Actions control for Play next and Add to queue. Queue actions support Move with Up/Down and OK, removal/Undo, shuffle, repeat, and saved-queue restoration. The current item stays separate from upcoming entries. Back/Forward navigate screen history; channel and media Next/Previous invoke track changes when the TV delivers those keys. Playback continues while browsing inside the app; leaving the app pauses by default, with an optional background-audio setting.
 
 TV and phone searches start in **Songs**. The dedicated Songs and Videos filters use separate YouTube Music results and pagination from the first request. **Videos** finds video edits, performances and uploads. Switching filters keeps the query. The TV shares up to eight recent public result pages for two minutes. Each browser keeps its own position. The app uses provider metadata to identify recordings. It favors a release over an adjacent alternate take of the same song when the query leaves the version open. A Song label alone cannot guarantee a studio master. Playing, queuing and saving keep the selected recording ID.
@@ -103,6 +109,8 @@ Open the [TV screen preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/ind
 In the [Artist preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#artist), choose **Follow**, then open **Home → Followed artists**. Reloading the browser resets the demo list.
 
 In the [Account preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#account), select **Simulate sign-in** to try the signed-in layout with an offline demo profile.
+
+In the [Playlists preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#playlists), try **New playlist** or open **Queue → Save queue**. The demo resets when you reload the page.
 
 Try the [Now Playing shortcuts prototype](http://127.0.0.1:8000/tests/fixtures/tv-preview/now-playing-links.html) to explore artist and album navigation using simulated tracks.
 
