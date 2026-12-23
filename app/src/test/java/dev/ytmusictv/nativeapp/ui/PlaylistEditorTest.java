@@ -180,6 +180,15 @@ public class PlaylistEditorTest {
         action("Rename");
         submit("Revised");
         assertEquals("Revised", library.lists().get(0).title);
+
+        // Visit the same playlist a second time, without backing out of its first visit.
+        Map<?, Button> destinations = getField(app, "destinations");
+        destinations.values().stream().filter(b -> "Queue".contentEquals(b.getContentDescription()))
+                .findFirst().get().performClick();
+        settle();
+        showPlaylists();
+        row(0, "main").performClick();
+        settle();
         action("Delete");
         panel().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
         settle();
@@ -190,6 +199,12 @@ public class PlaylistEditorTest {
         settle();
         assertTrue(library.lists().isEmpty());
         assertEquals(0, list().getAdapter().getItemCount());
+        app.onBackPressed();
+        assertEquals("QUEUE", getField(app, "screen").toString());
+        app.onBackPressed();
+        settle();
+        assertEquals("PLAYLISTS", getField(app, "screen").toString());
+        assertEquals("", getField(getField(app, "playlists"), "id"));
         app.onBackPressed();
         assertEquals("HOME", getField(app, "screen").toString());
     }

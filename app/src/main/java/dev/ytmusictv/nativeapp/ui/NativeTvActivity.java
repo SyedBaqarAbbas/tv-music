@@ -782,6 +782,7 @@ public final class NativeTvActivity extends Activity {
 
         void confirmDelete(){
             playlistEditor.confirmDelete(current,()->{
+                back.removeIf(state->state.screen==Screen.PLAYLISTS&&id.equals(state.playlistId));
                 if(!back.isEmpty())restoreNavigation(back.removeLast());
                 else enter(null);
                 forward.clear();
