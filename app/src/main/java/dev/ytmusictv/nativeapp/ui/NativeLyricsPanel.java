@@ -63,8 +63,8 @@ public final class NativeLyricsPanel extends LinearLayout {
             if(following){updateClock();if(active>=0)centerActive(true);}
         });
         NativeUi.chip(follow);controls.addView(follow,new LayoutParams(-2,dp(28)));
-        again=NativeUi.button(context,"Retry",()->{retry++;load(true);});NativeUi.chip(again);
-        LayoutParams action=new LayoutParams(-2,dp(28));action.setMarginStart(dp(8));
+        again=NativeUi.button(context,"Retry",()->{retry++;load(true);});
+        LayoutParams action=new LayoutParams(-2,dp(NativeUi.ACTION_HEIGHT));action.setMarginStart(dp(8));
         controls.addView(again,action);addView(controls,new LayoutParams(-1,dp(sleek?52:40)));
         list=new RecyclerView(context);list.setLayoutManager(new LinearLayoutManager(context));
         list.setAdapter(adapter);list.setItemAnimator(null);

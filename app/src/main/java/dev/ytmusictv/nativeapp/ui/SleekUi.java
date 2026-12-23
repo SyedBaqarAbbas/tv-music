@@ -67,8 +67,9 @@ final class SleekUi {
         NativeUi.size(b, 14);
         b.setPadding(NativeUi.dp(c, 9), 0, NativeUi.dp(c, 9), 0);
         b.setTextColor(theme.muted);
+        b.setCompoundDrawableTintList(b.getTextColors());
         NativeUi.icon(b, icon, 18, 8);
-        NativeUi.focusable(b, 0, theme.tint, 10, 0);
+        NativeUi.focusable(b, 0, theme.tint, NativeUi.ACTION_RADIUS, 0);
     }
 
     /** Static grooved record. No animation or extra artwork decode while the player is open. */

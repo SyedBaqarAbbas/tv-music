@@ -44,7 +44,7 @@ final class PhonePanel implements RemoteHost.Listener {
     }
     private Button action(LinearLayout row,String text,int width,Runnable callback){
         Button b=NativeUi.button(tv,text,callback);b.setPadding(dp(6),0,dp(6),0);
-        add(row,b,width,36);return b;
+        add(row,b,width,NativeUi.ACTION_HEIGHT);return b;
     }
     private AlertDialog show(LinearLayout content,int width){
         AlertDialog dialog=new AlertDialog.Builder(tv,R.style.AppDialogTheme).setView(content).create();

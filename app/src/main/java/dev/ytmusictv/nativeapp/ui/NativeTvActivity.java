@@ -263,8 +263,8 @@ public final class NativeTvActivity extends Activity {
             header.setPadding(dp(20),0,dp(20),0);
             header.addView(brand,box(-2,44));
             header.addView(status,flex(44));
-            connect=chip(header,"Connect phone",this::connectPhone);
-            accountButton=chip(header,"Account",()->show(Screen.ACCOUNT,true));
+            connect=add(header,"Connect phone",this::connectPhone);
+            accountButton=add(header,"Account",()->show(Screen.ACCOUNT,true));
             NativeUi.icon(accountButton,R.drawable.ic_account,13,6);
             root.addView(header,box(-1,44));
         }
@@ -325,8 +325,8 @@ public final class NativeTvActivity extends Activity {
         transport(mini,"Previous",R.drawable.ic_previous,32,this::previous);
         miniPlay=transport(mini,"Play",R.drawable.ic_play,30,this::togglePlay);
         transport(mini,"Next",R.drawable.ic_next,32,this::next);
-        chip(mini,"Lyrics",()->{lyricsShown=true;show(Screen.NOW,true);});
-        chip(mini,"Queue",()->show(Screen.QUEUE,true));
+        add(mini,"Lyrics",()->{lyricsShown=true;show(Screen.NOW,true);});
+        add(mini,"Queue",()->show(Screen.QUEUE,true));
         root.addView(mini,box(-1,58));
     }
     private Button createMast(TextView brand){
@@ -453,7 +453,7 @@ public final class NativeTvActivity extends Activity {
             LinearLayout.LayoutParams bounds=box(-2,38);bounds.setMarginEnd(dp(8));tabs.addView(tab,bounds);
         }
         tabs.addView(new View(this),flex(1));
-        findArtists=chip(tabs,"Find artists",()->browse(SearchKind.ARTISTS));
+        findArtists=add(tabs,"Find artists",()->browse(SearchKind.ARTISTS));
         findArtists.setVisibility(View.GONE);
         tabs.addView(SleekUi.icon(this,R.drawable.ic_sleek_back,"Refresh",36,this::loadLibrary),box(36,36));
         page.addView(tabs,box(-1,40));
@@ -497,7 +497,7 @@ public final class NativeTvActivity extends Activity {
         NativeUi.icon(favouritesTab,R.drawable.ic_heart,14,6);
         followedTab=chip(tabs,"Followed artists",()->selectHomeSection(HomeSection.ARTISTS));
         NativeUi.icon(followedTab,R.drawable.ic_artist,14,6);
-        findArtists=chip(tabs,"Find artists",()->browse(SearchKind.ARTISTS));
+        findArtists=add(tabs,"Find artists",()->browse(SearchKind.ARTISTS));
         findArtists.setVisibility(View.GONE);
         page.addView(tabs,box(-1,44));
         libraryHint=NativeUi.text(this,"",14,theme.muted);libraryHint.setMaxLines(3);
@@ -613,7 +613,7 @@ public final class NativeTvActivity extends Activity {
         albumsFilter=add(filters,"Albums",()->selectSearchKind(SearchKind.ALBUMS,true));
         for(Button b:new Button[]{songsFilter,videosFilter,artistsFilter,albumsFilter}){
             b.setNextFocusUpId(search.getId());
-            NativeUi.focusable(b,0,theme.tint,32,theme.border);b.getLayoutParams().height=dp(30);
+            NativeUi.focusable(b,0,theme.tint,NativeUi.PILL_RADIUS,theme.border);b.getLayoutParams().height=dp(30);
         }
         page.addView(filters,box(-1,60));styleSearchFilters();
         resultList=recycler(searchRows);page.addView(resultList,flexVertical());return page;
@@ -652,7 +652,8 @@ public final class NativeTvActivity extends Activity {
         LinearLayout tabs=row();
         artistSongsTab=chip(tabs,"Songs",()->selectArtistTab(true,true));
         artistReleasesTab=chip(tabs,"Releases",()->selectArtistTab(false,true));
-        playArtist=chip(tabs,getString(R.string.play_all),this::playArtistSongs);
+        playArtist=primaryAction(tabs,getString(R.string.play_all),this::playArtistSongs);
+        ((LinearLayout.LayoutParams)playArtist.getLayoutParams()).setMarginStart(dp(26));
         playArtist.setEnabled(false);artistSongsTab.setEnabled(false);artistReleasesTab.setSelected(true);
         page.addView(tabs,box(-1,46));
         artistList=recycler(artistAlbumRows);
@@ -769,27 +770,26 @@ public final class NativeTvActivity extends Activity {
         LinearLayout page=vertical(),heading=row();
         albumArt=cover(heading,76,192);
         albumTitle=title("Album");albumSubtitle=subtitle("");labels(heading,albumTitle,albumSubtitle);
-        playAlbum=add(heading,"Play all",()->queueAlbum(NativePlaybackCommands.PLAY_COLLECTION));
-        NativeUi.primary(playAlbum);
+        playAlbum=primaryAction(heading,getString(R.string.play_all),()->queueAlbum(NativePlaybackCommands.PLAY_COLLECTION));
         nextAlbum=add(heading,"Play next",()->queueAlbum(NativePlaybackCommands.PLAY_NEXT_COLLECTION));
         addAlbum=add(heading,"Add all to queue",()->queueAlbum(NativePlaybackCommands.ADD_COLLECTION));
         page.addView(heading,box(-1,76));
         LinearLayout details=row();albumNotice=subtitle("");details.addView(albumNotice,flex(40));
-        chip(details,"Back",this::onBackPressed);chip(details,"Refresh",this::loadAlbum);
+        add(details,"Back",this::onBackPressed);add(details,"Refresh",this::loadAlbum);
         page.addView(details,box(-1,44));
         albumList=recycler(albumRows);page.addView(albumList,flexVertical());updateAlbumPage();return page;
     }
     private View createNow(){
         nowHeader=row();
         if(!sleek)nowHeader.addView(title("Now Playing"),flex(-1));
-        lyricsButton=chip(nowHeader,"Lyrics",this::toggleLyrics);
-        modeButton=chip(nowHeader,"Video",()->send(NativePlaybackCommands.SET_VIDEO,NativePlaybackCommands.boolArgs(!videoMode),""));
+        lyricsButton=add(nowHeader,"Lyrics",this::toggleLyrics);
+        modeButton=add(nowHeader,"Video",()->send(NativePlaybackCommands.SET_VIDEO,NativePlaybackCommands.boolArgs(!videoMode),""));
         LinearLayout videoTools=sleek?row():nowHeader;
         if(sleek)videoTools.setGravity(Gravity.CENTER);
-        fullScreenButton=chip(videoTools,"Full screen",this::enterFullscreen);
-        qualityButton=chip(videoTools,"Quality",this::showVideoQuality);
-        if(!sleek)chip(nowHeader,"Queue",()->show(Screen.QUEUE,true));
-        Button more=chip(nowHeader,sleek?"More":"•••",this::playbackOptions);
+        fullScreenButton=add(videoTools,"Full screen",this::enterFullscreen);
+        qualityButton=add(videoTools,"Quality",this::showVideoQuality);
+        if(!sleek)add(nowHeader,"Queue",()->show(Screen.QUEUE,true));
+        Button more=add(nowHeader,sleek?"More":"•••",this::playbackOptions);
         more.setContentDescription("More playback options");
         if(sleek){
             SleekUi.utility(lyricsButton,R.drawable.ic_sleek_lyrics);
@@ -943,16 +943,16 @@ public final class NativeTvActivity extends Activity {
         LinearLayout tools=pageHeader(page,"Queue",queueHint);
         shuffleButton=chip(tools,"Shuffle off",()->send(NativePlaybackCommands.SET_SHUFFLE,NativePlaybackCommands.boolArgs(!shuffle),""));
         repeatButton=chip(tools,"Repeat off",this::cycleRepeat);
-        reverseButton=chip(tools,getString(R.string.reverse),()->send(NativePlaybackCommands.REVERSE_UPCOMING,
+        reverseButton=add(tools,getString(R.string.reverse),()->send(NativePlaybackCommands.REVERSE_UPCOMING,
                 Bundle.EMPTY,getString(R.string.upcoming_reversed)));
         NativeUi.icon(reverseButton,R.drawable.ic_reverse,15,5);
         reverseButton.setCompoundDrawableTintList(reverseButton.getTextColors());
         reverseButton.setContentDescription(getString(R.string.reverse_upcoming));
         reverseButton.setEnabled(false);
-        chip(tools,"Clear",this::clearUpcoming);
-        undoButton=chip(tools,"Undo",()->send(NativePlaybackCommands.UNDO,Bundle.EMPTY,"Removal undone."));
+        add(tools,"Clear",this::clearUpcoming);
+        undoButton=add(tools,"Undo",()->send(NativePlaybackCommands.UNDO,Bundle.EMPTY,"Removal undone."));
         undoButton.setEnabled(false);
-        chip(tools,"Save queue",this::saveQueue);
+        add(tools,"Save queue",this::saveQueue);
         queueList=recycler(queueRows);page.addView(queueList,flexVertical());return page;
     }
     /** Browse one list at a time. History retains IDs, never old copies of editable playlists. */
@@ -968,13 +968,13 @@ public final class NativeTvActivity extends Activity {
 
         PlaylistPage(){
             labels(heading,name,detail);
-            create=add(heading,"New playlist",()->playlistEditor.name(null,Collections.emptyList(),this::open));
+            create=primaryAction(heading,"New playlist",()->playlistEditor.name(null,Collections.emptyList(),this::open));
             backButton=add(heading,"Back",NativeTvActivity.this::onBackPressed);
             refresh=add(heading,"Refresh",this::reload);
             rename=add(heading,"Rename",()->playlistEditor.name(current,current.tracks,this::updateHeader));
             delete=add(heading,"Delete",this::confirmDelete);
             page.addView(heading,box(-1,52));
-            playAll=add(tools,"Play all",()->queue(NativePlaybackCommands.PLAY_COLLECTION));
+            playAll=primaryAction(tools,getString(R.string.play_all),()->queue(NativePlaybackCommands.PLAY_COLLECTION));
             next=add(tools,"Play next",()->queue(NativePlaybackCommands.PLAY_NEXT_COLLECTION));
             append=add(tools,"Add all to queue",()->queue(NativePlaybackCommands.ADD_COLLECTION));
             find=add(tools,"Find music",NativeTvActivity.this::findMusic);
@@ -1196,7 +1196,7 @@ public final class NativeTvActivity extends Activity {
     }
     private View createPreferences(){
         LinearLayout page=vertical();
-        chip(pageHeader(page,"Preferences",subtitle("Appearance, playback and storage on this TV")),"Connect phone",this::connectPhone);
+        add(pageHeader(page,"Preferences",subtitle("Appearance, playback and storage on this TV")),"Connect phone",this::connectPhone);
         TextView style=option(page,"Appearance",(sleek?"Sleek":"Classic")+"  ·  "+theme.name+"  ·  "+face.label+"  ·  "+(largeType?"Large":"Standard"),
                 "Layout, themes and fonts",this::editAppearance);
         firstFocus.put(Screen.PREFERENCES,(View)style.getParent());
@@ -1255,9 +1255,12 @@ public final class NativeTvActivity extends Activity {
         v.setItemAnimator(null);v.setPadding(0,dp(3),0,dp(8));return v;
     }
     private Button add(LinearLayout row,String label,Runnable action){
-        Button b=NativeUi.button(this,label,action);LinearLayout.LayoutParams p=box(-2,34);
+        Button b=NativeUi.button(this,label,action);LinearLayout.LayoutParams p=box(-2,NativeUi.ACTION_HEIGHT);
         if(row.getChildCount()>0)p.setMarginStart(dp(10));
         row.addView(b,p);return b;
+    }
+    private Button primaryAction(LinearLayout row,String label,Runnable action){
+        Button b=add(row,label,action);NativeUi.primary(b);return b;
     }
     private Button chip(LinearLayout row,String label,Runnable action){
         Button b=add(row,label,action);NativeUi.chip(b);b.getLayoutParams().height=dp(28);return b;
@@ -1877,7 +1880,8 @@ public final class NativeTvActivity extends Activity {
         }
         textChanged(lyricsButton,lyricsShown?"Hide lyrics":"Lyrics");lyricsButton.setSelected(lyricsShown);
         textChanged(modeButton,videoMode?"Audio":"Video");
-        textChanged(qualityButton,videoQuality==0?"Quality · Auto":"Quality · "+videoQuality+"p");
+        String quality=videoQuality==0?"Quality · Auto":"Quality · "+videoQuality+"p";
+        textChanged(qualityButton,quality);textChanged(fullscreenQuality,quality);
         lyrics.setVideoMode(videoMode);
         lyrics.setVisibility(lyricsShown&&!fullscreen?View.VISIBLE:View.GONE);
         preparePlayingArtist();updatePlayingLinks();
@@ -2524,7 +2528,7 @@ public final class NativeTvActivity extends Activity {
         for(int which:new int[]{AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_POSITIVE}){
             Button b=dialog.getButton(which);if(b==null)continue;
             b.setAllCaps(false);b.setTextColor(theme.ink);NativeUi.size(b,13);
-            NativeUi.focusable(b,theme.panel,theme.card,10,0);
+            NativeUi.focusable(b,theme.panel,theme.card,NativeUi.ACTION_RADIUS,0);
             b.setPadding(dp(16),b.getPaddingTop(),dp(16),b.getPaddingBottom());
         }
     }

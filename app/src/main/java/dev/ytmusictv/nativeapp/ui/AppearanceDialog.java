@@ -74,13 +74,13 @@ final class AppearanceDialog extends Dialog {
         LinearLayout actions = row();
         page.addView(actions, box(-1, 62));
         delete = button("Delete theme", this::confirmDelete);
-        actions.addView(delete, box(-2, 38));
+        actions.addView(delete, box(-2, 40));
         actions.addView(new View(context), fill(1));
-        actions.addView(button("Cancel", this::dismiss), box(100, 38));
+        actions.addView(button("Cancel", this::dismiss), box(100, 40));
         save = button("Save as new…", this::saveCopy);
         apply = button("Apply", this::applySelection);
         NativeUi.primary(apply);
-        actions.addView(save, spaced(148, 38, 12));
+        actions.addView(save, spaced(148, 40, 12));
         actions.addView(apply, spaced(142, 40, 12));
         setContentView(page);
         select(store.active());
@@ -359,13 +359,13 @@ final class AppearanceDialog extends Dialog {
         panel.addView(text(active ? "The TV will switch back to Jade." : "This cannot be undone.", 13, UI.muted), box(-1, 38));
         LinearLayout row = row();
         Button cancel = button("Cancel", () -> popup.dismiss());
-        row.addView(cancel, box(112, 38));
+        row.addView(cancel, box(112, 40));
         row.addView(button("Delete", () -> {
             store.delete(selected);
             popup.dismiss();
             if (active) finishEditing();
             else select(store.active());
-        }), spaced(112, 38, 12));
+        }), spaced(112, 40, 12));
         panel.addView(row, box(-1, 54));
         showPopup(panel, cancel);
     }
@@ -472,7 +472,7 @@ final class AppearanceDialog extends Dialog {
         });
         LinearLayout commands = row();
         commands.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        commands.addView(button("Cancel", () -> popup.dismiss()), box(98, 38));
+        commands.addView(button("Cancel", () -> popup.dismiss()), box(98, 40));
         Button done = button(hex ? "Set color" : "Save and apply", accept);
         NativeUi.primary(done);
         commands.addView(done, spaced(144, 40, 12));

@@ -7,6 +7,8 @@ import android.app.Dialog;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.View;
@@ -194,14 +196,37 @@ public class SleekLayoutTest {
         loudPeaksStayInsideThePlayerAndLyricsTimelines();
     }
 
+    @Test public void playAllUsesTheSameFilledPillAndFocusRingAcrossCollections() {
+        Object playlists = getField(app, "playlists");
+        for (View button : new View[]{view("playArtist"), view("playAlbum"), getField(playlists, "playAll")}) {
+            int height = button.getLayoutParams().height;
+            assertEquals(34, height);
+            button.setEnabled(true);
+            var background = button.getBackground();
+            background.setState(new int[]{android.R.attr.state_enabled});
+            GradientDrawable fill = (GradientDrawable) background.getCurrent();
+            assertEquals(app.theme.accent, fill.getColor().getDefaultColor());
+            assertTrue(fill.getCornerRadius() >= height / 2f);
+            background.setState(new int[]{android.R.attr.state_enabled, android.R.attr.state_focused});
+            LayerDrawable focused = (LayerDrawable) background.getCurrent();
+            assertEquals(fill.getCornerRadius(), ((GradientDrawable) focused.getDrawable(0)).getCornerRadius(), 0f);
+        }
+    }
+
     @Test public void videoAndQualityControlsStayAccessibleWithLyricsAndFullScreen() {
         click("heroPlay");
         setField(app, "videoMode", true);
+        setField(app, "videoQuality", 720);
         callInstanceMethod(app, "updateNow");
         idle();
         assertTrue(view("video").isShown());
         assertTrue(view("fullScreenButton").isShown());
         assertTrue(view("qualityButton").isShown());
+        for (String name : new String[]{"qualityButton", "fullscreenQuality"}) {
+            TextView quality = (TextView) view(name);
+            assertEquals("Quality · 720p", quality.getText().toString());
+            assertEquals(34, quality.getLayoutParams().height);
+        }
         click("lyricsButton");
         assertTrue(view("fullScreenButton").isShown());
         assertTrue(view("qualityButton").isShown());
