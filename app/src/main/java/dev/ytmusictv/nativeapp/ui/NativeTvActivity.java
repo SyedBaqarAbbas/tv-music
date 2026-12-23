@@ -249,7 +249,7 @@ public final class NativeTvActivity extends Activity {
         }else setContentView(root);
         header=row();
         TextView brand=NativeUi.line(this,"Music for TV",17,theme.ink);NativeUi.heading(brand);
-        NativeUi.icon(brand,sleek?R.drawable.ic_sleek_mark:R.drawable.ic_music,sleek?27:22,10);
+        NativeUi.icon(brand,sleek?R.drawable.ic_sleek_mark:R.drawable.ic_music_mark,sleek?27:22,10);
         brand.setCompoundDrawableTintList(ColorStateList.valueOf(theme.accent));
         status=NativeUi.text(this,"Getting ready…",12,theme.muted);
         status.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);status.setMaxLines(2);

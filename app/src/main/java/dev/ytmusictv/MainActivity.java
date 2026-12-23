@@ -147,7 +147,7 @@ public final class MainActivity extends Activity {
         toolbar.setBackground(surfaceBackground(SURFACE, dp(10)));
         TextView brand = new TextView(this);
         brand.setText("Music for TV");
-        android.graphics.drawable.Drawable mark = getDrawable(R.drawable.ic_music);
+        android.graphics.drawable.Drawable mark = getDrawable(R.drawable.ic_music_mark);
         mark.setBounds(0, 0, dp(22), dp(22));
         brand.setCompoundDrawablesRelative(mark, null, null, null);
         brand.setCompoundDrawablePadding(dp(10));
