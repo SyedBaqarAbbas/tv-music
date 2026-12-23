@@ -1673,6 +1673,7 @@ public final class NativeTvActivity extends Activity {
             RecyclerView.ViewHolder holder=state.focus==null?null:list.findContainingViewHolder(state.focus);
             if(holder!=null){state.position=holder.getBindingAdapterPosition();state.action=holder instanceof TrackHolder&&state.focus==((TrackHolder)holder).actions;}
         }
+        if(screen==Screen.FAVOURITES&&state.position>=0)state.favouriteId=favouriteRows.tracks.get(state.position).videoId;
         return state;
     }
     private void restoreNavigation(NavigationState state){
@@ -1698,11 +1699,14 @@ public final class NativeTvActivity extends Activity {
         }
         RecyclerView list=visibleList();
         if(list!=null&&state.scroll!=null&&list.getLayoutManager()!=null)list.getLayoutManager().onRestoreInstanceState(state.scroll);
-        if(screen==Screen.FAVOURITES&&state.position>=0){
-            // The playing song may have been removed from the end of the grid.
-            int last=favouriteRows.getItemCount()-1;
-            if(last<0)focusTarget(firstFocus.get(screen));
-            else restoreRowFocus(list,Math.min(state.position,last),state.action,0);
+        if(state.favouriteId!=null){
+            // Saving another song can shift the sorted grid. If removed, focus its neighbour.
+            int position=Math.min(state.position,favouriteRows.getItemCount()-1);
+            for(int i=0;i<favouriteRows.getItemCount();i++){
+                if(state.favouriteId.equals(favouriteRows.tracks.get(i).videoId)){position=i;break;}
+            }
+            if(position<0)focusTarget(firstFocus.get(screen));
+            else restoreRowFocus(list,position,state.action,0);
         }else if(state.position>=0&&list!=null)restoreRowFocus(list,state.position,state.action,0);
         else if(state.focus!=null)content.post(()->{
             if(screen!=state.screen)return;
@@ -1730,6 +1734,7 @@ public final class NativeTvActivity extends Activity {
         NativeSongPage songs;boolean showSongs;
         List<NativeTrack> tracks=new ArrayList<>();List<NativeCollection> collections=new ArrayList<>();
         boolean loaded,complete,action;int position=-1;Parcelable scroll;View focus;
+        String favouriteId;
     }
     private static void focusTarget(View target){
         target.setFocusableInTouchMode(true);
