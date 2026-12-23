@@ -160,3 +160,62 @@ dialog dd { margin: 0; color: #c3c3ce; }
   main, main.grid { width: 93vw; }
   :fullscreen main.grid { width: 96vw; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+#type { background: #25252a; color: #f6f6f7; margin-right: 10px; }
+#type b { font-size: 16px; letter-spacing: -.6px; }
+#type svg { transform: rotate(90deg); }
+#type:hover { background: #33333a; }
+#typography {
+  width: min(960px, 95vw);
+  background: var(--bg);
+  color: var(--ink);
+}
+#typography p { color: var(--secondary); }
+#typography p:last-child { margin-bottom: 0; }
+#faces, #scale-preview { display: grid; gap: 14px; }
+#faces { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 26px 0; }
+#faces button {
+  color: var(--ink);
+  background: var(--panel);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 20px;
+  height: auto;
+  border: 2px solid transparent;
+  border-radius: 12px;
+}
+#faces button:hover { background: var(--card); }
+#faces button[aria-pressed=true] { border-color: var(--accent); }
+#faces button:focus-visible { outline-color: var(--ink); }
+#faces span:first-child { font-size: 14px; color: var(--accent); font-weight: 620; }
+#faces strong { font-size: clamp(26px, 3.6vw, 37px); line-height: 1.08; margin-top: 24px; }
+#faces strong.long { font-size: clamp(21px, 2.6vw, 26px); text-wrap: balance; }
+#faces small { font-size: 14px; color: var(--secondary); margin-bottom: 15px; }
+#faces .phrase { font-size: 19px; font-weight: 580; margin-top: auto; }
+.phrase b { color: var(--accent); font-weight: inherit; }
+.sizes { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.sizes h3 { font-size: 16px; margin: 0; }
+.sizes .segment { background: var(--panel); }
+.sizes button { color: var(--secondary); }
+.sizes [aria-pressed=true] { color: var(--on-accent); background: var(--accent); }
+#scale-preview { grid-template-columns: repeat(4, 1fr); }
+#scale-preview span { color: var(--secondary); font-size: 13px; }
+#scale-preview b { display: block; font-size: 20px; margin: 5px 0; font-weight: 600; }
+@media (max-width: 1030px) {
+  #type { padding: 0 8px; margin: 0; }
+  #family { display: none; }
+}
+@media (max-width: 770px) {
+  #typography { padding: 18px; }
+  #faces { grid-template-columns: 1fr; }
+  #faces button { gap: 4px; padding: 14px; }
+  #faces strong { margin-top: 6px; }
+  #faces small { margin-bottom: 8px; }
+  #scale-preview { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 410px) {
+  h1 [data-icon], #type span:last-child { display: none; }
+  h1 { font-size: 14px; }
+}

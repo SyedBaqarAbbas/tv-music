@@ -13,6 +13,7 @@ Open [the TV preview](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html
 - Open [an artist](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#artist), choose **Follow** and look under **Home → Followed artists**.
 - Open [Playlists](http://127.0.0.1:8000/tests/fixtures/tv-preview/index.html#playlists) to create a list, or try **Queue → Save queue**.
 - Use the [website player preview](http://127.0.0.1:8000/dev/preview.html) for the legacy lyrics display.
+- Open the [design preview](http://127.0.0.1:8000/dev/color-study/) to compare Jade, Iris and Ember on Home, Now Playing and Lyrics. It opens in Jade with Inter. Choose **Aa** to compare fonts or press **T** to cycle through them. **S** changes text sizes without changing the theme. **B** shows a recreation of the original screen.
 
 The [TV preview files](../tests/fixtures/tv-preview/) simulate navigation with sample data. Reloading resets your changes. There’s no audio, real account or connection to the Android app. Changes to Java screens won’t appear here automatically.
 

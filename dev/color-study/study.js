@@ -4,6 +4,8 @@ const $ = id => document.getElementById(id);
 const gallery = $('gallery');
 const paletteButtons = [...$('palettes').querySelectorAll('[data-palette]')];
 const colors = paletteButtons.map(button => button.dataset.palette);
+const faces = [...$('faces').querySelectorAll('button')];
+let face = faces[0], scale = 'large';
 let palette = 'jade', layout = 'refined', screen = 'player', songIndex = 0;
 let before = false, comparing = false;
 
@@ -17,7 +19,8 @@ function fit() {
 new ResizeObserver(fit).observe(gallery);
 
 function frame(mode) {
-  return `<div class="frame"><div class="tv ${mode} ${screen}" aria-hidden="true">
+  const type = mode === 'refined' ? `data-face="${face.dataset.face}" data-scale="${scale}"` : '';
+  return `<div class="frame"><div class="tv ${mode} ${screen}" ${type} aria-hidden="true">
     ${mockup(mode, screen, tracks[songIndex])}
   </div></div>`;
 }
@@ -28,6 +31,20 @@ function draw() {
   const mode = before ? 'current' : layout;
   $('sample').src = '../../tests/fixtures/tv-preview/covers/' + song.art + '.jpg';
   $('sample').title = song.title + ' · ' + song.artist;
+  const family = mode === 'current' ? 'Inter' : face.ariaLabel;
+  $('family').textContent = family;
+  $('type').setAttribute('aria-label', 'Typography, ' + family);
+  $('typography').dataset.palette = palette;
+  for (const option of faces) {
+    option.setAttribute('aria-pressed', option === face);
+    option.innerHTML = `<span>${option.ariaLabel}</span>
+      <strong class="${song.title.length > 14 ? 'long' : ''}">${song.title}</strong>
+      <small>${song.artist} · ${song.album}</small>
+      <span class="phrase"><b>We drive into</b> the afterglow</span>`;
+  }
+  for (const option of document.querySelectorAll('button[data-scale]')) {
+    option.setAttribute('aria-pressed', option.dataset.scale === scale);
+  }
   gallery.classList.toggle('grid', grid);
   gallery.dataset.palette = before ? 'original' : palette;
   if (grid) {
@@ -50,7 +67,7 @@ function draw() {
   $('compare').setAttribute('aria-pressed', grid);
   $('before').innerHTML = (before ? 'Back to preview' : 'Show original') + ' <kbd>B</kbd>';
   $('before').setAttribute('aria-pressed', before);
-  $('status').textContent = [grid ? 'Comparing themes' : gallery.dataset.palette, mode, screen, song.title].join(', ');
+  $('status').textContent = [grid ? 'Comparing themes' : gallery.dataset.palette, mode, screen, family, song.title].join(', ');
   fit();
 }
 
@@ -63,6 +80,15 @@ function choose(color) {
 
 function step(delta) {
   songIndex = (songIndex + delta + tracks.length) % tracks.length;
+  draw();
+}
+
+function setType(nextFace, nextScale) {
+  face = nextFace;
+  scale = nextScale;
+  before = false;
+  layout = 'refined';
+  $('typography').close();
   draw();
 }
 
@@ -96,11 +122,14 @@ document.addEventListener('click', event => {
   } else if (data.screen) {
     screen = data.screen;
     draw();
+  } else if (data.face || data.scale) {
+    setType(data.face ? button : face, data.scale || scale);
   }
 });
 $('next').onclick = () => step(1);
 $('prev').onclick = () => step(-1);
 $('full').onclick = fullScreen;
+$('type').onclick = () => { $('typography').showModal(); face.focus(); };
 $('compare').onclick = () => { comparing = before || !comparing; before = false; draw(); };
 $('before').onclick = () => { before = !before; draw(); };
 $('help').onclick = () => $('guide').showModal();
@@ -127,6 +156,8 @@ document.addEventListener('keydown', event => {
     before = false;
     draw();
   } else if (key === 'a') step(1);
+  else if (key === 't') setType(faces[(faces.indexOf(face) + 1) % faces.length], scale);
+  else if (key === 's') setType(face, scale === 'large' ? 'current' : 'large');
   else if (key === 'g') $('compare').click();
   else if (key === 'f') fullScreen();
   else if (key === 'escape') back();

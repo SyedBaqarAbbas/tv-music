@@ -111,9 +111,7 @@
 .kicker svg { font-size: 19px; }
 .refined .song {
   margin: 12px -1px 8px;
-  letter-spacing: -.045em;
   font-size: 55px;
-  font-weight: 670;
   line-height: 1.06;
 }
 .refined .song.long { font-size: 37px; line-height: 1.06; text-wrap: balance; }
@@ -246,7 +244,7 @@
 .lyric-view { height: 418px; display: grid; grid-template-columns: 284px 1fr; gap: 72px; margin: 0 60px; align-items: center; }
 .companion { text-align: center; }
 .companion img { width: 184px; height: 184px; border-radius: 9px; box-shadow: 0 10px 18px #0003; margin: auto; }
-.companion .song { font-size: 25px; margin: 17px 0 5px; letter-spacing: -.035em; }
+.companion .song { font-size: 25px; margin: 17px 0 5px; }
 .companion .song.long { font-size: 20px; }
 .companion .credit { justify-content: center; font-size: 15px; gap: 9px; }
 .companion .timeline { margin-top: 16px; font-size: 12px; }
@@ -258,8 +256,44 @@
 .words { position: relative; }
 .words .kicker { position: absolute; top: -57px; }
 .verse { display: grid; color: var(--secondary); }
-.words .verse { gap: 25px; font-size: 26px; letter-spacing: -.035em; }
+.words .verse { gap: 25px; font-size: 26px; }
 .words .verse > :first-child, .words .verse > :last-child { opacity: .77; }
 .verse .sung { color: var(--ink); font-weight: 630; }
-.words .sung { font-size: 33px; letter-spacing: -.04em; }
+.words .sung { font-size: 33px; font-weight: var(--weight, 630); }
 .verse b { color: var(--accent); font-weight: inherit; }
+
+/* Display faces only. Keep controls, credits and times in Inter. */
+@font-face {
+  font-family: "Space Grotesk";
+  font-weight: 500 700;
+  src: url("fonts/space-grotesk.woff2") format("woff2");
+}
+@font-face {
+  font-family: Fraunces;
+  font-weight: 500 700;
+  src: url("fonts/fraunces.woff2") format("woff2");
+}
+[data-face="space"] { --display: "Space Grotesk"; --tracking: -.04em; }
+[data-face="fraunces"] { --display: Fraunces; --tracking: -.025em; --weight: 590; }
+.refined .song, .words .verse, #faces strong, #faces .phrase {
+  font-family: var(--display, Inter), sans-serif;
+}
+.refined .song, #faces strong {
+  letter-spacing: var(--tracking, -.045em);
+  font-weight: var(--weight, 670);
+}
+.words .verse, .words .sung, #faces .phrase { letter-spacing: var(--tracking, -.035em); }
+
+
+/* Compare size independently of the rail, cover and color choices. */
+[data-scale="current"] .details .song,
+[data-scale="current"] .details .song.long { font-size: 32px; }
+[data-scale="current"] .feature .song,
+[data-scale="current"] .feature .song.long { font-size: 18px; }
+[data-scale="current"] .feature .credit,
+[data-scale="current"] .library .album div { font-size: 12px; }
+[data-scale="current"] .details .credit { font-size: 16px; }
+[data-scale="current"] .words .verse { font-size: 19px; }
+[data-scale="current"] .words .sung { font-size: 22px; }
+[data-scale="current"] .library .album small,
+[data-scale="current"] .timeline { font-size: 11px; }
