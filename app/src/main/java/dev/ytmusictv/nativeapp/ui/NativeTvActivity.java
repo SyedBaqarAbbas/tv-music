@@ -28,6 +28,7 @@ import android.view.KeyEvent;
 import android.view.InputDevice;
 import android.view.SurfaceView;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
@@ -189,6 +190,9 @@ public final class NativeTvActivity extends Activity {
     private boolean destroyed;
     private boolean seeking,debugRemote;
     private final Set<Long> heldShortcuts=new HashSet<>();
+    private View okTarget;
+    private long okPress;
+    private final Runnable holdOk=()->finishOkHold(true);
     private final LinkedHashSet<String> artworkRepairAttempts=new LinkedHashSet<>();
     private String pendingArtworkRepair="";
     private long artworkRepairGeneration;
@@ -1164,7 +1168,6 @@ public final class NativeTvActivity extends Activity {
                 holder.detail.setText(PlaylistEditor.count(summary.count));
                 holder.actions.setText(R.string.open_playlist);
                 holder.actions.setContentDescription(getString(R.string.open_playlist_named,summary.title));
-                holder.main.setOnLongClickListener(null);
                 holder.main.setOnClickListener(v->open(summary));holder.actions.setOnClickListener(v->open(summary));
             }else{
                 NativeTrack track=item.tracks.get(position);
@@ -1257,12 +1260,12 @@ public final class NativeTvActivity extends Activity {
         NativeUi.surface(ok,theme.panel,16,0);remote.addView(ok,box(80,26));
         bounds=box(120,220);bounds.setMarginEnd(dp(28));body.addView(remote,bounds);
         LinearLayout guide=vertical();
-        option(guide,"Arrows and OK","Move the focus ring and select. Hold OK on a song for actions.","",null);
+        option(guide,"Arrows and OK","Move and select. Hold OK on a song or the heart for actions.","",null);
         option(guide,"Menu and Back",sleek?"Open the sidebar with Menu or Library. Back closes lyrics or returns to the previous screen."
                 :"Expand or collapse navigation with Menu. Back returns to the previous screen.","",null);
         option(guide,"Search and Info","Search opens the keyboard. Info toggles lyrics. Choose Voice to speak a search.","",null);
         option(guide,"Queue","Choose Move in Actions, use Up or Down, then OK to save or Back to cancel.","",null);
-        option(guide,"Playback","Channel +/− skips tracks. Left or Right on the seek bar skips 10 seconds.","",null);
+        option(guide,"Playback","Hold OK on other controls to play or pause. Channel +/− skips tracks. Left or Right on the seek bar skips 10 seconds.","",null);
         option(guide,"Full screen","OK shows controls. Back hides them. Press Back again to exit.","",null);
         body.addView(guide,flex(-2));page.addView(body,flexVertical());return page;
     }
@@ -2088,6 +2091,7 @@ public final class NativeTvActivity extends Activity {
                 |View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }
     @Override public void onWindowFocusChanged(boolean focused){
+        if(!focused)finishOkHold(false);
         super.onWindowFocusChanged(focused);if(focused&&fullscreen)applyFullscreenSystemUi();
     }
     private boolean fullscreenHasError(){return !lastError.isEmpty()||controller!=null&&controller.getPlayerError()!=null;}
@@ -2506,6 +2510,7 @@ public final class NativeTvActivity extends Activity {
         scheduleClock();resumeVoicePlayback();
     }
     @Override protected void onPause(){
+        finishOkHold(false);
         if(coverBackdrop!=null)coverBackdrop.finish();
         playlistEditor.leave();
         if(phones!=null)phones.close();
@@ -2597,6 +2602,23 @@ public final class NativeTvActivity extends Activity {
         }
     }
     private boolean typing(){return getCurrentFocus() instanceof EditText;}
+    private boolean canHoldOk(View target){
+        // Keep song menus, favourite options, text entry and queue moves in charge of OK.
+        return foreground&&resumed&&!destroyed&&hasWindowFocus()&&controller!=null&&playing!=null
+                &&moving.isEmpty()&&voiceDialog==null&&target!=null&&target.isEnabled()
+                &&!(target instanceof EditText)&&!target.isLongClickable();
+    }
+    private void finishOkHold(boolean toggle){
+        View target=okTarget;
+        if(target==null)return;
+        okTarget=null;
+        main.removeCallbacks(holdOk);
+        // Suppress the pending click and swallow repeats and release for this physical press.
+        target.cancelLongPress();
+        target.setPressed(false);
+        heldShortcuts.add(okPress);
+        if(toggle&&target==getCurrentFocus()&&canHoldOk(target))togglePlay();
+    }
     @Override public boolean dispatchKeyEvent(KeyEvent event){
         int key=event.getKeyCode(),scan=event.getScanCode();
         boolean relevant=key==KeyEvent.KEYCODE_INFO||key==KeyEvent.KEYCODE_CAPTIONS
@@ -2604,9 +2626,22 @@ public final class NativeTvActivity extends Activity {
                 ||scan==235||scan==358||scan==651;
         if(relevant&&debugRemote)Log.d("NativeRemote","code="+key+" scan="+scan+" action="+event.getAction()+" repeat="+event.getRepeatCount());
         long press=((long)event.getDeviceId()<<32)^((long)key<<16)^(scan&0xffffL);
+        boolean firstDown=event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0;
+        if(okTarget!=null){
+            if(firstDown)finishOkHold(false);
+            else if(press==okPress){
+                if(event.isCanceled())finishOkHold(false);
+                else if(event.isLongPress()||event.getEventTime()-event.getDownTime()>=ViewConfiguration.getLongPressTimeout())
+                    finishOkHold(true);
+                else if(event.getAction()==KeyEvent.ACTION_UP){
+                    main.removeCallbacks(holdOk);
+                    okTarget=null; // A tap follows the focused view's normal click path.
+                }
+            }
+        }
         if(event.getAction()==KeyEvent.ACTION_UP&&heldShortcuts.remove(press))return true;
         if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()>0&&heldShortcuts.contains(press))return true;
-        if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0)heldShortcuts.remove(press);
+        if(firstDown)heldShortcuts.remove(press);
         if(!typing()&&!moving.isEmpty()){
             if(key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT)return true;
             if(key==19||key==20||key==23||key==66||key==4){
@@ -2626,7 +2661,13 @@ public final class NativeTvActivity extends Activity {
                 return true;
             }
         }
-        if(dispatchFullscreenKey(event,press))return true;
+        // Hidden video controls reveal on key down. Arm the hold on their new focus target.
+        boolean handled=dispatchFullscreenKey(event,press);
+        if(firstDown&&(key==KeyEvent.KEYCODE_DPAD_CENTER||key==KeyEvent.KEYCODE_ENTER)&&canHoldOk(getCurrentFocus())){
+            okPress=press;okTarget=getCurrentFocus();
+            main.postDelayed(holdOk,ViewConfiguration.getLongPressTimeout());
+        }
+        if(handled)return true;
         if(!typing()&&(key==KeyEvent.KEYCODE_CHANNEL_UP||key==KeyEvent.KEYCODE_CHANNEL_DOWN)){
             if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){if(key==KeyEvent.KEYCODE_CHANNEL_UP)next();else previous();}return true;
         }
