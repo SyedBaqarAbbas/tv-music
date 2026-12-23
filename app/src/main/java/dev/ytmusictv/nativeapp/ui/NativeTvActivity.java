@@ -81,6 +81,8 @@ public final class NativeTvActivity extends Activity {
     TvTheme.Face face;
     boolean largeType;
     private ThemeStore appearance;
+    private AppearanceDialog appearanceDialog;
+    private boolean applyingAppearance;
     private enum Screen { HOME, SEARCH, ARTIST, ALBUM, NOW, QUEUE, ACCOUNT, PREFERENCES, GUIDE, FAVOURITES, PLAYLISTS }
     private enum FavouriteTarget { TV, ACCOUNT, BOTH }
     private enum SearchKind {
@@ -210,7 +212,7 @@ public final class NativeTvActivity extends Activity {
             try{searchKind=SearchKind.valueOf(state.getString("searchKind","SONGS"));}catch(IllegalArgumentException ignored){}
             resultList.setAdapter(searchKind.tracks()?searchRows:collectionSearchRows);styleSearchFilters();
         }
-        show(Screen.HOME,false);loadLibrary();
+        show(state!=null&&state.getBoolean("appearance")?Screen.PREFERENCES:Screen.HOME,false);loadLibrary();
     }
     private final NativeArtworkView.Loader covers=new NativeArtworkView.Loader();
     private final EnumMap<Screen,View> pages=new EnumMap<>(Screen.class);
@@ -1002,9 +1004,21 @@ public final class NativeTvActivity extends Activity {
         return badge;
     }
     private void connectPhone(){hideKeyboard();phones.open();}
+    private void editAppearance(){
+        appearanceDialog=new AppearanceDialog(this,appearance,()->{
+            // The session stays in the foreground while the activity rebuilds the retained pages.
+            applyingAppearance=true;
+            recreate();
+        });
+        appearanceDialog.setOnDismissListener(dialog->appearanceDialog=null);
+        appearanceDialog.show();
+    }
     private View createPreferences(){
         LinearLayout page=vertical();
-        chip(pageHeader(page,"More Preferences",subtitle("Playback and storage on this TV")),"Connect phone",this::connectPhone);
+        chip(pageHeader(page,"Preferences",subtitle("Appearance, playback and storage on this TV")),"Connect phone",this::connectPhone);
+        TextView style=option(page,"Appearance",theme.name+"  ·  "+face.label+"  ·  "+(largeType?"Large":"Standard"),
+                "Themes and fonts",this::editAppearance);
+        firstFocus.put(Screen.PREFERENCES,(View)style.getParent());
         backgroundValue=option(page,"Background playback","Keep audio playing while browsing other TV apps","Off",
                 ()->send(NativePlaybackCommands.SET_BACKGROUND,NativePlaybackCommands.boolArgs(!background),"Listening preference saved."));
         option(page,"Saved queue","Restore your last queue and playback position","Resume",this::restoreQueue);
@@ -2446,11 +2460,12 @@ public final class NativeTvActivity extends Activity {
     }
     @Override protected void onStop(){
         foreground=false;covers.setRunning(false);dismissQualityDialog();exitFullscreen(false);main.removeCallbacks(hideFullscreenControlsTask);cancelArtworkRepair();heldShortcuts.clear();cancelNativeVoice(false,false);videoCaptureGeneration++;main.removeCallbacks(tick);lyrics.stop();artwork.stopLoading();detachVideo();updateVideoVisibility();
-        if(controller!=null)send(NativePlaybackCommands.APP_FOREGROUND,NativePlaybackCommands.boolArgs(false),"");
+        if(controller!=null&&!applyingAppearance)send(NativePlaybackCommands.APP_FOREGROUND,NativePlaybackCommands.boolArgs(false),"");
         super.onStop();
     }
-    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("query",search.getText().toString());state.putBoolean("lyrics",lyricsShown);state.putString("searchKind",searchKind.name());}
+    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("query",search.getText().toString());state.putBoolean("lyrics",lyricsShown);state.putString("searchKind",searchKind.name());state.putBoolean("appearance",applyingAppearance);}
     @Override protected void onDestroy(){
+        if(appearanceDialog!=null)appearanceDialog.dismiss();
         playlistEditor.close();
         closeLikeWriter();
         destroyed=true;dismissQualityDialog();video.setKeepScreenOn(false);main.removeCallbacks(hideFullscreenControlsTask);cancelArtworkRepair();cancelNativeVoice(false,false);videoCaptureGeneration++;main.removeCallbacksAndMessages(null);playingArtist.close();provider.close();libraryProvider.close();lyrics.stop();covers.close();

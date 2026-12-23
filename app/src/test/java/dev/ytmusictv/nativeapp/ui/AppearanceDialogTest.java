@@ -1,0 +1,132 @@
+package dev.ytmusictv.nativeapp.ui;
+
+import static org.junit.Assert.*;
+import static org.robolectric.util.ReflectionHelpers.getField;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.os.Looper;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.TextView;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 30, qualifiers = "w960dp-h540dp-land-mdpi")
+public class AppearanceDialogTest {
+    private ActivityController<Activity> host;
+    private ThemeStore store;
+    private AppearanceDialog editor;
+    private int applied;
+
+    @Before public void start() {
+        host = Robolectric.buildActivity(Activity.class).setup();
+        store = new ThemeStore(host.get());
+        open();
+    }
+
+    private void open() {
+        editor = new AppearanceDialog(host.get(), store, () -> applied++);
+        editor.show();
+        idle();
+    }
+
+    @After public void stop() {
+        editor.dismiss();
+        host.pause().stop().destroy();
+    }
+
+    private void idle() { Shadows.shadowOf(Looper.getMainLooper()).idle(); }
+
+    private View find(View v, String label) {
+        if (v instanceof TextView && label.contentEquals(((TextView) v).getText())) return v;
+        if (v instanceof ViewGroup) {
+            ViewGroup parent = (ViewGroup) v;
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                View target = find(parent.getChildAt(i), label);
+                if (target != null) return target;
+            }
+        }
+        return null;
+    }
+
+    private View lookup(String text) {
+        Dialog popup = getField(editor, "popup");
+        Dialog active = popup != null && popup.isShowing() ? popup : editor;
+        View v = find(active.getWindow().getDecorView(), text);
+        assertNotNull(text, v);
+        return v;
+    }
+
+    private void click(String text) {
+        View v = lookup(text);
+        assertTrue(v.isShown());
+        assertTrue(v.performClick());
+        idle();
+    }
+
+    @Test public void wheelRequiresOKAndBackDoesNotSaveDraft() {
+        ColorWheel wheel = getField(editor, "wheel");
+        Button[] colors = getField(editor, "fields");
+        assertTrue(colors[0].requestFocusFromTouch());
+        assertSame(wheel, colors[0].focusSearch(View.FOCUS_RIGHT));
+        assertTrue(wheel.requestFocus());
+        assertFalse(wheel.adjusting());
+        wheel.performClick();
+        assertTrue(wheel.adjusting());
+        wheel.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT));
+        int[] draft = getField(editor, "colors");
+        assertNotEquals(store.active().accent, draft[0]);
+        editor.onBackPressed();
+        assertFalse(wheel.adjusting());
+        assertTrue(editor.isShowing());
+        assertSame(colors[0], wheel.focusSearch(View.FOCUS_LEFT));
+        click("Cancel");
+        assertEquals(0, applied);
+        assertSame(TvTheme.JADE, store.active());
+    }
+
+    @Test public void hexFontAndMultipleThemesCanBeSavedAndReselected() {
+        click("Space Grotesk");
+        click("Fraunces");
+        click("Large");
+        click("Accent");
+        EditText input = (EditText) lookup("#76E5BE");
+        input.setText("oops");
+        click("Set color");
+        assertNotNull(lookup("Use 3 or 6 hex digits, like #76E5BE."));
+        input.setText("fed");
+        click("Set color");
+        click("Save as new…");
+        click("Save and apply");
+        assertEquals("Custom 1", store.active().name);
+        assertEquals(0xffffeedd, store.active().accent);
+        assertEquals(TvTheme.Face.FRAUNCES, store.face());
+        assertFalse(store.large());
+        open();
+        click("Custom 1");
+        click("Iris");
+        click("Save as new…");
+        click("Save and apply");
+        assertEquals("Custom 2", store.active().name);
+        assertEquals(TvTheme.IRIS.accent, store.active().accent);
+        open();
+        click("Custom 2");
+        click("Custom 1");
+        click("Apply");
+        assertEquals(0xffffeedd, store.active().accent);
+        assertEquals(5, store.themes().size());
+        assertEquals(3, applied);
+    }
+}
