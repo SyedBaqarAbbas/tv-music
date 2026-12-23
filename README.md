@@ -2,6 +2,8 @@
 
 TV Music is an unofficial YouTube Music player for Android TV and Google TV devices running Android 8.0 or later. Use your TV remote to play music, browse artists and albums, and follow synced lyrics. Search and playback need an internet connection. Signing in is optional.
 
+[**Take the interactive tour →**](https://syedbaqarabbas.github.io/tv-music/) Try the remote, jump between synced lyrics and rearrange a sample queue in your browser. The demos are silent and work without a TV.
+
 ## Get started
 
 - [Build and install the app on your TV](docs/install.md) using a computer. Once installed, the TV streams music on its own.
@@ -21,4 +23,4 @@ The [listening guide](docs/usage.md) covers playback, lyrics and managing your l
 
 ## For developers
 
-The Android app uses Java, Android Views and Media3. Start with [development and testing](docs/development.md) or read [how the player works](docs/architecture.md). See [TV test results](docs/native-preview-validation.md) for hardware coverage and [third-party notices](THIRD_PARTY_NOTICES.md) for dependencies and licences.
+The Android app uses Java, Android Views and Media3. To update the interactive tour, see the [site guide](site/README.md). Start with [development and testing](docs/development.md) or read [how the player works](docs/architecture.md). See [TV test results](docs/native-preview-validation.md) for hardware coverage and [third-party notices](THIRD_PARTY_NOTICES.md) for dependencies and licences.
