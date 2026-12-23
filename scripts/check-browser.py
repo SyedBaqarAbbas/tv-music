@@ -338,7 +338,7 @@ capability_tests=r'''
   TvMusic.back();check('fallback clock stops when lyrics close',window.__intervals.size===0,window.__intervals.size);
  }catch(error){results.push({name:'uncaught capability error',pass:false,detail:error.stack})}
  await fetch('/results/'+mode,{method:'POST',body:JSON.stringify(results)});
- location.href=mode==='unsupported'?'/__capability?reduced':'/__native';
+ location.href=mode==='unsupported'?'/__capability?reduced':'/__design';
 })();
 '''
 capability_html=html.replace('<script src="/injected.js">','<script src="/capability-setup.js"></script><script src="/injected.js">').replace('/tests.js','/capability-tests.js')
@@ -424,14 +424,15 @@ class Handler(SimpleHTTPRequestHandler):
   content={'/':html,'/setup.js':setup,'/injected.js':injected,'/tests.js':tests,
     '/__legacy-effect':legacy_effect_html,'/legacy-effect-setup.js':legacy_effect_setup,'/legacy-effect-tests.js':legacy_effect_tests,
     '/__capability':capability_html,'/capability-setup.js':capability_setup,'/capability-tests.js':capability_tests,
+    '/__design':'<!doctype html><body><script src="/tests/design-preview.js"></script></body>',
     '/__native':native_html,'/__preview':preview_html,'/__preview-tests.js':preview_tests,
     '/__narrow':'<!doctype html><html><body style="margin:0"><iframe src="/__preview?narrow" style="display:block;width:916px;height:454px;border:0"></iframe></body></html>',
     '/__preview-errors.js':"window.__previewErrors=[];window.addEventListener('error',e=>window.__previewErrors.push(e.message));"}.get(path)
   if content is None:return super().do_GET()
-  self.send_response(200);self.send_header('Content-Type','text/html' if path in ['/', '/__native', '/__preview', '/__narrow', '/__capability', '/__legacy-effect'] else 'text/javascript');self.end_headers();self.wfile.write(content.encode())
+  self.send_response(200);self.send_header('Content-Type','text/html' if path in ['/', '/__design', '/__native', '/__preview', '/__narrow', '/__capability', '/__legacy-effect'] else 'text/javascript');self.end_headers();self.wfile.write(content.encode())
  def do_POST(self):
   name=self.path.removeprefix('/results/')
-  if name not in ['integration','native','preview','narrow','unsupported','reduced','legacy-effect']:self.send_error(404);return
+  if name not in ['integration','design','native','preview','narrow','unsupported','reduced','legacy-effect']:self.send_error(404);return
   results[name]=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
   self.send_response(200);self.end_headers()
   if name=='narrow':done.set()
