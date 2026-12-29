@@ -4,17 +4,17 @@
 
 ## Play a song
 
-1. Open **Home → Find music**. Type a title or artist and choose **Search**. To speak instead, choose **Voice** and allow microphone access when asked.
+1. Choose **Search** in the top bar or **Home → Find music** in Classic. Type a title or artist and choose **Search**. To speak instead, choose **Voice** and allow microphone access when asked.
 2. Choose **Songs** for a recording or **Videos** for a music video or live performance. Changing filters keeps your search. Select **Show more** for more matches.
-3. Move the focus ring to a result and press **OK** to play. To keep listening to the current song, hold **OK** on the result and choose **Play next** or **Add to queue**.
+3. Highlight a result and press **OK** to play. To keep listening to the current song, hold **OK** on the result and choose **Play next** or **Add to queue**.
 
-Press **Back** to return to your results. Music continues while you browse. **Menu** opens the sidebar in Sleek and changes its width in Classic. If you leave the app, playback pauses unless you turn on **Preferences → Background playback**.
+Press **Back** to return to your results. Music continues while you browse. **Menu** opens the sidebar in Sleek and changes its width in Classic. New installs keep playing when you switch apps. To pause automatically when you leave, turn off **Preferences → Background playback**.
 
 With a song loaded, hold **OK** on a control such as **Open player** or **Shuffle** to pause or resume without leaving the page. A short press still selects the control. Holding **OK** on a song or the heart opens its actions. The playback shortcut stays off while you type or move a queue entry.
 
-## Switch to Sleek
+## Navigate in Sleek
 
-Open **Preferences → Appearance → Layout**, select **Sleek**, then choose **Apply**. The layout works with every theme and display font. Choose **Classic** in the same place to restore the original layout.
+New installs open in **Sleek**. Updates keep your saved settings. To switch between **Sleek** and **Classic**, open **Preferences → Appearance → Layout**, choose a layout and select **Apply**.
 
 - **Library** in the top bar or **Menu** on the remote opens the full sidebar. It includes Preferences, Playlists, Favourites and Resume saved queue. **Back** closes it.
 - Use **Open player** on Home to return to the current track. Hold **OK** on a cover for song actions.
@@ -23,7 +23,7 @@ Open **Preferences → Appearance → Layout**, select **Sleek**, then choose **
 
 ## Change the theme and text
 
-Open **Preferences → Appearance**. The TV starts with **Jade**, **Space Grotesk** and **Large** text. Choose **Theme** to try Iris, Ember or a saved palette. Choose **Display font** for Space Grotesk, Inter or Fraunces. **Text size** switches between Standard and Large. Controls and timestamps use Inter.
+Open **Preferences → Appearance**. New installs use **Dynamic · Album art**, **Inter**, **Large** text and **Quiet** buttons. Choose **Theme** to try Jade, Iris, Ember or a saved palette. Choose **Display font** for Space Grotesk, Inter or Fraunces. **Text size** switches between Standard and Large. Controls and timestamps use Inter.
 
 Under **Button style**, move between **Default** and **Quiet** to preview how each highlights the focused button. Press **OK** to choose a style, then select **Apply**. Quiet fills the focused button with the theme accent and uses semibold labels. It works in Classic and Sleek, and changing the theme or font keeps your button style. Choose **Default** to restore the focus ring.
 

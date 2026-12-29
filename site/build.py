@@ -67,7 +67,7 @@ SCREENS = {
     "appearance": [
         ("player", "Wildfire", "Dynamic theme on Android TV. Warm cover art tints the controls red."),
         ("afterglow", "Afterglow", "Same layout, different record. The TV now picks up the blue stage lighting."),
-        ("jade", "Jade", "Design preview of Jade, the default fixed theme."),
+        ("jade", "Jade", "Design preview of Jade, a fixed teal theme."),
         ("iris", "Iris", "Design preview of Iris with the same cover and a lavender waveform."),
         ("ember", "Ember", "Design preview of Ember with warm orange highlights."),
         ("settings", "Appearance", "In the TV editor, preview a theme and choose Apply to keep it."),
