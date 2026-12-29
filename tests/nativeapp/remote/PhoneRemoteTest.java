@@ -170,6 +170,7 @@ public final class PhoneRemoteTest {
             server.start();check(origin.equals(server.origin)&&!origin.contains("?"));
             String page=send("GET /",host,"",type,"","");
             check(page.endsWith("index.html")&&page.contains("no-store")&&page.contains("frame-ancestors 'none'"));
+            check(send("GET /spotify-import.js",host,"",type,"","").endsWith("spotify-import.js"));
             check(send("GET /api",host,"",type,"","").contains(" 404 "));
             check(send(post,"example.org",origin,type,marker,json).contains(" 403 "));
             check(send(post,host,"https://example.org",type,marker,json).contains(" 403 "));

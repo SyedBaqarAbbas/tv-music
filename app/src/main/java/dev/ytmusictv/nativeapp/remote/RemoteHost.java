@@ -81,7 +81,7 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
         setup.execute(()->{
             try{
                 RemoteConfig settings=new RemoteConfig(context.getFilesDir());
-                for(String name:new String[]{"index.html","remote.js","remote.css"}){
+                for(String name:new String[]{"index.html","remote.js","remote.css","spotify-import.js"}){
                     try(InputStream input=context.getAssets().open("remote/"+name)){
                         ByteArrayOutputStream sink=new ByteArrayOutputStream();
                         byte[] buffer=new byte[8192];
