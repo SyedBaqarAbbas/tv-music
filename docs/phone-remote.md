@@ -54,7 +54,7 @@ Open **Playlists → On this TV** to edit a list. These are the same [playlists 
 2. [Connect your phone](#connect) on the same trusted network. On the TV, open **Phones → Access** beside that phone and turn on **View playback logs**.
 3. With the app open on the TV, choose **Playing → Playback logs** on the phone. The newest event is at the bottom. Tap **Refresh** to check again.
 
-Look near the time of the interruption. Times are in UTC. A `PLAYBACK_FAILED` event can include a player error code and a cause such as `DNS`, `TIMEOUT` or `HTTP_403`. An `AUTO_RETRY` followed by `READY` means the player was able to prepare again.
+Look near the time of the interruption. Times are in UTC. An `AUDIO_RANGE_REFRESH` followed by `AUDIO_RANGE_RESUMED` means the loader opened the next audio block using a fresh link. You may see these events even when the song played smoothly. An `AUTO_RETRY` followed by `READY` means the player was able to prepare again. A `PLAYBACK_FAILED` event can include a player error code and a cause such as `DNS`, `TIMEOUT` or `HTTP_403`.
 
 The TV saves event types, timestamps and error codes locally. The log excludes song details, addresses, account information and raw error messages. There’s no automatic upload. Only phones with the separate log permission can request it. If you reconnect, grant access again.
 
