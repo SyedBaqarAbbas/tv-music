@@ -25,7 +25,9 @@ If the loader cannot safely resume, the player drops the cached link and prepare
 
 ## Lyrics, covers and buffering
 
-[LyricsRepository](../app/src/main/java/dev/ytmusictv/LyricsRepository.java) sends track metadata to LRCLIB, including title, artist and, when available, album and duration. [NativeLyricsPanel](../app/src/main/java/dev/ytmusictv/nativeapp/ui/NativeLyricsPanel.java) follows the player clock and estimates word timing from line timestamps. Untimed text stays static. Hiding the panel stops scheduled updates.
+[LyricsRepository](../app/src/main/java/dev/ytmusictv/LyricsRepository.java) sends track metadata to LRCLIB, including title, artist and, when available, album and duration. [NativeLyricsPanel](../app/src/main/java/dev/ytmusictv/nativeapp/ui/NativeLyricsPanel.java) follows the player clock and estimates word timing from line timestamps. Untimed text stays static.
+
+With Follow on, the previous line shrinks and fades as the next line rises. The scroll and word highlights share one frame callback. Scaling each timed line from a fixed text size keeps its line breaks stable. The transition normally takes 560 ms, shortens for closely spaced cues and respects the system animation scale. Browsing stops automatic scrolling. Hiding the panel stops scheduled updates.
 
 [NativeArtworkView](../app/src/main/java/dev/ytmusictv/nativeapp/ui/NativeArtworkView.java) shares a 4 MiB bitmap cache across the activity and caps each download at 2 MiB. [PlaybackPreloader](../app/src/main/java/dev/ytmusictv/nativeapp/playback/PlaybackPreloader.java) can save the first 64 KiB of audio and 768 KiB of video for up to 12 recordings. Media3 targets 32 MiB of encoded samples. To assess total memory use, [measure the app and decoder on the TV](native-preview-validation.md).
 
