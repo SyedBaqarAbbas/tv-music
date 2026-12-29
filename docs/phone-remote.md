@@ -20,6 +20,15 @@ Each phone can **Search** independently. You can also paste a public YouTube or 
 
 Everyone connected can see and change the shared queue. If another person edits it while you’re making a change, check the new order before trying again.
 
+## Import Liked Songs or a playlist from Spotify
+
+1. [Get a Spotify snapshot](spotify-export.md) or unzip your Spotify Account data. Use **YourLibrary.json** for Liked Songs and **Playlist1.json** or other numbered playlist files for playlists you own.
+2. On the TV, open **Phones → Access** and enable **Manage TV playlists** for your browser. On the phone or computer, choose **Playlists → On this TV → Import from Spotify → Choose JSON files**.
+3. Select a list. For more than 200 songs, choose a part. Check the preview and tap **Match**. Leave the remote visible. The browser reads the files locally and sends the selected song titles and artists through the TV to YouTube Music for matching.
+4. Check the results. You can select a different recording or skip a song. Select **Review and save**, check the count and confirm **Create playlist**. Every saved part becomes a separate [TV playlist](usage.md#save-music-on-this-tv).
+
+To update a TV copy, import a fresh file, select the matching **Replace** option and confirm **Replace playlist**. This overwrites the entire TV copy. If the list has skipped or unmatched entries, you can only create a new playlist. Changes to TV playlists never change your Spotify library.
+
 ## Save a playlist on the TV
 
 1. On the TV, open **Phones → Access** beside your phone and turn on **Manage TV playlists**.
