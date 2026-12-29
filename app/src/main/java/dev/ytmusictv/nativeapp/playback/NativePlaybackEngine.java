@@ -72,8 +72,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
     private volatile int videoQuality;
     private volatile long sourceEpoch;
     private String error = "";
-    private String retryEntry = "";
-    private long retryAt;
+    private final StreamRecovery recovery = new StreamRecovery();
     private Runnable changed = () -> { };
     private ArrayList<Bundle> undoEntries;
     private long undoExpires;
@@ -210,6 +209,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
             @Override public void onPlaybackStateChanged(int state) {
                 // A Play key can retry the current item without a media item transition.
                 if (state == Player.STATE_READY) {
+                    recovery.ready(currentId());
                     diagnostics.record(READY);
                     if (!VIDEO_UNAVAILABLE.equals(error)) error = "";
                 }
@@ -305,6 +305,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
             case NativePlaybackCommands.RESTORE: if (player.getMediaItemCount() == 0) restore(); break;
             case NativePlaybackCommands.RETRY:
                 diagnostics.record(MANUAL_RETRY);
+                recovery.reset();
                 preloader.invalidate(tracks.get(currentId()));
                 error = ""; rebuildCurrent(); break;
             case NativePlaybackCommands.SNAPSHOT: return snapshot();
@@ -348,7 +349,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
             tracks.clear(); tracks.putAll(staged);
             player.setMediaItems(items, 0, 0);
             applyTraversal(desired);
-            undoEntries = null; error = ""; retryEntry = ""; retryAt = 0;
+            undoEntries = null; error = ""; recovery.reset();
             player.prepare(); player.play();
         } else {
             int at = append || player.getMediaItemCount() == 0 ? player.getMediaItemCount()
@@ -517,17 +518,41 @@ public final class NativePlaybackEngine implements AutoCloseable {
         player.prepare(); player.setPlayWhenReady(playing);
     }
     private void handleError(PlaybackException failure) {
-        String id = currentId(); long now = SystemClock.elapsedRealtime();
-        boolean expired = ResolvingMediaSource.rejectedUrl(failure);
-        if (expired && (!id.equals(retryEntry) || now - retryAt > 60_000)) {
-            diagnostics.record(AUTO_RETRY, failure);
+        String id = currentId();
+        if (ResolvingMediaSource.rejectedUrl(failure) && !id.isEmpty()) {
+            // A later Play press must not inherit the rejected source, even after retries run out.
             preloader.invalidate(tracks.get(id));
-            retryEntry = id; retryAt = now;
-            main.post(() -> { if (!closed && id.equals(currentId())) rebuildCurrent(); });
-        } else {
-            diagnostics.record(PLAYBACK_FAILED, failure);
-            error = PlaybackIssue.forTv(failure); signal();
+            long delay = recovery.rejected(id, SystemClock.elapsedRealtime(),
+                    player.getCurrentPosition(), player.getPlayWhenReady());
+            if (delay >= 0) {
+                long epoch = sourceEpoch;
+                if (delay > 0) {
+                    error = "Stream interrupted. Retrying shortly…";
+                    signal();
+                }
+                main.postDelayed(() -> {
+                    // A skip, manual retry, new source or cleared error supersedes this attempt.
+                    if (closed || epoch != sourceEpoch || !id.equals(currentId())
+                            || player.getPlayerError() != failure) return;
+                    if (delay > 0 && !player.getPlayWhenReady()) {
+                        showFailure(failure);
+                        return;
+                    }
+                    diagnostics.record(AUTO_RETRY, failure);
+                    preloader.invalidate(tracks.get(id));
+                    error = "";
+                    rebuildCurrent();
+                }, delay);
+                return;
+            }
         }
+        showFailure(failure);
+    }
+
+    private void showFailure(PlaybackException failure) {
+        diagnostics.record(PLAYBACK_FAILED, failure);
+        error = PlaybackIssue.forTv(failure);
+        signal();
     }
 
     public Bundle snapshot() {
