@@ -22,11 +22,26 @@ final class Catalogue {
         for(NativeTrack t:items)rows.put(p.remember(t));
         return rows;
     }
+    static JSONArray matches(Phone p,List<NativeTrack> tracks)throws JSONException{
+        synchronized(p){
+            p.require(Phones.LOCAL);
+            // Up to 600 candidates plus 200 queue entries fit in the phone's 800-song selection cache.
+            return songs(p,tracks.subList(0,Math.min(3,tracks.size())));
+        }
+    }
     static JSONObject call(Phone p,JSONObject request)throws Exception{
         if(!p.browsing.compareAndSet(false,true))throw new Problem("A search is already running. Try again shortly.");
         try {
             String op=request.getString("op");
             JSONObject result=new JSONObject();
+            if(op.equals("matchSong")){
+                p.require(Phones.LOCAL);
+                String query=request.getString("q").trim();
+                if(query.isEmpty()||query.length()>256)throw new Problem("Enter up to 256 characters.");
+                // Do not disturb the phone's search cursor or request a stream preload.
+                NativeSongPage page=p.provider.searchPage(query,NativeSongPage.Filter.SONG);
+                return result.put("tracks",matches(p,page.tracks));
+            }
             if(op.equals("more")){
                 if(!p.cursor.isEmpty())return part(p);
                 if(p.more==null||!p.more.hasMore())throw new Problem("Reopen the list to refresh.");

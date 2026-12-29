@@ -162,6 +162,7 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
             case "search":case "collection":case "link":
                 if(previews.remove(p))publishPreviews();
                 break;
+            case "matchSong":p.reserveMatch(now);break;
             case "art":case "lists":case "openList":case "more":
             case "accountLists":case "accountOpen":break;
             default:throw new Problem("Unknown request.");
