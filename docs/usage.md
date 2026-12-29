@@ -87,7 +87,7 @@ Editing the queue leaves saved playlists alone. To change a saved list, open **P
 | --- | --- |
 | Seek | From the playback buttons press Down in Classic or Up in Sleek, then Left or Right to skip ten seconds. |
 | Browse the album or artist | Move Up from the playback controls to the album or artist name and press **OK**. Some recordings have no album link. |
-| Follow lyrics | Choose **Lyrics** or press **Info**. Press **Info** again to close lyrics. Select a timed line to jump to it. After scrolling manually, select **Follow off** to turn automatic scrolling back on. |
+| Follow lyrics | Choose **Lyrics** or press **Info**. The current line stays sharp and surrounding lines soften. Move into the lyrics to read every line clearly, then select a timed line to jump to it. Select **Follow off** to resume automatic scrolling or press **Info** again to close lyrics. |
 | Change playback mode | Choose **Video** or **Audio**. This keeps your place in the same recording. For a different edit, use **Search → Videos**. |
 | Exit full screen | Press **Back** to hide visible controls, then **Back** again to leave full screen. |
 | Repeat a song | Select **Repeat** to cycle through off, one song and the whole queue. |

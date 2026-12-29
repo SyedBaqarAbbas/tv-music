@@ -3,6 +3,9 @@ package dev.ytmusictv.nativeapp.ui;
 import static android.view.View.MeasureSpec.*;
 import static org.junit.Assert.*;
 
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
 import android.provider.Settings;
 import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
@@ -75,16 +78,66 @@ public class NativeLyricsPanelTest {
         player.tick(16280);
         int halfway = player.line(5).getTop();
         assertTrue(halfway < top);
-        assertEquals(.775f, player.line(5).getAlpha(), .001f);
-        assertEquals(.89f, player.line(6).getAlpha(), .001f);
+        assertEquals(.524f, player.line(5).getAlpha(), .001f);
+        assertEquals(.776f, player.line(6).getAlpha(), .001f);
         assertEquals(29.5f / 33f, player.line(5).getScaleY(), .001f);
         assertEquals(player.line(5).getScaleY(), player.line(6).getScaleX(), .001f);
         player.tick(16560);
         assertTrue(player.line(5).getTop() < halfway);
         assertEquals(wraps, player.line(5).getLineCount());
         assertEquals(26f / 33f, player.line(5).getScaleX(), .001f);
-        assertEquals(.55f, player.line(5).getAlpha(), .001f);
+        assertEquals(.3f, player.line(5).getAlpha(), .001f);
         assertEquals(1f, player.line(6).getScaleX(), 0);
+        assertEquals(1f, player.line(6).getAlpha(), 0);
+        player.panel.stop();
+    }
+
+    @Test public void focusTransfersBeforeTheScrollFinishes() {
+        var player = new Player();
+        player.tick(16000);
+        assertEquals(.3f, player.line(6).getAlpha(), .001f);
+        player.tick(16225);
+        assertEquals(.65f, player.line(5).getAlpha(), .001f);
+        assertEquals(.65f, player.line(6).getAlpha(), .001f);
+        player.tick(16450);
+        assertEquals(.3f, player.line(5).getAlpha(), .001f);
+        assertEquals(1f, player.line(6).getAlpha(), 0);
+        assertTrue(player.line(6).getScaleX() < 1f);
+        player.panel.stop();
+    }
+
+    // Measure the rendered glyph edges independently of the opacity applied by RecyclerView.
+    private static int softEdges(TextView row) {
+        var pixels = Bitmap.createBitmap(row.getWidth(), row.getHeight(), Bitmap.Config.ARGB_8888);
+        row.draw(new Canvas(pixels));
+        int edges = 0, solid = 0;
+        for (int y = 0; y < pixels.getHeight(); y++) {
+            for (int x = 0; x < pixels.getWidth(); x++) {
+                int alpha = Color.alpha(pixels.getPixel(x, y));
+                if (alpha > 235) solid++;
+                else if (alpha >= 20) edges++;
+            }
+        }
+        assertTrue("The line must still contain legible text", solid > 20);
+        return edges;
+    }
+
+    @Test public void inactiveTextIsSoftOnlyWhileFollowingTimedLyrics() {
+        var player = new Player();
+        int blurred = softEdges(player.line(6));
+        player.line(5).performClick();
+        assertEquals(1f, player.line(6).getAlpha(), 0);
+        int sharp = softEdges(player.line(6));
+        assertTrue("Blur should soften the glyph edges", blurred > sharp * 1.3);
+        ((android.widget.Button) ReflectionHelpers.getField(player.panel, "follow")).performClick();
+        assertEquals(.3f, player.line(6).getAlpha(), .001f);
+        assertEquals(blurred, softEdges(player.line(6)));
+        player.tick(16000);
+        assertEquals(blurred, softEdges(player.line(6)));
+        player.tick(16999);
+        int current = softEdges(player.line(6));
+        assertTrue("The active line should be sharp", current < blurred);
+        player.tick(500);
         assertEquals(1f, player.line(6).getAlpha(), 0);
         player.panel.stop();
     }
@@ -114,7 +167,7 @@ public class NativeLyricsPanelTest {
         closing.panel.stop();
         closing.tick(17200);
         assertEquals(1f, closing.line(6).getScaleX(), 0);
-        assertEquals(.55f, closing.line(5).getAlpha(), .001f);
+        assertEquals(.3f, closing.line(5).getAlpha(), .001f);
     }
 
     @Test public void shortCuesFinishInTimeForTheNextLine() {
@@ -134,7 +187,7 @@ public class NativeLyricsPanelTest {
         Settings.Global.putFloat(player.panel.getContext().getContentResolver(),
                 Settings.Global.ANIMATOR_DURATION_SCALE, 0);
         player.tick(16000);
-        assertEquals(.55f, player.line(5).getAlpha(), .001f);
+        assertEquals(.3f, player.line(5).getAlpha(), .001f);
         assertEquals(1f, player.line(6).getScaleX(), 0);
         player.panel.stop();
     }
