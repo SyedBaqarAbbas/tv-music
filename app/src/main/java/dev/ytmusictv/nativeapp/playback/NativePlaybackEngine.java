@@ -48,7 +48,6 @@ public final class NativePlaybackEngine implements AutoCloseable {
     private static final ExoPlayer.PreloadConfiguration NEXT_AUDIO = new ExoPlayer.PreloadConfiguration(3_000_000L);
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
-    private static final String PLAYBACK_FAILED = "Playback could not continue. Retry this track or skip to the next.";
     private static final String VIDEO_UNAVAILABLE = "Video unavailable for this recording. Staying in audio mode.";
     private final ThreadPoolExecutor resolutions = new ThreadPoolExecutor(1, 1, 15,
             TimeUnit.SECONDS, new ArrayBlockingQueue<>(2), new ThreadPoolExecutor.AbortPolicy());
@@ -205,7 +204,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
             }
             @Override public void onPlaybackStateChanged(int state) {
                 // A Play key can retry the current item without a media item transition.
-                if (state == Player.STATE_READY && PLAYBACK_FAILED.equals(error)) error = "";
+                if (state == Player.STATE_READY && !VIDEO_UNAVAILABLE.equals(error)) error = "";
                 signal();
             }
             @Override public void onPlayerError(PlaybackException failure) { handleError(failure); }
@@ -516,7 +515,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
             retryEntry = id; retryAt = now;
             main.post(() -> { if (!closed && id.equals(currentId())) rebuildCurrent(); });
         } else {
-            error = PLAYBACK_FAILED; signal();
+            error = PlaybackIssue.forTv(failure); signal();
         }
     }
 

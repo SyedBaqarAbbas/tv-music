@@ -135,7 +135,7 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
             android.util.Log.d("NativePlayback", "video-resolution error=" + error.getClass().getSimpleName());
         }
         // Provider exceptions can contain signed URLs; never surface/log their raw messages.
-        return new IOException("The track source could not be loaded. Retry or choose another track.");
+        return new PlaybackIssue(error);
     }
     @Override public void maybeThrowSourceInfoRefreshError() throws IOException {
         if (failure != null) throw failure;
