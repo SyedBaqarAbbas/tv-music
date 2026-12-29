@@ -48,7 +48,10 @@ function previewHint(){
   if(document.hidden||tab!=='search'||!searchPreview||searching||$('query').value.trim()!==searchPreview.query)return {};
   return {first:searchPreview.first,focus:$('sheet').open?focusedId:''};
 }
-$('sheet').addEventListener('close',()=>{clearTimeout(focusTimer);focusedId='';});
+$('sheet').addEventListener('close',()=>{
+  clearTimeout(focusTimer);focusedId='';
+  if(!$('sheet').open&&$('playbackLog'))$('choices').replaceChildren();
+});
 let timer,refreshId=0,writing=false,seekActive=false,discovery=0,libraryView=0;
 const landing='Open Connect phone on the TV, then check both devices are on the same home network.';
 $('device').value=/iPhone/i.test(navigator.userAgent)?'iPhone':/Android/i.test(navigator.userAgent)?'Android phone':'My phone';
@@ -268,10 +271,27 @@ function render(){
     $('aux').append(mode);
   }
   if(state.problem)$('aux').append(btn('Retry',()=>control('retry')));
+  if(state.rights&8)$('aux').append(btn('Playback logs',showPlaybackLogs));
   $('mini').hidden=tab==='now'||!song;
   if(song)$('mini').replaceChildren(btn(song.title,()=>go('now'),'info'),playButton(),next());
   if(tab==='queue')showQueue();
   updateTime();
+}
+
+// Fetch only on demand. Never include the log in the polling state or browser storage.
+async function showPlaybackLogs(){
+  const access=state.rightsVersion;
+  const log=el('pre','Reading from TV…');
+  log.id='playbackLog';log.tabIndex=0;
+  sheet('Playback logs',log,btn('Refresh',showPlaybackLogs));
+  let text;
+  try{
+    const result=await api({op:'playbackLogs'},5000);
+    text=result.log||'No events yet. Try playing a song on the TV, then refresh.';
+  }catch(e){text=e.message;}
+  if(!connected||state?.rightsVersion!==access||!$('sheet').open||!log.isConnected)return;
+  log.textContent=text;
+  log.scrollTop=log.scrollHeight;
 }
 
 function details(row){

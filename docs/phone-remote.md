@@ -48,6 +48,18 @@ You can also [connect directly on the TV](usage.md#connect-spotify-on-the-tv). T
 
 Open **Playlists → On this TV** to edit a list. These are the same [playlists you see on the TV](usage.md#save-music-on-this-tv). YouTube Music account playlists require [separate developer setup](phone-remote-requirements.md).
 
+## Check playback logs
+
+1. On the TV, turn on **Preferences → Playback logs** before retrying a song. Logging starts off. The TV keeps the latest 100 events even if the app restarts.
+2. [Connect your phone](#connect) on the same trusted network. On the TV, open **Phones → Access** beside that phone and turn on **View playback logs**.
+3. With the app open on the TV, choose **Playing → Playback logs** on the phone. The newest event is at the bottom. Tap **Refresh** to check again.
+
+Look near the time of the interruption. Times are in UTC. A `PLAYBACK_FAILED` event can include a player error code and a cause such as `DNS`, `TIMEOUT` or `HTTP_403`. An `AUTO_RETRY` followed by `READY` means the player was able to prepare again.
+
+The TV saves event types, timestamps and error codes locally. The log excludes song details, addresses, account information and raw error messages. There’s no automatic upload. Only phones with the separate log permission can request it. If you reconnect, grant access again.
+
+Turn off **View playback logs** to revoke one phone’s access. Turn off **Preferences → Playback logs** on the TV to stop recording, clear the saved log and revoke log access for all phones.
+
 ## Disconnect or reconnect
 
 Choose **Disconnect** on the phone. On the TV, use **Phones** to remove a phone, disconnect everyone or turn off phone control.

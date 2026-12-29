@@ -126,8 +126,11 @@ final class PhonePanel implements RemoteHost.Listener {
         }
         if(reset)done.requestFocus();
     }
+    void revokePlaybackLogs(){
+        if(host!=null)host.revokePlaybackLogs();
+    }
     private String access(Phone p){
-        return "Queue"+((p.rights()&Phones.LOCAL)!=0?" · TV lists":"")
+        return "Queue"+((p.rights()&Phones.LOGS)!=0?" · Logs":"")+((p.rights()&Phones.LOCAL)!=0?" · TV lists":"")
                 +((p.rights()&Phones.EDIT)!=0?" · Edit account":(p.rights()&Phones.VIEW)!=0?" · View account":"");
     }
     private void permissions(Phone phone){
@@ -137,11 +140,18 @@ final class PhonePanel implements RemoteHost.Listener {
         TextView note=label(content,"All phones see the shared queue. TV playlists are shared with phones that have access. "+
                 (host.linked()?"Each account edit needs TV approval.":"Account access needs HTTPS and a linked YouTube account."),12,64);
         note.setTextColor(NativeUi.theme(tv).muted);
-        int[] flags={Phones.LOCAL,Phones.VIEW,Phones.EDIT};
-        String[] labels={"Manage TV playlists","View account playlists","Edit account playlists"};
-        Button[] buttons=new Button[3];
-        Runnable update=()->{for(int i=0;i<3;i++)buttons[i].setText(labels[i]+((phone.rights()&flags[i])!=0?"  ·  On":"  ·  Off"));};
-        for(int i=0;i<3;i++){
+        int[] flags={Phones.LOCAL,Phones.LOGS,Phones.VIEW,Phones.EDIT};
+        String[] labels={"Manage TV playlists",host.logsEnabled()?"View playback logs":"Playback logs off in Preferences",
+                "View account playlists","Edit account playlists"};
+        Button[] buttons=new Button[flags.length];
+        Runnable update=()->{
+            for(int i=0;i<flags.length;i++){
+                boolean enabled=(phone.rights()&flags[i])!=0;
+                String status=flags[i]==Phones.LOGS&&!buttons[i].isEnabled()?"":enabled?"  ·  On":"  ·  Off";
+                buttons[i].setText(labels[i]+status);
+            }
+        };
+        for(int i=0;i<flags.length;i++){
             final int flag=flags[i];
             buttons[i]=action(content,"",-1,()->{
                 int mask=phone.rights()^flag;
@@ -149,7 +159,7 @@ final class PhonePanel implements RemoteHost.Listener {
                 if(host!=null)host.grant(phone,mask);
                 update.run();
             });
-            buttons[i].setEnabled(i==0||host.linked());
+            buttons[i].setEnabled(flag==Phones.LOGS?host.logsEnabled():flag==Phones.LOCAL||host.linked());
         }
         update.run();
         Button close=action(content,"Done",-1,()->{});

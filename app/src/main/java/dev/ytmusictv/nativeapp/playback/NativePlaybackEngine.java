@@ -1,5 +1,7 @@
 package dev.ytmusictv.nativeapp.playback;
 
+import static dev.ytmusictv.nativeapp.playback.PlaybackDiagnostics.Event.*;
+
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.net.Uri;
@@ -48,11 +50,11 @@ public final class NativePlaybackEngine implements AutoCloseable {
     private static final ExoPlayer.PreloadConfiguration NEXT_AUDIO = new ExoPlayer.PreloadConfiguration(3_000_000L);
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
-    private static final String PLAYBACK_FAILED = "Playback could not continue. Retry this track or skip to the next.";
     private static final String VIDEO_UNAVAILABLE = "Video unavailable for this recording. Staying in audio mode.";
     private final ThreadPoolExecutor resolutions = new ThreadPoolExecutor(1, 1, 15,
             TimeUnit.SECONDS, new ArrayBlockingQueue<>(2), new ThreadPoolExecutor.AbortPolicy());
     private final QueueCheckpoint storage;
+    private final PlaybackDiagnostics diagnostics;
     private final PlaybackPreloader preloader;
     private final PlaybackWaveform waveform = new PlaybackWaveform();
     private boolean waveformVisible;
@@ -93,6 +95,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
         this.context = context.getApplicationContext();
         boolean debug = (context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         storage = new QueueCheckpoint(context);
+        diagnostics = new PlaybackDiagnostics(this.context);
         preloader = new PlaybackPreloader(resolver, debug);
         resolutions.allowCoreThreadTimeOut(true);
         MediaSource.Factory sources = new MediaSource.Factory() {
@@ -105,11 +108,12 @@ public final class NativePlaybackEngine implements AutoCloseable {
                 long epoch = sourceEpoch;
                 MediaSource picture = new OptionalVideoSource(item,
                         () -> new ResolvingMediaSource(NativePlaybackEngine.this.context, item, resolutions,
-                                () -> preloader.resolvePicture(track, videoQuality), null, preloader),
+                                () -> preloader.resolvePicture(track, videoQuality), null, preloader, diagnostics),
                         reason -> main.post(() -> {
                             if (closed || epoch != sourceEpoch || !video || !item.mediaId.equals(currentId())) return;
                             if (debug) Log.d("NativePlayback", "video-fallback reason=" + reason);
                             video = false;
+                            diagnostics.record(VIDEO_FALLBACK);
                             error = VIDEO_UNAVAILABLE;
                             applyVideoSelection();
                             signal();
@@ -120,7 +124,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
                             PlaybackSource source = preloader.resolve(track, videoQuality);
                             if (debug) Log.d("NativePlayback", "audio-resolved ms=" + (SystemClock.elapsedRealtime() - start));
                             return source;
-                        }, picture, preloader);
+                        }, picture, preloader, diagnostics);
             }
         };
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this.context) {
@@ -205,7 +209,10 @@ public final class NativePlaybackEngine implements AutoCloseable {
             }
             @Override public void onPlaybackStateChanged(int state) {
                 // A Play key can retry the current item without a media item transition.
-                if (state == Player.STATE_READY && PLAYBACK_FAILED.equals(error)) error = "";
+                if (state == Player.STATE_READY) {
+                    diagnostics.record(READY);
+                    if (!VIDEO_UNAVAILABLE.equals(error)) error = "";
+                }
                 signal();
             }
             @Override public void onPlayerError(PlaybackException failure) { handleError(failure); }
@@ -297,6 +304,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
                 return snapshot(); // Presentation visibility is transient, never checkpointed.
             case NativePlaybackCommands.RESTORE: if (player.getMediaItemCount() == 0) restore(); break;
             case NativePlaybackCommands.RETRY:
+                diagnostics.record(MANUAL_RETRY);
                 preloader.invalidate(tracks.get(currentId()));
                 error = ""; rebuildCurrent(); break;
             case NativePlaybackCommands.SNAPSHOT: return snapshot();
@@ -512,11 +520,13 @@ public final class NativePlaybackEngine implements AutoCloseable {
         String id = currentId(); long now = SystemClock.elapsedRealtime();
         boolean expired = ResolvingMediaSource.rejectedUrl(failure);
         if (expired && (!id.equals(retryEntry) || now - retryAt > 60_000)) {
+            diagnostics.record(AUTO_RETRY, failure);
             preloader.invalidate(tracks.get(id));
             retryEntry = id; retryAt = now;
             main.post(() -> { if (!closed && id.equals(currentId())) rebuildCurrent(); });
         } else {
-            error = PLAYBACK_FAILED; signal();
+            diagnostics.record(PLAYBACK_FAILED, failure);
+            error = PlaybackIssue.forTv(failure); signal();
         }
     }
 

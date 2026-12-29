@@ -1,5 +1,7 @@
 package dev.ytmusictv.nativeapp.playback;
 
+import static dev.ytmusictv.nativeapp.playback.PlaybackDiagnostics.Event.*;
+
 import android.content.Context;
 import android.net.Uri;
 import android.os.Handler;
@@ -38,8 +40,9 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
         return false;
     }
 
-    // A rejected picture URL needs a new resolution. Reopening it consumes the join timeout.
-    private static final DefaultLoadErrorHandlingPolicy VIDEO_LOAD_POLICY = new DefaultLoadErrorHandlingPolicy() {
+    // The engine and optional picture each have their own bounded fresh-URL retry.
+    // Let them handle 403/410 immediately instead of reopening the same rejected URL.
+    static final DefaultLoadErrorHandlingPolicy LOAD_POLICY = new DefaultLoadErrorHandlingPolicy() {
         @Override public long getRetryDelayMsFor(LoadErrorInfo info) {
             return rejectedUrl(info.exception) ? C.TIME_UNSET : super.getRetryDelayMsFor(info);
         }
@@ -51,6 +54,7 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
     private final Callable<PlaybackSource> resolve;
     private final MediaSource optionalVideo;
     private final PlaybackPreloader preloader;
+    private final PlaybackDiagnostics diagnostics;
     private MediaSource child;
     private Future<?> pending;
     private IOException failure;
@@ -58,11 +62,13 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
 
     ResolvingMediaSource(Context context, MediaItem item, ThreadPoolExecutor worker,
             Callable<PlaybackSource> resolve, MediaSource optionalVideo) {
-        this(context, item, worker, resolve, optionalVideo, null);
+        this(context, item, worker, resolve, optionalVideo, null, new PlaybackDiagnostics(context));
     }
 
     ResolvingMediaSource(Context context, MediaItem item, ThreadPoolExecutor worker,
-            Callable<PlaybackSource> resolve, MediaSource optionalVideo, PlaybackPreloader preloader) {
+            Callable<PlaybackSource> resolve, MediaSource optionalVideo, PlaybackPreloader preloader,
+            PlaybackDiagnostics diagnostics) {
+        this.diagnostics = diagnostics;
         this.preloader = preloader;
         this.context = context;
         this.item = item;
@@ -79,13 +85,10 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
         try {
             pending = worker.submit(() -> {
                 try {
-                    PlaybackSource source = resolve.call();
-                    // Avoid preparing a URL that is already expired or about to expire.
-                    if (source != null && source.expiresAtMillis > 0
-                            && source.expiresAtMillis <= System.currentTimeMillis() + 5000) {
-                        source = resolve.call();
-                    }
-                    final PlaybackSource resolved = source;
+                    // The main source (audio or muxed) has an optional picture child.
+                    boolean mainSource = optionalVideo != null;
+                    if (mainSource) diagnostics.record(AUDIO_REQUESTED);
+                    PlaybackSource resolved = resolveSource(resolve, mainSource, diagnostics);
                     if (Thread.currentThread().isInterrupted()) return;
                     if (resolved == null) throw new IOException("No playable source");
                     playback.post(() -> {
@@ -98,6 +101,7 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
                                 // A 32 KiB check interval limits overshoot of the audio preload target.
                                 MediaSource audio = new ProgressiveMediaSource.Factory(() -> new RangeMediaDataSource(
                                         http.createDataSource(), 64 * 1024, 256 * 1024, prefix(resolved)))
+                                        .setLoadErrorHandlingPolicy(LOAD_POLICY)
                                         .setContinueLoadingCheckIntervalBytes(32 * 1024)
                                         .createMediaSource(sourceItem(resolved.audioUrl, resolved.audioMimeType));
                                 child = new MergingMediaSource(true, audio, optionalVideo);
@@ -106,17 +110,45 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
                                 DefaultMediaSourceFactory factory = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(
                                         context, () -> new RangeMediaDataSource(http.createDataSource(),
                                                 512 * 1024, 1024 * 1024, prefix(resolved))));
-                                if (optionalVideo == null) factory.setLoadErrorHandlingPolicy(VIDEO_LOAD_POLICY);
+                                factory.setLoadErrorHandlingPolicy(LOAD_POLICY);
                                 child = factory.createMediaSource(sourceItem(resolved.videoUrl, resolved.videoMimeType));
                             }
                             prepareChildSource(null, child);
+                            if (mainSource) diagnostics.record(AUDIO_RESOLVED);
                         } catch (Exception error) { failure = safeFailure(error); }
                     });
                 } catch (Exception error) {
                     playback.post(() -> { if (expected == generation) failure = safeFailure(error); });
                 }
             });
-        } catch (RuntimeException busy) { failure = new IOException("Source resolution is busy. Try again."); }
+        } catch (RuntimeException busy) { failure = safeFailure(busy); }
+    }
+
+    // A failed lookup occurs before Media3 has a loader to retry it. Share one extra
+    // attempt with the expiry check, and leave the optional video's join deadline alone.
+    static PlaybackSource resolveSource(Callable<PlaybackSource> resolve, boolean audio,
+            PlaybackDiagnostics diagnostics) throws Exception {
+        PlaybackSource source;
+        try {
+            source = resolve.call();
+        } catch (Exception failure) {
+            if (!audio || Thread.currentThread().isInterrupted() || failure instanceof InterruptedException)
+                throw failure;
+            return switch (PlaybackIssue.category(failure)) {
+                case "DNS", "TIMEOUT", "CONNECT" -> {
+                    diagnostics.record(AUTO_RETRY, failure);
+                    yield resolve.call();
+                }
+                default -> throw failure;
+            };
+        }
+        if (source != null && source.expiresAtMillis > 0
+                && source.expiresAtMillis <= System.currentTimeMillis() + 5000
+                && !Thread.currentThread().isInterrupted()) {
+            if (audio) diagnostics.record(AUTO_RETRY);
+            return resolve.call();
+        }
+        return source;
     }
 
     private RangeMediaDataSource.Prefix prefix(PlaybackSource source) {
@@ -131,11 +163,12 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
         return item.buildUpon().setUri(uri).setMimeType(mime == null || mime.isEmpty() ? null : mime).build();
     }
     private IOException safeFailure(Exception error) {
+        diagnostics.record(optionalVideo == null ? VIDEO_RESOLUTION_FAILED : AUDIO_RESOLUTION_FAILED, error);
         if (optionalVideo == null && (context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             android.util.Log.d("NativePlayback", "video-resolution error=" + error.getClass().getSimpleName());
         }
         // Provider exceptions can contain signed URLs; never surface/log their raw messages.
-        return new IOException("The track source could not be loaded. Retry or choose another track.");
+        return new PlaybackIssue(error);
     }
     @Override public void maybeThrowSourceInfoRefreshError() throws IOException {
         if (failure != null) throw failure;

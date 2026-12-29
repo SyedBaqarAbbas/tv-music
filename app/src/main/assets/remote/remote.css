@@ -71,6 +71,7 @@ nav button[aria-current=page]{color:var(--blue)}
 #selection{padding:6px 0 0;justify-content:space-between}
 dialog{background:#14171e;color:white;width:min(94vw,430px);border:1px solid #333846;border-radius:20px;padding:18px;max-height:86vh;overscroll-behavior:contain}
 dialog::backdrop{background:#000a}
+#playbackLog{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:48vh;background:var(--bg);padding:12px;border-radius:12px;font:13px/1.55 monospace}
 dialog h2{margin-top:0}dialog button{width:100%;margin-top:7px}
 #toast{position:fixed;bottom:calc(185px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(90%,416px);z-index:6;padding:13px 16px;background:#e5edff;color:#101933;box-shadow:0 8px 22px #0005;border-radius:14px;font-size:14px;pointer-events:none}
 @media(max-width:380px){.chips button{padding:6px 7px;font-size:12px}main{padding-left:12px;padding-right:12px}#transport button:nth-child(3){width:54px;height:54px}.track{gap:4px}.track .info{gap:6px}.track .thumb{width:40px;height:40px}}

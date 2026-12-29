@@ -66,6 +66,7 @@ import dev.ytmusictv.nativeapp.model.NativeArtistPage;
 import dev.ytmusictv.nativeapp.model.NativeAlbumPage;
 import dev.ytmusictv.nativeapp.playback.NativePlaybackCommands;
 import dev.ytmusictv.nativeapp.playback.NativePlaybackService;
+import dev.ytmusictv.nativeapp.playback.PlaybackDiagnostics;
 import dev.ytmusictv.nativeapp.provider.NativeMusicProvider;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -84,6 +85,8 @@ public final class NativeTvActivity extends Activity {
     TvTheme.Face face;
     boolean largeType, sleek;
     private ThemeStore appearance;
+    private PlaybackDiagnostics diagnostics;
+    private TextView playbackLogsValue;
     private AppearanceDialog appearanceDialog;
     private boolean applyingAppearance;
     private enum Screen { HOME, SEARCH, ARTIST, ALBUM, NOW, QUEUE, ACCOUNT, PREFERENCES, GUIDE, FAVOURITES, PLAYLISTS }
@@ -212,6 +215,7 @@ public final class NativeTvActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);debugRemote=(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,WindowManager.LayoutParams.FLAG_FULLSCREEN);
         appearance=new ThemeStore(this);
+        diagnostics=new PlaybackDiagnostics(this);
         theme=appearance.active();face=appearance.face();largeType=appearance.large();sleek=appearance.sleek();
         favourites=new TvFavourites(this);
         follows=new TvFollowedArtists(this);
@@ -1213,7 +1217,9 @@ public final class NativeTvActivity extends Activity {
             item.addView(badge,box(-2,28));NativeUi.focusable(item,0,theme.card,6,0);
             item.setOnClickListener(v->callback.run());
         }
-        list.addView(item,box(-1,57));View line=new View(this);line.setBackgroundColor(theme.line);list.addView(line,box(-1,1));
+        // Preferences share the available height. The non-interactive guide wraps its rows.
+        list.addView(item,callback==null?box(-1,57):flexVertical());
+        View line=new View(this);line.setBackgroundColor(theme.line);list.addView(line,box(-1,1));
         return badge;
     }
     private void connectPhone(){hideKeyboard();phones.open();}
@@ -1226,6 +1232,12 @@ public final class NativeTvActivity extends Activity {
         appearanceDialog.setOnDismissListener(dialog->appearanceDialog=null);
         appearanceDialog.show();
     }
+    private void setPlaybackLogsEnabled(boolean enabled){
+        diagnostics.setEnabled(enabled);
+        if(!enabled)phones.revokePlaybackLogs();
+        playbackLogsValue.setText(enabled?"On":"Off");
+        status.setText(enabled?"Saving playback logs on this TV.":"Playback logs cleared.");
+    }
     private View createPreferences(){
         LinearLayout page=vertical();
         add(pageHeader(page,"Preferences",subtitle("Appearance, playback and storage on this TV")),"Connect phone",this::connectPhone);
@@ -1236,6 +1248,9 @@ public final class NativeTvActivity extends Activity {
                 ()->send(NativePlaybackCommands.SET_BACKGROUND,NativePlaybackCommands.boolArgs(!background),"Listening preference saved."));
         option(page,"Saved queue","Restore your last queue and playback position","Resume",this::restoreQueue);
         option(page,"Retry playback","Try loading the current track again","Retry",this::retryPlayback);
+        playbackLogsValue=option(page,"Playback logs",
+                "Keep the last 100 events on this TV. Share via Phones → Access. Turning off clears the logs.",
+                diagnostics.isEnabled()?"On":"Off",()->setPlaybackLogsEnabled(!diagnostics.isEnabled()));
         option(page,"Artwork cache","Free cached covers without changing your library","Clear cache",()->{
             covers.cache.evictAll();covers.colors.evictAll();status.setText("Artwork cache cleared.");
         });
