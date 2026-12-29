@@ -36,6 +36,15 @@ The remote opens a standalone HTTPS transfer page on GitHub Pages. The page uses
 2. In the GitHub repository, set the Actions variable `SPOTIFY_CLIENT_ID` to the public client ID. Never put a client secret here. Run the **Publish TV Music guide** workflow on main after changing the variable. Pages includes the public ID when building the sign-in page.
 3. Add test users under User Management in Spotify’s dashboard. Check [Spotify access tiers](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers) before distributing the integration. Personal access requires a Premium owner and limits who can sign in.
 
+### TV and optional Android companion
+
+The native [TV](../app/src/main/java/dev/ytmusictv/nativeapp/spotify/TvAuthorization.java) and [phone companion](../companion/src/main/java/dev/ytmusictv/spotify/ConnectActivity.java) use the project’s public client ID. If you use your own registration, update both client IDs and the hosted page settings together. Leave secrets out of the builds.
+
+- For TV-only access register `http://127.0.0.1:8765/callback`. A listener bound to the TV’s loopback interface waits up to five minutes for the matching request. The TV stores the refresh token in an encrypted file with an Android Keystore key, excluded from backups. It refreshes access on demand.
+- For Android sign-in register `dev.ytmusictv.spotify://auth/callback`. Run `./scripts/build.sh :companion:signingReport :companion:assembleDebug` and add the package `dev.ytmusictv.spotify` and the matching SHA-1 certificate fingerprint in the dashboard. Install `companion/build/outputs/apk/debug/companion-debug.apk` on the phone. Register the release certificate separately if publishing.
+- The [Spotify Android authorization library](https://github.com/spotify/android-auth) handles app sign-in. The phone companion receives a challenge and sends a one-time code back to the fixed HTTPS page in a URL fragment. The verifier remains in the original browser tab. For a fork, also update the return page address in ConnectActivity.
+- Test with `./scripts/build.sh :app:testDebugUnitTest :companion:testDebugUnitTest`. The browser suite in [development](development.md) simulates the companion return. On hardware, test sign-in and cancellation in the default browser, TV reconnection after a restart and disconnect.
+
 ## What to test on hardware
 
 Run the [local checks](development.md) first. They simulate account changes and use a temporary HTTPS identity. Live account access still needs a dedicated test account.
