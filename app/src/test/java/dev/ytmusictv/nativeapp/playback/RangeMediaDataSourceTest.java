@@ -6,6 +6,7 @@ import android.net.Uri;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DataSourceUtil;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.HttpDataSource;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -38,7 +39,10 @@ public class RangeMediaDataSourceTest {
             }
             int start = 0, end = song.length - 1;
             String status = "200 OK";
-            if (path.equals("/reject") && range != null) {
+            if (path.equals("/forbidden") && (range == null || !range.startsWith("bytes=0-"))) {
+                status = "403 Forbidden";
+                end = -1;
+            } else if (path.equals("/reject") && range != null) {
                 status = "416 Range Not Satisfiable";
                 end = -1;
             } else if (!path.equals("/ignore") && range != null) {
@@ -87,6 +91,34 @@ public class RangeMediaDataSourceTest {
             } finally {
                 source.close();
             }
+        }
+    }
+
+    @Test public void midSongForbiddenStopsAtTheFirstRejectedRange() throws Exception {
+        byte[] song = new byte[90_000];
+        try (var server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            server.setSoTimeout(3000);
+            List<String> requests = java.util.Collections.synchronizedList(new ArrayList<>());
+            var responder = new Thread(() -> {
+                try {
+                    while (!server.isClosed()) requests.add(serve(server.accept(), song));
+                } catch (IOException done) { /* The test closes the listener after the failed read. */ }
+            });
+            responder.start();
+            var source = new RangeMediaDataSource(new DefaultHttpDataSource.Factory().createDataSource(), 65536, 81920);
+            try {
+                source.open(new DataSpec(Uri.parse("http://127.0.0.1:" + server.getLocalPort() + "/forbidden")));
+                assertEquals(65536, DataSourceUtil.readExactly(source, 65536).length);
+                var denied = assertThrows(HttpDataSource.InvalidResponseCodeException.class,
+                        () -> source.read(new byte[1], 0, 1));
+                assertEquals(403, denied.responseCode);
+                assertEquals(65536, denied.dataSpec.position);
+            } finally {
+                source.close();
+                server.close();
+                responder.join(3000);
+            }
+            assertEquals(List.of("bytes=0-65535", "bytes=65536-89999"), requests);
         }
     }
 

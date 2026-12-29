@@ -9,6 +9,8 @@
 3. [YouTubeStreamResolver](../app/src/main/java/dev/ytmusictv/nativeapp/provider/YouTubeStreamResolver.java) uses NewPipeExtractor to find streams for the recording. It runs as a guest. A song can appear in search or in a signed-in library even if playback is restricted.
 4. Switching between audio and video keeps the recording and position. Auto caps video at 720p. The optional 4K path checks for hardware decoding and compatible SDR VP9 streams. Leaving Now Playing suspends video decoding while audio can continue.
 
+If the stream server rejects a media link with HTTP 403 or 410, the player drops the cached link and requests a fresh one at the current position. If playback becomes ready and the link fails again mid-song within a minute, [StreamRecovery](../app/src/main/java/dev/ytmusictv/nativeapp/playback/StreamRecovery.java) allows one final refresh after four seconds. Pausing, choosing another track or retrying manually supersedes the pending refresh. Persistent failures show a retry message.
+
 ## Where state lives
 
 | State | Storage and behaviour |
