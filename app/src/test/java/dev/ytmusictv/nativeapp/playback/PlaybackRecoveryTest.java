@@ -33,6 +33,7 @@ import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 30, manifest = Config.NONE)
 public class PlaybackRecoveryTest {
+    private final PlaybackDiagnostics diagnostics = new PlaybackDiagnostics(RuntimeEnvironment.getApplication());
     private static final String SECRET = "https://example.invalid/?private=credential";
 
     @Test public void transientAudioLookupGetsOneExtraAttempt() throws Exception {
@@ -43,20 +44,20 @@ public class PlaybackRecoveryTest {
             assertSame(fresh, ResolvingMediaSource.resolveSource(() -> {
                 if (attempts.incrementAndGet() == 1) throw first;
                 return fresh;
-            }, true));
+            }, true, diagnostics));
             assertEquals(2, attempts.get());
         }
         AtomicInteger attempts = new AtomicInteger();
         assertThrows(SocketTimeoutException.class, () -> ResolvingMediaSource.resolveSource(() -> {
             attempts.incrementAndGet();
             throw new SocketTimeoutException();
-        }, true));
+        }, true, diagnostics));
         assertEquals(2, attempts.get());
         attempts.set(0);
         assertThrows(SocketTimeoutException.class, () -> ResolvingMediaSource.resolveSource(() -> {
             if (attempts.incrementAndGet() == 1) return new PlaybackSource(SECRET, "", "", "", null, 1);
             throw new SocketTimeoutException();
-        }, true));
+        }, true, diagnostics));
         assertEquals(2, attempts.get());
     }
 
@@ -68,7 +69,7 @@ public class PlaybackRecoveryTest {
             assertSame(failure, assertThrows(Exception.class, () -> ResolvingMediaSource.resolveSource(() -> {
                 attempts.incrementAndGet();
                 throw failure;
-            }, audio)));
+            }, audio, diagnostics)));
             assertEquals(1, attempts.get());
         }
     }
@@ -83,6 +84,32 @@ public class PlaybackRecoveryTest {
             long delay = ResolvingMediaSource.LOAD_POLICY.getRetryDelayMsFor(info);
             if (status == 503) assertTrue(delay >= 0);
             else assertEquals(C.TIME_UNSET, delay);
+        }
+    }
+
+    @Test public void recordsFailedAudioRetryWithoutProviderTextOrTrackIdentity() throws Exception {
+        diagnostics.setEnabled(true);
+        try (NativePlaybackEngine engine = new NativePlaybackEngine(RuntimeEnvironment.getApplication(),
+                (track, video) -> { throw new UnknownHostException(SECRET); })) {
+            NativeTrack song = new NativeTrack("song_id_102", "Private title", "Private artist", "", 60, "", false);
+            engine.handle(NativePlaybackCommands.PLAY_NOW, NativePlaybackCommands.trackArgs(song));
+            for (int i = 0; i < 250 && engine.player.getPlayerError() == null; i++) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20));
+                Thread.sleep(10);
+            }
+            assertNotNull(engine.player.getPlayerError());
+            String history = diagnostics.read();
+            assertFalse(history.contains(SECRET));
+            assertFalse(history.contains(song.videoId));
+            assertFalse(history.contains("Private"));
+            String[] lines = history.split("\n");
+            assertEquals(5, lines.length);
+            assertTrue(lines[1].endsWith(" AUDIO_REQUESTED"));
+            assertTrue(lines[2].endsWith(" AUTO_RETRY cause=DNS"));
+            assertTrue(lines[3].endsWith(" AUDIO_RESOLUTION_FAILED cause=DNS"));
+            assertTrue(lines[4].contains(" PLAYBACK_FAILED media3="));
+            assertTrue(lines[4].endsWith(" cause=DNS"));
+            assertTrue(engine.snapshot().getString("error").contains("network"));
         }
     }
 
