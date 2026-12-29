@@ -1,6 +1,14 @@
 # TV test record
 
-Use the [development guide](development.md) to reproduce the local checks. The last physical TV session was on 22 December 2026. The newer Favourites, Followed artists and TV playlist screens still need a run with a real remote.
+Use the [development guide](development.md) to reproduce the local checks. The hardware results below describe individual sessions on a TCL running Android 11.
+
+## Playback checks on 30 December 2026
+
+**Before the update.** A trace on the TCL showed the audio loader stopping around 38.8 seconds when the server rejected the next byte range with HTTP 403. Buffered audio lasted until 52.4 seconds. The player then refreshed the link, hit another 403 at 53.8 seconds and recovered on the second retry. These positions describe one recording.
+
+**After the update.** The installed APK matched the tested build containing [the background refresh change](https://github.com/SyedBaqarAbbas/tv-music/pull/19). The in-place installation preserved the queue, paused position, favourites, followed artists, playlists and settings. Playback passed 52 seconds on two tracks without a rejection. Those runs did not exercise recovery from a live 403.
+
+**Local checks.** All 134 TV app tests passed at `3fca546`. The TCL build included additional UI changes and passed 137 tests. Both debug builds passed lint with 83 warnings and no errors. A [local HTTP test](../app/src/test/java/dev/ytmusictv/nativeapp/playback/RangeMediaDataSourceTest.java) served synthetic data, rejected a range at 832 KiB and rejected the first replacement link. It verified the recovered bytes against the original data and checked that a later seek used the working link.
 
 ## Local checks on 23 December 2026
 
@@ -24,7 +32,8 @@ These are short samples. The 4K result describes decoded frames. Physical panel 
 
 ## Next hardware run
 
-1. [Install the APK](install.md) over a build signed with the same key. Check saved songs, artists and playlists after an update and a restart.
-2. Navigate with the physical remote, including long presses and Back. Check voice input, a populated account, losing the network and resuming playback.
-3. Pair two phones and try [concurrent edits and permission changes](phone-remote-requirements.md#what-to-test-on-hardware).
-4. Play music for 30–60 minutes while browsing, changing video quality and opening and closing lyrics. Compare memory, slow frames and decoder drops. The target is for 95% of D-pad presses to move focus in under 100 ms.
+1. Turn on [playback logs](phone-remote.md#check-playback-logs). If a live request fails, check whether `AUDIO_RANGE_REFRESH` leads to `AUDIO_RANGE_RESUMED` and whether the sound continues without a gap. Record any player retry separately.
+2. [Install the APK](install.md) over a build signed with the same key. Restart the TV and check Favourites, Followed artists and Playlists with the physical remote.
+3. Check long presses, Back, voice input, a populated account, losing the network and resuming playback. Test [Spotify sign-in on the TV and Android phone](phone-remote-requirements.md#tv-and-optional-android-companion).
+4. Pair two phones and try [concurrent edits and permission changes](phone-remote-requirements.md#what-to-test-on-hardware).
+5. Play music for 30–60 minutes while browsing, changing video quality and opening and closing lyrics. Compare memory, slow frames and decoder drops. The target is for 95% of D-pad presses to move focus in under 100 ms.
