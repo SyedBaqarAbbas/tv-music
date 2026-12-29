@@ -37,6 +37,10 @@ public class AppearanceDialogTest {
     @Before public void start() {
         host = Robolectric.buildActivity(Activity.class).setup();
         store = new ThemeStore(host.get());
+        // Exercise the editor from the classic layout with the fixed Jade palette.
+        store.select(TvTheme.JADE, TvTheme.Face.SPACE, true);
+        store.setSleek(false);
+        store.setQuietButtons(false);
         open();
     }
 
@@ -159,6 +163,7 @@ public class AppearanceDialogTest {
     @Test public void hexFontAndMultipleThemesCanBeSavedAndReselected() {
         click("Classic");
         click("Sleek");
+        click("Quiet");
         click("Space Grotesk");
         click("Fraunces");
         click("Large");
@@ -173,6 +178,7 @@ public class AppearanceDialogTest {
         click("Save and apply");
         assertEquals("Custom 1", store.active().name);
         assertTrue(store.sleek());
+        assertTrue(store.quietButtons());
         assertEquals(0xffffeedd, store.active().accent);
         assertEquals(TvTheme.Face.FRAUNCES, store.face());
         assertFalse(store.large());
@@ -189,7 +195,38 @@ public class AppearanceDialogTest {
         click("Apply");
         assertEquals(0xffffeedd, store.active().accent);
         assertEquals(5, store.themes().size());
+        assertTrue(store.quietButtons());
         assertEquals(3, applied);
+    }
+
+    @Test public void quietIsAnIndependentDraftThatCanBeAppliedAndReverted() {
+        assertFalse(store.quietButtons());
+        assertTrue(lookup("Default").isSelected());
+        assertSame(lookup("Quiet"), lookup("Large").focusSearch(View.FOCUS_DOWN));
+        click("Quiet");
+        assertTrue(lookup("Quiet").isSelected());
+        assertFalse(lookup("Default").isSelected());
+        assertFalse(store.quietButtons());
+        click("Cancel");
+        assertEquals(0, applied);
+        open();
+        assertTrue(lookup("Default").isSelected());
+        click("Quiet");
+        click("Jade");
+        click("Dynamic · Album art");
+        click("Apply");
+        ThemeStore reopened = new ThemeStore(host.get());
+        assertTrue(reopened.quietButtons());
+        assertFalse(reopened.sleek());
+        assertSame(TvTheme.DYNAMIC, reopened.active());
+        assertSame(TvTheme.Face.SPACE, reopened.face());
+        open();
+        assertTrue(lookup("Quiet").isSelected());
+        click("Default");
+        click("Apply");
+        assertFalse(reopened.quietButtons());
+        assertSame(TvTheme.DYNAMIC, reopened.active());
+        assertEquals(2, applied);
     }
 
     @Test public void dynamicColorsArePreviewedBeforeApplyingAndStaticThemesRemainAvailable() {
@@ -209,7 +246,7 @@ public class AppearanceDialogTest {
         assertSame(TvTheme.IRIS, store.active());
     }
 
-    @Test public void layoutIsOptInAndIndependentOfPalette() {
+    @Test public void layoutIsIndependentOfPalette() {
         assertFalse(store.sleek());
         click("Classic");
         click("Sleek");

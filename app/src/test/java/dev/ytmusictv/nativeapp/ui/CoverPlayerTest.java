@@ -194,7 +194,8 @@ public class CoverPlayerTest {
             if (sleek) callInstanceMethod(app, "openLibraryDrawer");
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(150, TimeUnit.MILLISECONDS);
             assertTrue(queue.isAttachedToWindow());
-            assertEquals(accent, queue.getTextColors().getColorForState(new int[]{android.R.attr.state_selected}, 0));
+            assertEquals(accent, queue.getTextColors().getColorForState(
+                    new int[]{android.R.attr.state_enabled, android.R.attr.state_selected}, 0));
             if (sleek) ((android.app.Dialog) getField(app, "libraryDrawer")).dismiss();
             for (String page : new String[]{"Search", "Preferences", "Remote Guide", "Home", "Now Playing"}) {
                 visit(app, page);

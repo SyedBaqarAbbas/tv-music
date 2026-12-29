@@ -210,6 +210,7 @@ public class NowPlayingControlsTest {
     }
 
     @Test public void transportButtonsFitAboveTheSeekBarWithTheRailExpanded() {
+        new ThemeStore(RuntimeEnvironment.getApplication()).setSleek(false);
         var activity = Robolectric.buildActivity(NativeTvActivity.class).create();
         try {
             var app = activity.get();

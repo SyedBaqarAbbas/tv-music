@@ -82,6 +82,7 @@ import java.util.function.LongSupplier;
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
 public final class NativeTvActivity extends Activity {
     TvTheme theme;
+    QuietButtons quietButtons;
     TvTheme.Face face;
     boolean largeType, sleek;
     private ThemeStore appearance;
@@ -217,6 +218,7 @@ public final class NativeTvActivity extends Activity {
         appearance=new ThemeStore(this);
         diagnostics=new PlaybackDiagnostics(this);
         theme=appearance.active();face=appearance.face();largeType=appearance.large();sleek=appearance.sleek();
+        if(appearance.quietButtons())quietButtons=new QuietButtons(theme);
         favourites=new TvFavourites(this);
         follows=new TvFollowedArtists(this);
         provider=new NativeMusicProvider(main,null,debugRemote);
@@ -469,15 +471,21 @@ public final class NativeTvActivity extends Activity {
             else if(featured==playing)show(Screen.NOW,true);
             else queueTrack(featured,NativePlaybackCommands.PLAY_NOW);
         });
-        NativeUi.primary(heroPlay);NativeUi.size(heroPlay,15);
+        NativeUi.primary(heroPlay);NativeUi.size(heroPlay,quietButtons!=null?16:15);
         NativeUi.icon(heroPlay,R.drawable.ic_now,19,8);
         heroPlay.setPadding(dp(25),0,dp(25),0);
         firstFocus.put(Screen.HOME,heroPlay);
-        choices.addView(heroPlay,box(-2,52));
+        choices.addView(heroPlay,box(-2,quietButtons!=null?46:52));
         heroActions=SleekUi.icon(this,R.drawable.ic_sleek_more,"Track actions",()->{
             if(featured!=null)trackActions(featured);else signIn();
         });
-        choices.addView(heroActions,iconBox());
+        LinearLayout.LayoutParams moreBounds=quietButtons==null?iconBox():box(46,46);
+        if(quietButtons!=null){
+            moreBounds.setMarginStart(dp(12));
+            int inset=(dp(46)-dp(18))/2;
+            heroActions.setPadding(inset,0,inset,0);
+        }
+        choices.addView(heroActions,moreBounds);
         LinearLayout.LayoutParams actionBounds=box(-1,54);actionBounds.topMargin=dp(14);
         feature.addView(choices,actionBounds);
         page.addView(feature,box(510,198));
@@ -910,6 +918,8 @@ public final class NativeTvActivity extends Activity {
         ColorStateList tint=coverControls.highlight;
         playbackState.setTextColor(tint);
         playbackState.setCompoundDrawableTintList(tint);
+        // Quiet uses stateful icon colors so a focused heart or repeat glyph stays visible.
+        if(quietButtons!=null)return;
         if(nowRepeat.isSelected())nowRepeat.setCompoundDrawableTintList(tint);
         heart.setCompoundDrawableTintList(new ColorStateList(new int[][]{{android.R.attr.state_selected},{}},
                 new int[]{accent,theme.ink}));
@@ -966,6 +976,7 @@ public final class NativeTvActivity extends Activity {
         nowRepeat.setContentDescription(label);
         nowRepeat.setSelected(repeat!=Player.REPEAT_MODE_OFF);
         NativeUi.replaceIcon(nowRepeat,one?R.drawable.ic_repeat_one:R.drawable.ic_repeat);
+        if(quietButtons!=null)return;
         int accent=coverBackdrop==null?theme.accent:coverBackdrop.accent();
         nowRepeat.setCompoundDrawableTintList(ColorStateList.valueOf(nowRepeat.isSelected()?accent:theme.ink));
     }
@@ -1241,10 +1252,10 @@ public final class NativeTvActivity extends Activity {
     private View createPreferences(){
         LinearLayout page=vertical();
         add(pageHeader(page,"Preferences",subtitle("Appearance, playback and storage on this TV")),"Connect phone",this::connectPhone);
-        TextView style=option(page,"Appearance",(sleek?"Sleek":"Classic")+"  ·  "+theme.name+"  ·  "+face.label+"  ·  "+(largeType?"Large":"Standard"),
-                "Layout, themes and fonts",this::editAppearance);
+        TextView style=option(page,"Appearance",(sleek?"Sleek":"Classic")+"  ·  "+theme.name+"  ·  "+face.label+"  ·  "+(largeType?"Large":"Standard")
+                +(quietButtons==null?"":"  ·  Quiet buttons"),"Layout, themes, buttons and fonts",this::editAppearance);
         firstFocus.put(Screen.PREFERENCES,(View)style.getParent());
-        backgroundValue=option(page,"Background playback","Keep audio playing while browsing other TV apps","Off",
+        backgroundValue=option(page,"Background playback","Keep audio playing while browsing other TV apps","…",
                 ()->send(NativePlaybackCommands.SET_BACKGROUND,NativePlaybackCommands.boolArgs(!background),"Listening preference saved."));
         option(page,"Saved queue","Restore your last queue and playback position","Resume",this::restoreQueue);
         option(page,"Retry playback","Try loading the current track again","Retry",this::retryPlayback);
@@ -1302,7 +1313,7 @@ public final class NativeTvActivity extends Activity {
         v.setItemAnimator(null);v.setPadding(0,dp(3),0,dp(8));return v;
     }
     private Button add(LinearLayout row,String label,Runnable action){
-        Button b=NativeUi.button(this,label,action);LinearLayout.LayoutParams p=box(-2,NativeUi.ACTION_HEIGHT);
+        Button b=NativeUi.button(this,label,action);LinearLayout.LayoutParams p=box(-2,quietButtons!=null?36:NativeUi.ACTION_HEIGHT);
         if(row.getChildCount()>0)p.setMarginStart(dp(10));
         row.addView(b,p);return b;
     }
@@ -1316,7 +1327,7 @@ public final class NativeTvActivity extends Activity {
         Button b=add(row,label,action);NativeUi.primary(b);return b;
     }
     private Button chip(LinearLayout row,String label,Runnable action){
-        Button b=add(row,label,action);NativeUi.chip(b);b.getLayoutParams().height=dp(28);return b;
+        Button b=add(row,label,action);NativeUi.chip(b);if(quietButtons==null)b.getLayoutParams().height=dp(28);return b;
     }
     private Button transport(LinearLayout row,String label,int icon,int width,Runnable action){
         Button b=add(row,label,action);NativeUi.glyph(b,icon,label,width,icon==R.drawable.ic_play);
@@ -1864,6 +1875,10 @@ public final class NativeTvActivity extends Activity {
         else if(screen==Screen.NOW&&pendingLinkEntry.isEmpty())status.setText("");
         textChanged(backgroundValue,background?"On":"Off");
         textChanged(shuffleButton,shuffle?"Shuffle on":"Shuffle off");
+        if(quietButtons!=null){
+            shuffleButton.setSelected(shuffle);
+            repeatButton.setSelected(repeat!=Player.REPEAT_MODE_OFF);
+        }
         updateRepeat();
         updateNow();updateTransport();
     }
@@ -2586,7 +2601,8 @@ public final class NativeTvActivity extends Activity {
         for(int which:new int[]{AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_POSITIVE}){
             Button b=dialog.getButton(which);if(b==null)continue;
             b.setAllCaps(false);b.setTextColor(theme.ink);NativeUi.size(b,13);
-            NativeUi.focusable(b,theme.panel,theme.card,NativeUi.ACTION_RADIUS,0);
+            if(quietButtons!=null)quietButtons.apply(b,QuietButtons.Kind.ACTION);
+            else NativeUi.focusable(b,theme.panel,theme.card,NativeUi.ACTION_RADIUS,0);
             b.setPadding(dp(16),b.getPaddingTop(),dp(16),b.getPaddingBottom());
         }
     }
@@ -2984,7 +3000,12 @@ public final class NativeTvActivity extends Activity {
                 FrameLayout sleeve=new FrameLayout(NativeTvActivity.this);
                 sleeve.addView(art,new FrameLayout.LayoutParams(-1,-1));
                 actions=NativeUi.button(NativeTvActivity.this,"•••",()->{});
-                NativeUi.iconButton(actions,true);actions.setContentDescription("Actions");
+                if(quietButtons==null)NativeUi.iconButton(actions,true);
+                else{
+                    actions.setPadding(0,0,0,0);
+                    quietButtons.apply(actions,QuietButtons.Kind.OVER_ART);
+                }
+                actions.setContentDescription("Actions");
                 if(shelf){
                     // Keep the shortcut available on a focused card without covering every sleeve.
                     actions.setVisibility(View.INVISIBLE);

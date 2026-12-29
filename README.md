@@ -11,7 +11,7 @@ TV Music is an unofficial YouTube Music player for Android TV and Google TV devi
 
 ## Play your first song
 
-1. Open **Music for TV** from your TV’s apps list and select **Home → Find music**.
+1. Open **Music for TV** and select **Search** in the top bar. In Classic, choose **Home → Find music**.
 2. Type a song title and select **Search**, or choose **Voice** if your TV supports it.
 3. Use the arrows to highlight a result and press **OK**. Press **Back** to keep browsing while it plays.
 

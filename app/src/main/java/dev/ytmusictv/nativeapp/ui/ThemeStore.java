@@ -2,6 +2,7 @@ package dev.ytmusictv.nativeapp.ui;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import dev.ytmusictv.nativeapp.InstallDefaults;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -11,8 +12,10 @@ import java.util.Map;
 final class ThemeStore {
     private static final String PREFIX = "custom.";
     private final SharedPreferences prefs;
+    private final boolean sleekDefaults;
 
     ThemeStore(Context context) {
+        sleekDefaults = InstallDefaults.useSleekDefaults(context);
         prefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE);
     }
 
@@ -38,20 +41,24 @@ final class ThemeStore {
 
     TvTheme active() {
         // Dynamic is a mode. A saved custom palette may already have the same name.
-        if (prefs.getBoolean("albumColors", false)) return TvTheme.DYNAMIC;
+        if (prefs.getBoolean("albumColors", sleekDefaults && !prefs.contains("palette"))) return TvTheme.DYNAMIC;
         String name = prefs.getString("palette", "");
         for (TvTheme theme : themes()) if (theme.name.equals(name)) return theme;
         return TvTheme.JADE;
     }
 
     TvTheme.Face face() {
-        try { return TvTheme.Face.valueOf(prefs.getString("face", "")); }
+        try { return TvTheme.Face.valueOf(prefs.getString("face", sleekDefaults ? "INTER" : "SPACE")); }
         catch (IllegalArgumentException e) { return TvTheme.Face.SPACE; }
     }
 
     boolean large() { return prefs.getBoolean("large", true); }
 
-    boolean sleek() { return prefs.getBoolean("sleek", false); }
+    boolean sleek() { return prefs.getBoolean("sleek", sleekDefaults); }
+
+    boolean quietButtons() { return prefs.getBoolean("quietButtons", sleekDefaults); }
+
+    void setQuietButtons(boolean enabled) { prefs.edit().putBoolean("quietButtons", enabled).apply(); }
 
     void setSleek(boolean enabled) { prefs.edit().putBoolean("sleek", enabled).apply(); }
 

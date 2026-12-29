@@ -20,6 +20,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
@@ -31,6 +32,7 @@ public class FavouritesPageTest {
     private NativeTvActivity app;
 
     @Before public void create() {
+        new ThemeStore(RuntimeEnvironment.getApplication()).setSleek(false);
         host = Robolectric.buildActivity(NativeTvActivity.class).create().visible();
         app = host.get();
         setField(app, "foreground", true);

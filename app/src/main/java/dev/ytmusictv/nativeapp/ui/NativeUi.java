@@ -29,6 +29,9 @@ final class NativeUi {
     static boolean large(Context c){
         return !(c instanceof NativeTvActivity) || ((NativeTvActivity)c).largeType;
     }
+    static QuietButtons quiet(Context c){
+        return c instanceof NativeTvActivity tv ? tv.quietButtons : null;
+    }
     private static final int[] FOCUSED={android.R.attr.state_focused}, SELECTED={android.R.attr.state_selected},
             PRESSED={android.R.attr.state_pressed}, DISABLED={-android.R.attr.state_enabled}, DEFAULT={};
     private NativeUi() {}
@@ -52,6 +55,14 @@ final class NativeUi {
             CoverControls.bind(view,palette->shape.setColor(palette.surface(color)));
     }
     static void focusable(View v,int color,int selected,int radius,int border){
+        QuietButtons quiet=quiet(v.getContext());
+        if(quiet!=null && v instanceof Button b){
+            quiet.apply(b,QuietButtons.Kind.PLAIN);
+            return;
+        }
+        ring(v,color,selected,radius,border);
+    }
+    private static void ring(View v,int color,int selected,int radius,int border){
         Context c=v.getContext();
         TvTheme theme=theme(c);
         v.setFocusable(true);
@@ -126,6 +137,8 @@ final class NativeUi {
     }
     static void heading(TextView v){display(v,650);}
     static void primary(Button b){
+        QuietButtons quiet=quiet(b.getContext());
+        if(quiet!=null){quiet.apply(b,QuietButtons.Kind.PRIMARY);return;}
         TvTheme t=theme(b.getContext());
         b.setTextColor(new ColorStateList(new int[][]{DISABLED,DEFAULT},new int[]{t.muted,t.onAccent}));
         b.setCompoundDrawableTintList(b.getTextColors());
@@ -133,11 +146,15 @@ final class NativeUi {
         focusable(b,t.accent,t.accent,PILL_RADIUS,0);
     }
     static void secondary(Button b){
+        secondary(b,quiet(b.getContext()));
+    }
+    static void secondary(Button b,QuietButtons quiet){
+        if(quiet!=null){quiet.apply(b,QuietButtons.Kind.ACTION);return;}
         TvTheme t=theme(b.getContext());
         b.setTextColor(secondaryText(t,t.accent));
         b.setCompoundDrawableTintList(b.getTextColors());
         weight(b,500);
-        focusable(b,t.card,t.tint,ACTION_RADIUS,t.border);
+        ring(b,t.card,t.tint,ACTION_RADIUS,t.border);
     }
     static ColorStateList secondaryText(TvTheme t,int accent){
         return new ColorStateList(new int[][]{DISABLED,SELECTED,DEFAULT},new int[]{t.inactive,accent,t.ink});
@@ -156,18 +173,22 @@ final class NativeUi {
         TextView v=text(c,value,units,color);v.setMaxLines(1);return v;
     }
     static Button button(Context c,String label,Runnable action){
+        return button(c,label,action,quiet(c));
+    }
+    static Button button(Context c,String label,Runnable action,QuietButtons quiet){
         Button b=new Button(c);
         b.setId(View.generateViewId());b.setText(label);b.setAllCaps(false);
-        b.setLetterSpacing(0);size(b,12);
+        b.setLetterSpacing(0);size(b,quiet==null?12:13);
         b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);
         b.setMaxLines(1);b.setEllipsize(TextUtils.TruncateAt.END);b.setIncludeFontPadding(false);
         b.setStateListAnimator(null);b.setPadding(dp(c,14),0,dp(c,14),0);
-        secondary(b);
+        secondary(b,quiet);
         b.setOnClickListener(v->action.run());
         return b;
     }
     static void chip(Button b){
         Context c=b.getContext();
+        if(quiet(c)!=null){b.setPadding(dp(c,12),0,dp(c,12),0);return;}
         size(b,11);b.setPadding(dp(c,10),0,dp(c,10),0);
         TvTheme t=theme(c);
         focusable(b,t.panel,t.tint,PILL_RADIUS,t.line);
@@ -198,6 +219,8 @@ final class NativeUi {
     static void iconButton(Button b,boolean filled){
         TvTheme t=theme(b.getContext());
         b.setPadding(0,0,0,0);
+        QuietButtons quiet=quiet(b.getContext());
+        if(quiet!=null){quiet.apply(b,filled?QuietButtons.Kind.ACTION:QuietButtons.Kind.PLAIN);return;}
         focusable(b,filled?t.card:0,filled?t.tint:t.card,ICON_RADIUS,filled?t.border:0);
     }
     static void glyph(Button b,int id,String label,int width,boolean circle){

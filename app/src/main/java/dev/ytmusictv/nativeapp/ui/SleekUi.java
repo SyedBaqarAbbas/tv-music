@@ -20,28 +20,30 @@ final class SleekUi {
 
     static Button tab(Context c, String label, boolean shelf, Runnable action) {
         TvTheme theme = NativeUi.theme(c);
+        boolean quiet = NativeUi.quiet(c) != null;
         Button b = NativeUi.button(c, label, action);
         NativeUi.size(b, shelf ? 16 : 15);
-        NativeUi.weight(b, 550);
+        NativeUi.weight(b, quiet ? 590 : 550);
         b.setLetterSpacing(shelf ? -.018f : 0);
         b.setPadding(NativeUi.dp(c, 9), 0, NativeUi.dp(c, 9), 0);
-        b.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_selected},
-                {android.R.attr.state_focused}, {}}, new int[]{theme.ink, theme.ink, theme.muted}));
+        b.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused},
+                {android.R.attr.state_selected}, {}}, new int[]{quiet ? theme.onAccent : theme.ink, theme.ink, theme.muted}));
         GradientDrawable line = NativeUi.shape(c, theme.accent, 2, 0);
         int width = Math.round(b.getPaint().measureText(label) * (shelf ? 1 : .6f));
         line.setSize(width, NativeUi.dp(c, 3));
         LayerDrawable underline = new LayerDrawable(new Drawable[]{line});
         underline.setLayerGravity(0, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         StateListDrawable states = new StateListDrawable();
-        GradientDrawable focus = NativeUi.shape(c, theme.tint, 9, theme.accent);
+        GradientDrawable focus = quiet ? NativeUi.shape(c, theme.accent, NativeUi.PILL_RADIUS, 0)
+                : NativeUi.shape(c, theme.tint, 9, theme.accent);
         states.addState(new int[]{android.R.attr.state_focused}, focus);
         states.addState(new int[]{android.R.attr.state_selected}, underline);
         states.addState(new int[]{}, NativeUi.shape(c, 0, 0, 0));
         b.setBackground(states);
         if (theme == TvTheme.DYNAMIC) CoverControls.bind(b, palette -> {
             ((GradientDrawable) underline.getDrawable(0)).setColor(palette.accent);
-            focus.setColor(palette.tint);
-            focus.setStroke(NativeUi.dp(c, 2.5f), palette.accent);
+            focus.setColor(quiet ? palette.accent : palette.tint);
+            if (!quiet) focus.setStroke(NativeUi.dp(c, 2.5f), palette.accent);
         });
         return b;
     }
