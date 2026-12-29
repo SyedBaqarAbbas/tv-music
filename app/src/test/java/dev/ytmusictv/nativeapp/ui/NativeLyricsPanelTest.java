@@ -3,10 +3,12 @@ package dev.ytmusictv.nativeapp.ui;
 import static android.view.View.MeasureSpec.*;
 import static org.junit.Assert.*;
 
+import android.provider.Settings;
 import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
@@ -17,6 +19,126 @@ import org.robolectric.util.ReflectionHelpers;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 30, qualifiers = "w960dp-h540dp-land-mdpi")
 public class NativeLyricsPanelTest {
+    private static final class Player implements NativeLyricsPanel.Clock {
+        long time;
+        boolean playing = true;
+        final NativeLyricsPanel panel;
+        final RecyclerView lines;
+
+        Player() {
+            var tv = Robolectric.buildActivity(NativeTvActivity.class).get();
+            tv.theme = TvTheme.JADE;
+            tv.face = TvTheme.Face.INTER;
+            tv.largeType = tv.sleek = true;
+            panel = new NativeLyricsPanel(tv, this);
+            lines = ReflectionHelpers.getField(panel, "list");
+            StringBuilder cues = new StringBuilder();
+            for (int i = 0; i < 14; i++) {
+                cues.append("[00:").append(i == 8 ? "17.20" : Integer.toString(10 + i)).append("]");
+                cues.append(i == 5 ? "A longer cue that wraps onto a second line" : "Cue " + i).append('\n');
+            }
+            ReflectionHelpers.callInstanceMethod(panel, "parseSynced",
+                    ReflectionHelpers.ClassParameter.from(String.class, cues.toString()));
+            ReflectionHelpers.setField(panel, "visible", true);
+            tick(15400);
+            tick(15990);
+        }
+
+        public long position() { return time; }
+        public long duration() { return 25000; }
+        public boolean playing() { return playing; }
+        public void seek(long position) { time = position; }
+
+        void tick(long ms) {
+            time = ms;
+            panel.updateClock();
+            panel.measure(makeMeasureSpec(486, EXACTLY), makeMeasureSpec(498, EXACTLY));
+            panel.layout(0, 0, 486, 498);
+        }
+
+        TextView line(int index) {
+            return (TextView) lines.findViewHolderForAdapterPosition(index).itemView;
+        }
+    }
+
+    @Test public void outgoingLineShrinksAndFadesWhileTheNextLineRisesWithoutRewrapping() {
+        var player = new Player();
+        int top = player.line(5).getTop();
+        int wraps = player.line(5).getLineCount();
+        assertTrue(wraps > 1);
+        player.tick(16000);
+        assertEquals(1f, player.line(5).getScaleX(), .001f);
+        assertEquals(1f, player.line(5).getAlpha(), .001f);
+        assertEquals(TvTheme.JADE.accent, player.line(5).getCurrentTextColor());
+        assertEquals(26f / 33f, player.line(6).getScaleX(), .001f);
+        assertEquals(top, player.line(5).getTop());
+        player.tick(16280);
+        int halfway = player.line(5).getTop();
+        assertTrue(halfway < top);
+        assertEquals(.775f, player.line(5).getAlpha(), .001f);
+        assertEquals(.89f, player.line(6).getAlpha(), .001f);
+        assertEquals(29.5f / 33f, player.line(5).getScaleY(), .001f);
+        assertEquals(player.line(5).getScaleY(), player.line(6).getScaleX(), .001f);
+        player.tick(16560);
+        assertTrue(player.line(5).getTop() < halfway);
+        assertEquals(wraps, player.line(5).getLineCount());
+        assertEquals(26f / 33f, player.line(5).getScaleX(), .001f);
+        assertEquals(.55f, player.line(5).getAlpha(), .001f);
+        assertEquals(1f, player.line(6).getScaleX(), 0);
+        assertEquals(1f, player.line(6).getAlpha(), 0);
+        player.panel.stop();
+    }
+
+    @Test public void pausingSeekingBrowsingAndClosingLeaveNoPartialTransition() {
+        var player = new Player();
+        player.tick(16120);
+        player.playing = false;
+        player.tick(16130);
+        assertEquals(1f, player.line(6).getScaleX(), 0);
+        player.playing = true;
+        player.tick(19100);
+        assertEquals(1f, player.line(9).getScaleX(), 0);
+        player.tick(20120);
+        assertTrue(player.line(10).getScaleX() < 1f);
+        player.line(9).performClick();
+        assertEquals(19000, player.position());
+        int top = player.line(9).getTop();
+        player.tick(19000);
+        player.tick(20100);
+        assertEquals(top, player.line(9).getTop());
+        assertEquals(1f, player.line(10).getScaleX(), 0);
+        player.panel.stop();
+
+        var closing = new Player();
+        closing.tick(16150);
+        closing.panel.stop();
+        closing.tick(17200);
+        assertEquals(1f, closing.line(6).getScaleX(), 0);
+        assertEquals(.55f, closing.line(5).getAlpha(), .001f);
+    }
+
+    @Test public void shortCuesFinishInTimeForTheNextLine() {
+        var player = new Player();
+        player.tick(16000);
+        player.tick(16560);
+        player.tick(17100);
+        assertEquals(29.5f / 33f, player.line(7).getScaleX(), .001f);
+        player.tick(17200);
+        assertEquals(1f, player.line(7).getScaleX(), .001f);
+        assertEquals(26f / 33f, player.line(8).getScaleX(), .001f);
+        player.panel.stop();
+    }
+
+    @Test public void zeroSystemAnimationScaleSwitchesImmediately() {
+        var player = new Player();
+        Settings.Global.putFloat(player.panel.getContext().getContentResolver(),
+                Settings.Global.ANIMATOR_DURATION_SCALE, 0);
+        player.tick(16000);
+        assertEquals(.55f, player.line(5).getAlpha(), .001f);
+        assertEquals(1f, player.line(6).getScaleX(), 0);
+        player.panel.stop();
+    }
+
     @Test public void switchingModesResizesExistingLinesAndKeepsTheActiveCue() {
         var panel = new NativeLyricsPanel(RuntimeEnvironment.getApplication(), new NativeLyricsPanel.Clock() {
             public long position() { return 2000; }
@@ -38,7 +160,7 @@ public class NativeLyricsPanelTest {
             TextView next = (TextView) lines.findViewHolderForAdapterPosition(1).itemView;
             assertEquals(words, active.getText().toString());
             assertEquals(video ? 15 : 29, active.getTextSize(), 0);
-            assertEquals(video ? 14 : 23, next.getTextSize(), 0);
+            assertEquals(video ? 14 : 23, next.getTextSize() * next.getScaleY(), .001f);
             assertTrue(active.getLineCount() > 1);
             assertTrue(active.getBottom() <= lines.getHeight());
             assertEquals(0, active.getLayout().getEllipsisCount(active.getLineCount() - 1));

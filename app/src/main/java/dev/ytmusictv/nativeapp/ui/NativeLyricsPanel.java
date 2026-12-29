@@ -43,6 +43,9 @@ public final class NativeLyricsPanel extends LinearLayout {
     private final List<Line> lines=new ArrayList<>();
     private final Runnable frame=this::advance;
     private LyricHighlight highlight;
+    private static final int TRANSITION_MS=560;
+    private int transitionMs,scrollDistance,scrolled;
+    private float progress=1f,shift=1f;
     private int accent;
     private final TvTheme theme;
     private final boolean sleek;
@@ -70,7 +73,7 @@ public final class NativeLyricsPanel extends LinearLayout {
         list.setAdapter(adapter);list.setItemAnimator(null);
         list.setPadding(0,dp(4),0,dp(4));
         list.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-            if(visible&&following&&b-t!=ob-ot)centerActive(false);
+            if(visible&&following&&b-t!=ob-ot){finishTransition();centerActive(false);}
         });
         addView(list,new LayoutParams(-1,0,1));
         status=NativeUi.text(context,"Play a track to see lyrics.",12,theme.muted);status.setMaxLines(3);
@@ -115,15 +118,18 @@ public final class NativeLyricsPanel extends LinearLayout {
     }
     void setVideoMode(boolean video){
         if(videoMode==video)return;
+        finishTransition();
         videoMode=video;
         adapter.notifyItemRangeChanged(0,lines.size(),Boolean.TRUE);
     }
     private void setFollowing(boolean value){
         following=value;
+        if(!value){finishTransition();list.stopScroll();}
         follow.setText(value?"Follow on":"Follow off");
         follow.setSelected(value);
     }
     public void showTrack(NativeTrack selected,boolean shown){
+        boolean opening=shown&&!visible;
         String previous=track==null?"":track.videoId;
         track=selected;visible=shown;
         if(track==null||!previous.equals(track.videoId))lookupDuration=0;
@@ -135,10 +141,12 @@ public final class NativeLyricsPanel extends LinearLayout {
         }
         if(!previous.equals(track.videoId)||!loadedKey.equals(lookupKey()))load(false);
         updateClock();
+        if(opening&&following&&active>=0){finishTransition();centerActive(false);}
     }
-    public void stop(){visible=false;removeCallbacks(frame);list.stopScroll();generation++;if(loading){loading=false;loadedKey="";}if(repository!=null){repository.close();repository=null;}}
+    public void stop(){visible=false;removeCallbacks(frame);finishTransition();list.stopScroll();generation++;if(loading){loading=false;loadedKey="";}if(repository!=null){repository.close();repository=null;}}
     private void clearLines(){
         removeCallbacks(frame);
+        finishTransition();list.stopScroll();
         status.setVisibility(VISIBLE);
         active=-1;highlight=null;lines.clear();adapter.notifyDataSetChanged();
     }
@@ -220,18 +228,14 @@ public final class NativeLyricsPanel extends LinearLayout {
             }
             if(previous>=0)adapter.notifyItemChanged(previous,Boolean.TRUE);
             if(active>=0)adapter.notifyItemChanged(active,Boolean.TRUE);
-            if(sleek){
-                // A cue change also moves the two brighter lines around the current lyric.
-                refreshNeighbors(previous);
-                refreshNeighbors(active);
-            }
-            if(following&&active>=0)centerActive(previous>=0);
+            beginTransition(previous,at,boundary);
         }
+        if(transitionMs>0)advanceTransition(at);
         if(highlight!=null){
             boolean changed=highlight.update(at-lines.get(active).start,ValueAnimator.areAnimatorsEnabled());
             RecyclerView.ViewHolder holder=list.findViewHolderForAdapterPosition(active);
             if(changed&&holder!=null)holder.itemView.invalidate();
-            if(highlight.animating()&&(holder!=null||following)&&clock.playing()){
+            if((transitionMs>0||highlight.animating())&&(holder!=null||following)&&clock.playing()){
                 postOnAnimation(frame);
                 return;
             }
@@ -240,10 +244,55 @@ public final class NativeLyricsPanel extends LinearLayout {
         // even after the last word has settled, without animating through silence.
         if(boundary-at<500&&clock.playing())postDelayed(frame,boundary-at);
     }
-    private void refreshNeighbors(int position){
-        if(position<0)return;
-        if(position>0)adapter.notifyItemChanged(position-1,Boolean.TRUE);
-        if(position+1<lines.size())adapter.notifyItemChanged(position+1,Boolean.TRUE);
+    // The word highlights and the follow transition share a single playback clock and frame callback.
+    private void beginTransition(int previous,long at,long boundary){
+        transitionMs=0;
+        progress=shift=1f;
+        if(following&&active>=0){
+            list.stopScroll();
+            View row=list.getLayoutManager().findViewByPosition(active);
+            if(previous>=0&&active==previous+1&&row!=null&&clock.playing()&&ValueAnimator.areAnimatorsEnabled()){
+                long start=lines.get(active).start;
+                float scale=Settings.Global.getFloat(getContext().getContentResolver(),Settings.Global.ANIMATOR_DURATION_SCALE,1f);
+                int duration=(int)Math.min(boundary-start,Math.round(TRANSITION_MS*Math.min(5,scale)));
+                if(at-start<duration){
+                    transitionMs=duration;
+                    scrollDistance=Math.max(0,row.getTop()-centerTop(row));
+                    scrolled=0;
+                    return;
+                }
+            }
+            centerActive(false);
+        }
+        styleAttachedLines();
+    }
+    private void advanceTransition(long at){
+        float t=clock.playing()&&ValueAnimator.areAnimatorsEnabled()
+                ?Math.min(1f,(at-lines.get(active).start)/(float)transitionMs):1f;
+        progress=smooth(t);
+        shift=smooth(1f-(1f-t)*(float)Math.sqrt(1f-t));
+        int target=Math.round(scrollDistance*shift);
+        if(scrolled!=target)list.scrollBy(0,target-scrolled);
+        scrolled=target;
+        if(t>=1f)transitionMs=0;
+        styleAttachedLines();
+    }
+    private static float smooth(float t){return t*t*(3-2*t);}
+    private void finishTransition(){
+        if(transitionMs==0)return;
+        transitionMs=0;
+        progress=shift=1f;
+        styleAttachedLines();
+    }
+    private void styleAttachedLines(){
+        for(int i=0;i<list.getChildCount();i++){
+            LineHolder holder=(LineHolder)list.getChildViewHolder(list.getChildAt(i));
+            int position=holder.getBindingAdapterPosition();
+            if(position!=RecyclerView.NO_POSITION)adapter.style(holder,position);
+        }
+    }
+    private int centerTop(View row){
+        return list.getPaddingTop()+Math.max(0,(list.getHeight()-list.getPaddingTop()-list.getPaddingBottom()-row.getHeight())/2);
     }
     private void centerActive(boolean animate){
         if(active<0||!(list.getLayoutManager() instanceof LinearLayoutManager))return;
@@ -251,12 +300,15 @@ public final class NativeLyricsPanel extends LinearLayout {
         float scale=Settings.Global.getFloat(getContext().getContentResolver(),Settings.Global.ANIMATOR_DURATION_SCALE,1f);
         if(!animate||!ValueAnimator.areAnimatorsEnabled()||scale<=0){
             View row=layout.findViewByPosition(active);
-            int height=row==null?dp(58):row.getHeight();
-            layout.scrollToPositionWithOffset(active,Math.max(0,(list.getHeight()-height)/2-list.getPaddingTop()));return;
+            // Apply measured heights immediately. A pending offset can otherwise land on the
+            // next cue change and move the list under the first frame of the transition.
+            if(row!=null&&!list.isComputingLayout())list.scrollBy(0,row.getTop()-centerTop(row));
+            else layout.scrollToPositionWithOffset(active,Math.max(0,(list.getHeight()-dp(58))/2-list.getPaddingTop()));
+            return;
         }
         LinearSmoothScroller scroller=new LinearSmoothScroller(getContext()){
             @Override public int calculateDyToMakeVisible(View view,int preference){
-                return list.getPaddingTop()+(list.getHeight()-list.getPaddingTop()-list.getPaddingBottom()-view.getHeight())/2-view.getTop();
+                return centerTop(view)-view.getTop();
             }
             @Override protected int calculateTimeForDeceleration(int distance){return Math.max(1,Math.round(220*Math.min(5,scale)));}
         };
@@ -269,11 +321,15 @@ public final class NativeLyricsPanel extends LinearLayout {
             if(sleek)text.setPadding(0,dp(12),0,dp(12));
             else text.setPadding(dp(7),dp(7),dp(7),dp(7));
             NativeUi.focusable(text,0,theme.tint,6,0);
+            text.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+                v.setPivotX(v.getLayoutDirection()==LAYOUT_DIRECTION_RTL?r-l:0);
+                v.setPivotY((b-t)/2f);
+            });
             text.setLayoutParams(new RecyclerView.LayoutParams(-1,-2));
             LineHolder holder=new LineHolder(text);
             text.setOnFocusChangeListener((v,focused)->{
                 if(focused)setFollowing(false);
-                emphasis(holder,holder.getBindingAdapterPosition());
+                style(holder,holder.getBindingAdapterPosition());
             });
             text.setOnClickListener(v->{
                 int position=holder.getBindingAdapterPosition();
@@ -284,23 +340,45 @@ public final class NativeLyricsPanel extends LinearLayout {
             return holder;
         }
         @Override public void onBindViewHolder(LineHolder holder,int position){
-            holder.text.setText(position==active&&highlight!=null?highlight.text:lines.get(position).text);
-            emphasis(holder,position);
-        }
-        private void emphasis(LineHolder holder,int position){
-            boolean selected=position==active&&position>=0;
             TextView text=holder.text;
-            text.setTextColor(selected||text.hasFocus()?theme.ink:theme.muted);
-            NativeUi.display(text,selected?650:500);
-            if(sleek){
-                if(Math.abs(position-active)>=2&&active>=0&&!text.hasFocus())text.setAlpha(.77f);
-                else text.setAlpha(1);
-                NativeUi.size(text,NativeUi.large(getContext())?(selected?33:26):(selected?22:19));
-            }else NativeUi.size(text,videoMode?(selected?15:14):NativeUi.large(getContext())?(selected?29:23):(selected?22:19));
+            boolean timed=lines.get(position).start>=0;
+            // Keep line breaks and row heights stable, including when a long cue wraps.
+            NativeUi.display(text,timed?650:500);
+            NativeUi.size(text,size(timed));
+            holder.restScale=timed?dp(size(false))/Math.max(1f,text.getTextSize()):1f;
+            text.setText(position==active&&highlight!=null?highlight.text:lines.get(position).text);
+            style(holder,position);
+        }
+        private int size(boolean selected){
+            if(!sleek&&videoMode)return selected?15:14;
+            if(!NativeUi.large(getContext()))return selected?22:19;
+            return sleek?(selected?33:26):(selected?29:23);
+        }
+        private void style(LineHolder holder,int position){
+            if(position<0||position>=lines.size())return;
+            TextView text=holder.text;
+            int delta=position-active;
+            float emphasis=0;
+            if(delta==0)emphasis=progress;
+            else if(delta==-1)emphasis=1f-progress;
+            float scale=holder.restScale+(1f-holder.restScale)*emphasis;
+            text.setScaleX(scale);text.setScaleY(scale);
+            float opacity=1f;
+            int color=theme.muted;
+            if(active>=0&&!text.hasFocus()){
+                float offset=delta+1f-shift;
+                float base=delta<0?.55f:.78f;
+                opacity=base+(1f-base)*emphasis-.25f*Math.min(1f,Math.max(0f,Math.abs(offset)-1f));
+                color=delta==-1?TvTheme.blend(theme.ink,accent,emphasis):theme.ink;
+            }
+            text.setAlpha(opacity);
+            color=text.hasFocus()?theme.ink:color;
+            if(text.getCurrentTextColor()!=color)text.setTextColor(color);
         }
         @Override public int getItemCount(){return lines.size();}
     }
     private static final class LineHolder extends RecyclerView.ViewHolder{
+        float restScale=1f;
         final TextView text;LineHolder(TextView text){super(text);this.text=text;}
     }
 }
