@@ -5,7 +5,11 @@ import sys
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
-assets = Path(__file__).resolve().parents[1] / 'app/src/main/assets/remote'
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / 'scripts'))
+from spotify_export import snapshot
+
+assets = root / 'app/src/main/assets/remote'
 origin = 'http://127.0.0.1:8787'
 first = {'track': 'First', 'artist': 'Group', 'album': 'Album', 'uri': 'spotify:track:private'}
 second = dict(first, track='Second')
@@ -108,7 +112,13 @@ def exercise(browser, width):
     button('Match 1 song').click()
     expect(page.get_by_label('New TV playlist name')).to_have_value('Liked Songs · Part 2')
     button('‹ All playlists').click()
-    upload({'tracks': [first, None]})
+    # Pass an actual helper snapshot through the review guard. Every available
+    # track matches, but the missing source entry must prevent replacement.
+    sample = {'type': 'track', 'name': 'First', 'artists': [{'name': 'Group'}]}
+    data, skipped = snapshot(lambda _: {'items': [{'track': sample}, {'track': None}],
+                                        'total': 2, 'offset': 0, 'next': None}, True, False)
+    assert skipped == 1
+    upload(data)
     button('Match 1 song').click()
     expect(page.locator('#spotifyImport')).to_contain_text('1 unsupported entry')
     expect(page.get_by_label('Save to')).to_be_disabled()

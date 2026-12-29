@@ -48,9 +48,11 @@ class ExportTest(unittest.TestCase):
         self.assertEqual({}, paths)
         self.assertEqual(skipped, 4)
         self.assertNotIn("private", json.dumps(data))
-        self.assertEqual([row["track"] for row in data["tracks"]], ["One", "Two"])
+        self.assertEqual([row and row["track"] for row in data["tracks"]], ["One", None, "Two"])
         item = {"track": {"trackName": "One", "artistName": "Artist", "albumName": "Album"}}
-        self.assertEqual(data["playlists"], [{"name": "My list", "items": [item, item]}])
+        self.assertEqual(data["playlists"], [
+            {"name": "My list", "items": [item, None, None, None, item]}
+        ])
         with tempfile.TemporaryDirectory() as folder:
             path = Path(export.save_snapshot(data, folder))
             self.assertEqual(json.loads(path.read_text()), data)

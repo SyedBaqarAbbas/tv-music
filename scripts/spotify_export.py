@@ -134,7 +134,10 @@ def snapshot(get, include_likes, include_playlists, playlist_id=None):
             item = row.get("item", row.get("track")) if row else None
             if (not item or item.get("type") != "track" or item.get("is_local")
                     or row.get("is_local") or not item.get("name") or not item.get("artists")):
+                # Keep a gap in this list so the importer blocks replacement even
+                # when every remaining song matches. Omit all unavailable metadata.
                 skipped += 1
+                yield None
                 continue
             title = item["name"]
             artist = item["artists"][0]["name"]
@@ -206,7 +209,8 @@ def main():
 
     data, skipped = snapshot(get, likes, not args.liked_only, args.playlist_id)
     filename = save_snapshot(data, args.directory)
-    print(f"Saved {len(data.get('tracks', []))} liked songs and {len(data.get('playlists', []))} playlists.")
+    liked_count = sum(row is not None for row in data.get("tracks", []))
+    print(f"Saved {liked_count} liked songs and {len(data.get('playlists', []))} playlists.")
     print(f"Skipped {skipped} unavailable, local or non-song entries.")
     print(filename)
 

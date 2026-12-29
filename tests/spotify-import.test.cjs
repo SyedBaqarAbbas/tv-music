@@ -16,6 +16,14 @@ test('accepts combined and separate exports, preserves duplicate entries and dis
   assert.deepEqual(combined[1],{name:'My list',skipped:5,tracks:Array(2).fill({title:'Two',artist:'Artist',album:'Release'})});
 });
 
+test('snapshot gaps block replacement for affected lists only',async()=>{
+  const snapshot={tracks:[null,...liked.tracks],playlists:[
+    {name:'Partial',items:[row,null,null,row]},{name:'Complete',items:[row]}
+  ]};
+  const results=await files([file(snapshot)]);
+  assert.deepEqual(results.map(list=>[list.tracks.length,list.skipped]),[[1,1],[2,2],[1,0]]);
+});
+
 test('rejects malformed, unrelated and oversized downloads before querying anything',async()=>{
   await assert.rejects(files([new Blob(['not JSON'])]),/Unzip/);
   await assert.rejects(files([file({profile:'name'})]),/YourLibrary/);
