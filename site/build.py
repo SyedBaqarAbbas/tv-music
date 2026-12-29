@@ -2,6 +2,7 @@
 from html import escape, unescape
 from html.parser import HTMLParser
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -221,6 +222,10 @@ if __name__ == "__main__":
     for n in (1, 2, 4, 5, 6):
         name = f"{n}.jpg"
         shutil.copyfile(ROOT / "tests/fixtures/tv-preview/covers" / name, OUT / "assets" / name)
+    client_id = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
+    if client_id and not re.fullmatch("[0-9a-fA-F]{32}", client_id):
+        raise SystemExit("SPOTIFY_CLIENT_ID must be a public Spotify client ID.")
+    (OUT / "spotify.html").write_text(render("spotify", client_id=client_id))
     search = []
     for slug in ["index", *PAGES]:
         build(slug, search)

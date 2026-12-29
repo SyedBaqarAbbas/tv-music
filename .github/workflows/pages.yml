@@ -25,6 +25,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Build the guide and check internal links
+        env:
+          SPOTIFY_CLIENT_ID: ${{ vars.SPOTIFY_CLIENT_ID }}
         run: python3 site/build.py
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
