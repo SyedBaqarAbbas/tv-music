@@ -6,6 +6,7 @@ const byId=id=>document.getElementById(id);
 const say=message=>byId('status').textContent=message;
 const client=document.querySelector('meta[name="spotify-client-id"]').content;
 const redirect=location.origin+location.pathname;
+const nativeRedirect='dev.ytmusictv.spotify://auth/callback';
 const scopes=['user-library-read','playlist-read-private'];
 const encode=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const random=()=>encode(crypto.getRandomValues(new Uint8Array(32)));
@@ -34,23 +35,61 @@ function callback(params){
   }
   const channel=new BroadcastChannel('tv-music-'+state);
   const code=!params.has('error')&&params.getAll('code').length===1?params.get('code'):'';
-  channel.postMessage({state,code});
+  channel.postMessage({state,code,android:params.get('android')==='1'});
   channel.close();
   end('Return to the Spotify connection tab to continue.');
   window.close();
+}
+
+async function prepare(){
+  const state=random(),verifier=random();
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier));
+  return {state,verifier,challenge:encode(new Uint8Array(hash))};
+}
+
+function urlFor({state,challenge}){
+  return 'https://accounts.spotify.com/authorize?'+new URLSearchParams({
+    client_id:client,redirect_uri:redirect,response_type:'code',scope:scopes.join(' '),
+    state,code_challenge_method:'S256',code_challenge:challenge
+  });
+}
+
+// Prepare a real link before the tap so Android can dispatch the user gesture.
+// A missing companion falls back to the same browser flow in a new tab.
+async function androidLink(){
+  const link=byId('android');
+  link.hidden=true;
+  const attempt=await prepare();
+  if(requests.signal.aborted)return;
+  const params=new URLSearchParams({state:attempt.state,challenge:attempt.challenge});
+  link.href='intent://signin/start?'+params+'#Intent;scheme=dev.ytmusictv.spotify;package=dev.ytmusictv.spotify;S.browser_fallback_url='+
+    encodeURIComponent(urlFor(attempt))+';end';
+  link.onclick=()=>{
+    listen(attempt,true);
+    setTimeout(()=>androidLink().catch(()=>{}),0);
+  };
+  link.hidden=byId('androidHint').hidden=false;
+  byId('login').textContent='Use browser instead';
 }
 
 async function login(){
   const tab=window.open('about:blank','_blank');
   if(!tab){say('Allow pop-ups for this page, then try again.');return;}
   tab.opener=null;
-  byId('login').textContent='Restart sign-in';
-  say('Finish signing in with Spotify in the new tab.');
+  const attempt=await prepare();
+  if(requests.signal.aborted){tab.close();return;}
+  listen(attempt,false);
+  tab.location.replace(urlFor(attempt));
+}
+
+function listen({state,verifier},native){
+  byId('login').textContent=native?'Use browser instead':'Restart sign-in';
+  say(native?'Return here after signing in. If the app does not open, use the browser.':
+    'Finish signing in with Spotify in the new tab.');
   authorization?.close();
-  const state=random(),verifier=random();
   const channel=authorization=new BroadcastChannel('tv-music-'+state);
   channel.onmessage=async({data})=>{
-    if(channel!==authorization||data?.state!==state)return;
+    if(channel!==authorization||data?.state!==state||data.android&&!native)return;
     channel.close();
     authorization=null;
     if(!data.code){say('Sign-in cancelled. You can try again.');return;}
@@ -59,7 +98,7 @@ async function login(){
     try{
       const grant=await request('https://accounts.spotify.com/api/token',{
         method:'POST',body:new URLSearchParams({grant_type:'authorization_code',code:data.code,
-          client_id:client,redirect_uri:redirect,code_verifier:verifier})
+          client_id:client,redirect_uri:data.android?nativeRedirect:redirect,code_verifier:verifier})
       });
       if(!grant.access_token||!scopes.every(s=>grant.scope?.split(' ').includes(s)))
         throw Error('Spotify did not grant both read permissions. Please reconnect.');
@@ -72,12 +111,6 @@ async function login(){
       say(error.message);
     }
   };
-  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier));
-  if(channel!==authorization||requests.signal.aborted){tab.close();return;}
-  tab.location.replace('https://accounts.spotify.com/authorize?'+new URLSearchParams({
-    client_id:client,redirect_uri:redirect,response_type:'code',scope:scopes.join(' '),
-    state,code_challenge_method:'S256',code_challenge:encode(new Uint8Array(hash))
-  }));
 }
 
 async function request(url,options){
@@ -171,6 +204,7 @@ function start(){
   if(window.top!==window||!window.isSecureContext||!window.BroadcastChannel){
     end('Open the remote in a current browser and try again.');return;
   }
+  if(launch.get('android')==='1'){callback(launch);return;}
   if(query.has('state')||query.has('code')||query.has('error')){callback(query);return;}
   remote=launch.get('remote');requestId=launch.get('request');
   const target=new URL(remote);
@@ -184,6 +218,7 @@ function start(){
   }
   for(const id of ['intro','privacy','leave'])byId(id).hidden=false;
   say('');
+  if(/Android/i.test(navigator.userAgent))androidLink().catch(()=>{});
   byId('login').onclick=()=>login().catch(()=>say('Could not start sign-in. Please try again.'));
   byId('leave').onclick=()=>{end('Disconnected. Return to the remote.');window.close();};
   byId('send').onclick=transfer;

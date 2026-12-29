@@ -16,3 +16,7 @@ select{background:#222732}
 details{margin-top:24px;border-top:1px solid #2a2f3b;font-size:14px}
 summary{cursor:pointer;padding:16px 0}
 a{color:#9ac4ff}
+#android{display:block;padding:13px 8px;background:#2268ed;color:white;border-radius:14px;text-decoration:none;text-align:center;font-weight:600}
+#android[hidden]{display:none}
+#android:not([hidden])~button{background:#252b36}
+small{color:#b6bece}

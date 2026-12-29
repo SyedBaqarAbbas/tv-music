@@ -18,7 +18,8 @@ scopes = 'user-library-read playlist-read-private'
 
 
 def exercise(browser, width):
-    context = browser.new_context(viewport={'width': width, 'height': 700}, is_mobile=True, has_touch=True)
+    android = width == 390
+    context = browser.new_context(user_agent='Mozilla/5.0 (Linux; Android 13)' if android else 'Mozilla/5.0', viewport={'width': width, 'height': 700}, is_mobile=True, has_touch=True)
     context.set_default_timeout(6000)
     page = context.new_page()
     live = dict(version='1', queue=[], rights=1, rightsVersion=1, repeat=0, slots=200, position=0)
@@ -71,7 +72,8 @@ def exercise(browser, width):
             return
         if req.url == 'https://accounts.spotify.com/api/token':
             fields = parse_qs(req.post_data)
-            assert fields['code'] == ['oauth-code'] and fields['redirect_uri'] == [redirect]
+            expected = 'dev.ytmusictv.spotify://auth/callback' if auth.get('native') else redirect
+            assert fields['code'] == ['oauth-code'] and fields['redirect_uri'] == [expected]
             assert fields['client_id'] == auth['client_id'] and 'client_secret' not in fields
             digest = hashlib.sha256(fields['code_verifier'][0].encode()).digest()
             assert base64.urlsafe_b64encode(digest).decode().rstrip('=') == auth['code_challenge'][0]
@@ -101,9 +103,29 @@ def exercise(browser, width):
             tap(page, 'Connect Spotify')
         picker = opened.value
         assert picker.url.split('#')[0] == redirect
-        if deny:
+        if android and not deny:
+            link = picker.locator('#android')
+            expect(link).to_be_visible()
+            raw = link.get_attribute('href')
+            assert 'package=dev.ytmusictv.spotify;' in raw
+            fields = parse_qs(urlsplit(raw).query)
+            auth.update(native=True, code_challenge=fields['challenge'])
+            # Exercise the actual channel, with the same code-only fragment returned
+            # by the Android companion. No browser can launch an APK in this test.
+            link.evaluate('(el) => el.onclick()')
+            handoff = context.new_page()
+            handoff.goto(redirect+'#android=1&state='+'x'*43+'&code=bad')
+            if not handoff.is_closed():
+                handoff.close()
+            expect(picker.locator('#library')).to_be_hidden()
+            handoff = context.new_page()
+            handoff.goto(redirect+'#android=1&state='+fields['state'][0]+'&code=oauth-code')
+            if not handoff.is_closed():
+                expect(handoff).to_have_url(redirect)
+                handoff.close()
+        elif deny:
             auth['deny'] = True
-            tap(picker, 'Continue to Spotify')
+            tap(picker, 'Use browser instead' if android else 'Continue to Spotify')
             expect(picker.locator('#status')).to_contain_text('cancelled')
             assert not api_calls
             auth.pop('deny')
