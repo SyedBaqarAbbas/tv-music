@@ -40,8 +40,7 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
         return false;
     }
 
-    // The engine and optional picture each have their own bounded fresh-URL retry.
-    // Let them handle 403/410 immediately instead of reopening the same rejected URL.
+    // Once range recovery is exhausted, let the engine or optional picture resolve anew.
     static final DefaultLoadErrorHandlingPolicy LOAD_POLICY = new DefaultLoadErrorHandlingPolicy() {
         @Override public long getRetryDelayMsFor(LoadErrorInfo info) {
             return rejectedUrl(info.exception) ? C.TIME_UNSET : super.getRetryDelayMsFor(info);
@@ -52,6 +51,7 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
     private final MediaItem item;
     private final ThreadPoolExecutor worker;
     private final Callable<PlaybackSource> resolve;
+    private final Callable<PlaybackSource> refreshAudio;
     private final MediaSource optionalVideo;
     private final PlaybackPreloader preloader;
     private final PlaybackDiagnostics diagnostics;
@@ -62,12 +62,13 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
 
     ResolvingMediaSource(Context context, MediaItem item, ThreadPoolExecutor worker,
             Callable<PlaybackSource> resolve, MediaSource optionalVideo) {
-        this(context, item, worker, resolve, optionalVideo, null, new PlaybackDiagnostics(context));
+        this(context, item, worker, resolve, optionalVideo, null, new PlaybackDiagnostics(context), null);
     }
 
     ResolvingMediaSource(Context context, MediaItem item, ThreadPoolExecutor worker,
             Callable<PlaybackSource> resolve, MediaSource optionalVideo, PlaybackPreloader preloader,
-            PlaybackDiagnostics diagnostics) {
+            PlaybackDiagnostics diagnostics, Callable<PlaybackSource> refreshAudio) {
+        this.refreshAudio = refreshAudio;
         this.diagnostics = diagnostics;
         this.preloader = preloader;
         this.context = context;
@@ -100,7 +101,9 @@ final class ResolvingMediaSource extends CompositeMediaSource<Void> {
                             if (optionalVideo != null && !resolved.audioUrl.isEmpty()) {
                                 // A 32 KiB check interval limits overshoot of the audio preload target.
                                 MediaSource audio = new ProgressiveMediaSource.Factory(() -> new RangeMediaDataSource(
-                                        http.createDataSource(), 64 * 1024, 256 * 1024, prefix(resolved)))
+                                        http.createDataSource(), 64 * 1024, 256 * 1024, prefix(resolved),
+                                        refreshAudio == null ? null : new AudioRangeRefresh(
+                                                resolved, refreshAudio, worker, diagnostics)))
                                         .setLoadErrorHandlingPolicy(LOAD_POLICY)
                                         .setContinueLoadingCheckIntervalBytes(32 * 1024)
                                         .createMediaSource(sourceItem(resolved.audioUrl, resolved.audioMimeType));

@@ -107,7 +107,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
                 long epoch = sourceEpoch;
                 MediaSource picture = new OptionalVideoSource(item,
                         () -> new ResolvingMediaSource(NativePlaybackEngine.this.context, item, resolutions,
-                                () -> preloader.resolvePicture(track, videoQuality), null, preloader, diagnostics),
+                                () -> preloader.resolvePicture(track, videoQuality), null, preloader, diagnostics, null),
                         reason -> main.post(() -> {
                             if (closed || epoch != sourceEpoch || !video || !item.mediaId.equals(currentId())) return;
                             if (debug) Log.d("NativePlayback", "video-fallback reason=" + reason);
@@ -123,7 +123,11 @@ public final class NativePlaybackEngine implements AutoCloseable {
                             PlaybackSource source = preloader.resolve(track, videoQuality);
                             if (debug) Log.d("NativePlayback", "audio-resolved ms=" + (SystemClock.elapsedRealtime() - start));
                             return source;
-                        }, picture, preloader, diagnostics);
+                        }, picture, preloader, diagnostics, () -> {
+                            // Bypass even a concurrently warmed entry for the rejected recording.
+                            preloader.invalidate(track);
+                            return resolver.resolve(track, false, videoQuality);
+                        });
             }
         };
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this.context) {
