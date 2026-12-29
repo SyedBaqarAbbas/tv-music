@@ -11,6 +11,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory _site
 
 Open [the local guide](http://127.0.0.1:8000/). After editing the source in `site/`, rerun the build in a second terminal and refresh. The build checks internal links and writes the static site to `_site/`.
 
+The guide builds and works offline without Spotify credentials. The separate sign-in page opens from **Connect Spotify** on a paired phone. To enable it on a deployment, follow [Configure Spotify once for the project](../docs/phone-remote-requirements.md#configure-spotify-once-for-the-project). The workflow reads the public `SPOTIFY_CLIENT_ID` repository variable at build time.
+
 ## Publish on GitHub Pages
 
 1. In the repository’s **Settings → Pages**, under **Build and deployment**, [set **Source** to **GitHub Actions**](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#publishing-with-a-custom-github-actions-workflow). The [publishing workflow](../.github/workflows/pages.yml) is already included.

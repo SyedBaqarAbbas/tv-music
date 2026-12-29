@@ -11,6 +11,11 @@
   <p>The default connection is unencrypted. Avoid public Wi-Fi and never forward port 8787 to the internet. Every approved phone can control playback and change the shared queue.</p>
 </aside>
 
+<details id="reconnect">
+  <summary>Can’t connect?</summary>
+  <p>Allow local network access in the browser and avoid guest Wi-Fi that isolates devices. Requests expire after two minutes. Up to four phones can be connected or waiting for approval at once. Pair again after 12 hours, when the TV switches networks or after you leave the TV app.</p>
+</details>
+
 <h2 id="requests">Take requests from the sofa</h2>
 <p>On the phone, open <strong>Search</strong>. Try an artist’s name or paste a public YouTube Music playlist link. Tap the circles beside two songs in the order you want them, then choose <strong>Review → Add to queue</strong>.</p>
 <p>Open <strong>Queue</strong> on both screens. On the phone, drag a song by its handle. Watch the order change on the TV. If a friend got there first, check the new order before trying again.</p>
@@ -19,7 +24,25 @@
 <p>On the TV, open <strong>Phones</strong> in the top bar (the phone icon in Sleek), choose <strong>Access</strong> beside your phone and turn on <strong>Manage TV playlists</strong>. This lets that phone edit and delete TV playlists, too.</p>
 <p>On the phone, choose <strong>Queue → Save queue → Create · On this TV</strong>. Name the mix and tap <strong>Create</strong>. When the night ends, choose <strong>Phones → Disconnect all</strong> on the TV.</p>
 
-<details id="reconnect">
-  <summary>Can’t connect?</summary>
-  <p>Allow local network access in the browser and avoid guest Wi-Fi that isolates devices. Requests expire after two minutes. Up to four phones can be connected or waiting for approval at once. Pair again after 12 hours, when the TV switches networks or after you leave the TV app.</p>
+<h2 id="spotify">Import Spotify from your phone</h2>
+<p>Use this option to copy one list without leaving your Spotify account connected to the TV. You can also <a href="library.html#spotify">sign in on the TV</a>.</p>
+<ol>
+  <li>On the TV, choose <strong>Phones → Access</strong> beside your phone and enable <strong>Manage TV playlists</strong>.</li>
+  <li>On your phone, open <strong>Playlists → On this TV → Connect Spotify</strong>. Keep the remote tab open. Choose <strong>Continue to Spotify</strong> or <strong>Use browser instead</strong> and approve read access.</li>
+  <li>Choose <strong>Liked Songs</strong> or a playlist you own. Check the remote address, tap <strong>Send to remote</strong> and return to the remote tab.</li>
+  <li>Choose a part if the list has over 200 songs. Tap <strong>Match</strong> and keep the remote visible while the TV searches YouTube Music by title and artist.</li>
+  <li>Check the recordings, change or skip any wrong matches, then choose <strong>Review and save → Create playlist</strong>. Each part becomes a separate TV playlist.</li>
+</ol>
+<details id="spotify-android">
+  <summary>Can I sign in with the Spotify app on Android?</summary>
+  <p>Install the <a href="https://github.com/SyedBaqarAbbas/tv-music/blob/main/docs/phone-remote-requirements.md#tv-and-optional-android-companion">TV Music Sign-in companion</a> and sign in to Spotify on your phone. The companion has no launcher icon. From <strong>Connect Spotify</strong> in your default browser, choose <strong>Sign in with the Spotify app → Continue</strong>. Approve in Spotify, then return to the connection tab.</p>
 </details>
+
+<h2 id="playback-logs">Check playback logs</h2>
+<ol>
+  <li>Before trying the song again, turn on <strong>Preferences → Playback logs</strong> on the TV. Logging starts off.</li>
+  <li>On the TV, choose <strong>Phones → Access</strong> beside your paired phone and turn on <strong>View playback logs</strong>. This permission is separate from playlist access.</li>
+  <li>With TV Music open, choose <strong>Playing → Playback logs</strong> on the phone. Tap <strong>Refresh</strong> and check the newest events at the bottom. Times are in UTC.</li>
+</ol>
+<p>Seeing <code>HTTP_403</code> after a “Stream link rejected” message? <a href="inside.html#recovery">Check how the player recovered</a> by looking at the next events.</p>
+<p>The TV stores the last 100 events locally and excludes song names and account details. Turning off <strong>View playback logs</strong> removes one phone’s access. Turning off <strong>Preferences → Playback logs</strong> clears the history and revokes access for all phones.</p>

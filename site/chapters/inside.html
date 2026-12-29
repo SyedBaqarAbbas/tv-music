@@ -6,6 +6,10 @@
 <p>Press <kbd>OK</kbd> and the TV’s <a href="https://github.com/SyedBaqarAbbas/tv-music/blob/main/app/src/main/java/dev/ytmusictv/nativeapp/playback/NativePlaybackService.java">playback service</a> takes over. It runs a single Media3 player that keeps going while you browse.</p>
 <p>The <a href="https://github.com/SyedBaqarAbbas/tv-music/blob/main/app/src/main/java/dev/ytmusictv/nativeapp/playback/PlaybackWaveform.java">waveform</a> samples decoded audio on its way to the speakers. It divides the song into 160 time intervals and remembers the strongest level it measures in each. Watch the progress bar as a quiet verse gives way to a big chorus. You’ll see the peaks grow behind the playhead.</p>
 
+<h2 id="recovery">When a stream link fails</h2>
+<p>The TV loads audio a little ahead of the playhead. If a server rejects the next block of a separate audio stream with <code>HTTP_403</code> or <code>HTTP_410</code>, the TV can request a fresh link while you hear the buffered audio. When the recording and byte range match, loading continues from the first missing byte.</p>
+<p>In the <a href="phone.html#playback-logs">playback logs</a>, <code>AUDIO_RANGE_REFRESH</code> followed by <code>AUDIO_RANGE_RESUMED</code> means the new link worked. If the buffer runs out first, you may hear a pause. <code>AUTO_RETRY</code> followed by <code>READY</code> means the player prepared the track again.</p>
+
 <h2 id="picture">Bring in the picture</h2>
 <p>Try switching to <strong>Video</strong> halfway through a performance. The <a href="https://github.com/SyedBaqarAbbas/tv-music/blob/main/app/src/main/java/dev/ytmusictv/nativeapp/playback/OptionalVideoSource.java">video track</a> joins the song at the player’s current position. If the picture fails to load, the TV can drop it and keep the original audio running. Even when the video file includes its own soundtrack, the player ignores that second copy.</p>
 

@@ -32,13 +32,15 @@ To refresh a TV copy, connect again, select the same list, choose **Replace** an
 
 ### Use the Spotify app on Android
 
-Install the TV Music Sign-in companion APK once on your phone and sign in to the Spotify app. The companion opens from **Connect Spotify** in your default Android browser. It has no launcher icon. Tap **Sign in with the Spotify app → Continue**. Approve the request in Spotify, then return to the original connection tab. If the browser blocks opening apps or the handoff opens a different browser, use **Use browser instead**.
+Install the TV Music Sign-in companion APK once on your phone and sign in to the Spotify app. If you build the APK yourself, follow the [companion build and Spotify registration steps](phone-remote-requirements.md#tv-and-optional-android-companion). The companion has no launcher icon.
+
+In your default Android browser, open **Connect Spotify** from the paired remote. Tap **Sign in with the Spotify app → Continue**. Approve the request in Spotify, then return to the original connection tab. If the browser blocks opening apps or the handoff opens a different browser, tap **Use browser instead**.
 
 You can also [connect directly on the TV](usage.md#connect-spotify-on-the-tv). The TV remembers its own account separately.
 
 **Trouble signing in?** Use a current browser that allows pop-ups for the remote and the connection page. Personal Spotify apps require an invite from the app owner. You can also use **Import Spotify file** to select a [snapshot or account download](spotify-export.md).
 
-**Privacy**. The connection page keeps credentials in memory and disconnects after sending one list, closing the page or 15 minutes. Choose **Disconnect** to end earlier. Revoke the grant in [Spotify account access](https://www.spotify.com/account/apps/). Delete saved copies from TV playlists separately.
+The connection page keeps credentials in memory and disconnects after sending one list, closing the page or 15 minutes. Choose **Disconnect** to end earlier. Revoke the grant in [Spotify account access](https://www.spotify.com/account/apps/). Delete saved copies from TV playlists separately.
 
 ## Save a playlist on the TV
 
