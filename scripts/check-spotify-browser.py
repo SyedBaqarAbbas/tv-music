@@ -58,7 +58,7 @@ def exercise(browser, width):
         return page.get_by_role('button', name=name, exact=True)
 
     def upload(value):
-        button('Import from Spotify').click()
+        button('Import Spotify file').click()
         with page.expect_file_chooser() as pending:
             button('Choose JSON files').click()
         pending.value.set_files({'name': 'export.json', 'mimeType': 'application/json',
@@ -69,7 +69,8 @@ def exercise(browser, width):
     button('Request access').click()
     button('Playlists').click()
     expect(page.locator('#library')).to_contain_text('Choose Access')
-    expect(button('Import from Spotify')).to_have_count(0)
+    expect(button('Import Spotify file')).to_have_count(0)
+    expect(button('Connect Spotify')).to_have_count(0)
     live.update(rights=1, rightsVersion=2)
     upload({'private': 'irrelevant'})
     expect(page.locator('#toast')).to_contain_text('YourLibrary.json')

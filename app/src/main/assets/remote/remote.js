@@ -58,7 +58,7 @@ let songLookup;
 function cancelSongLookup(){songLookup?.abort();}
 function reset(message){
   cancelSongLookup();
-  $('spotifyFiles').onchange=null;
+  spotifyPending=null;$('spotifyFiles').onchange=null;
   clearTimeout(timer);refreshId++;discovery++;libraryView++;
   session='';searching=false;searchPreview=null;kind='SONG';$('query').value='';filters();source='local';forgetCovers();sessionStorage.removeItem('remote');state=null;queue=[];selected=[];connected=false;
   for(const id of ['results','library','selection','mini','upcoming','pinned','cover','choices','tools','title','artist','toast'])$(id).replaceChildren();
@@ -169,6 +169,7 @@ async function control(action,extra={}){
   await write({op:'control',action,current:state.current,version:state.version,...extra});
 }
 function go(target,fetchLists=true){
+  if(target!=='lists')spotifyPending=null;
   if(target!=='lists'&&$('spotifyImport'))clearLists();
   if(target==='search'&&tab!=='search'&&!$('query').value.trim()){kind='SONG';filters();}
   tab=target;
@@ -463,6 +464,7 @@ function listLabel(where,item){
   return {title:item.title,artist:count(item.count)+' · '+(editable(where,item)?'Editable':'Read only')};
 }
 async function showLibrary(id){
+  if(id||source!==local||!permitted(local))spotifyPending=null;
   cancelSongLookup();
   const view=++libraryView,where=source,box=$('library');
   listTabs();box.replaceChildren();
@@ -477,7 +479,8 @@ async function showLibrary(id){
     if(view!==libraryView)return;
     if(id){displayList(where,data);return;}
     box.replaceChildren(el('p',where===local?'Shared with phones granted TV playlist access.':destination(where),'fine'));
-    if(where===local)box.append(btn('Import from Spotify',chooseSpotifyFiles,'wide'));
+    if(where===local)box.append(btn('Connect Spotify',connectSpotify,'wide primary'),
+      btn('Import Spotify file',chooseSpotifyFiles,'wide quiet'));
     if(data.partial)box.append(el('p','Showing the first 200 playlists.'));
     if(!data.lists.length)box.append(el('p','Save a queue or select songs in Search to create a playlist.'));
     for(const item of data.lists)box.append(track(listLabel(where,item),()=>showLibrary(item.id)));

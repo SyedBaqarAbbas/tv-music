@@ -60,23 +60,51 @@ const SpotifyImport=(()=>{
     return release.length===1?release[0].id:same.length===1?same[0].id:'';
   }
 
-  return {LIMIT,files,batch,exact};
+  return {LIMIT,files,batch,exact,read};
 })();
 if(typeof module!=='undefined')module.exports=SpotifyImport;
 
-// The OS file picker can suspend polling. Keep its input outside the replaceable library view.
+const spotifyPage='https://syedbaqarabbas.github.io/tv-music/spotify.html';
+let spotifyPending;
+function connectSpotify(){
+  const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+  const params=new URLSearchParams({request:id,remote:location.origin});
+  const popup=window.open(spotifyPage+'#'+params,'_blank');
+  if(!popup)throw Error('Allow pop-ups for this remote, then tap Connect Spotify again.');
+  spotifyPending={popup,id,key:session,until:Date.now()+15*60*1000};
+}
+if(typeof window!=='undefined')window.addEventListener('message',event=>{
+  const pending=spotifyPending,data=event.data;
+  if(!pending||event.origin!==new URL(spotifyPage).origin||event.source!==pending.popup||
+     data?.type!=='spotify-list'||data.requestId!==pending.id)return;
+  spotifyPending=null;
+  perform(async()=>{
+    if(Date.now()>pending.until)throw Error('Spotify connection expired. Please reconnect.');
+    if(!Array.isArray(data.tracks)||data.tracks.length>100000||typeof data.name!=='string')
+      throw Error('Could not read this list.');
+    const [list]=SpotifyImport.read({tracks:data.tracks});
+    list.name=data.name.trim().slice(0,256)||list.name;
+    if(!list.tracks.length)throw Error('No supported songs in this list.');
+    await startSpotifyImport([list],pending.key,true);
+  });
+});
+
+// Both the file picker and sign-in can suspend polling. Refresh TV permissions
+// after returning to the tab before displaying any song or playlist data.
+async function startSpotifyImport(library,key,direct=false){
+  while(document.hidden)await new Promise(done=>document.addEventListener('visibilitychange',done,{once:true}));
+  if(!key||session!==key||tab!=='lists'||source!==local)return;
+  await poll();
+  if(!connected||session!==key||tab!=='lists'||source!==local||!permitted(local))return;
+  const view=++libraryView,targets=await lists(local);
+  if(view===libraryView&&connected&&tab==='lists')openSpotifyImport(library,targets.lists,direct);
+}
 function chooseSpotifyFiles(){
   const picker=$('spotifyFiles'),key=session;
   picker.onchange=()=>perform(async()=>{
     const selection=Array.from(picker.files);
     picker.value='';
-    if(!selection.length)return;
-    const listsFromFile=await SpotifyImport.files(selection);
-    if(document.hidden)await new Promise(done=>document.addEventListener('visibilitychange',done,{once:true}));
-    if(!connected)await poll();
-    if(!connected||session!==key||tab!=='lists'||source!==local||!permitted(local))return;
-    const view=++libraryView,targets=await lists(local);
-    if(view===libraryView&&connected&&tab==='lists')openSpotifyImport(listsFromFile,targets.lists);
+    if(selection.length)await startSpotifyImport(await SpotifyImport.files(selection),key);
   });
   sheet('Import from Spotify',
     el('p','Choose a Spotify snapshot or unzip your Account data and select YourLibrary.json for Liked Songs or Playlist files for your own playlists.'),
@@ -84,7 +112,7 @@ function chooseSpotifyFiles(){
     btn('Choose JSON files',()=>picker.click(),'primary'));
 }
 
-function openSpotifyImport(library,targets){
+function openSpotifyImport(library,targets,direct){
   $('toast').hidden=true;
   const root=el('div');
   root.id='spotifyImport';
@@ -112,7 +140,8 @@ function openSpotifyImport(library,targets){
     part.selectedIndex=index;
     part.onchange=()=>choose(part.selectedIndex);
     const batch=SpotifyImport.batch(item,index);
-    page(el('label','Spotify playlist'),list);
+    if(direct)page(el('p',item.name+' · '+count(size)));
+    else page(el('label','Spotify playlist'),list);
     if(total>1)root.append(el('label','Choose up to 200 songs for each TV playlist'),part);
     if(item.skipped)root.append(el('p','Skipped '+item.skipped+' unsupported or incomplete '+(item.skipped===1?'entry.':'entries.'),'fine'));
     if(!size){root.append(el('p','No songs with a title and artist in this playlist.'));return;}
@@ -199,6 +228,7 @@ function openSpotifyImport(library,targets){
             targets.push({id:saved.id,title:saved.title,count:saved.count,version:saved.version});
             page(el('p','Saved “'+saved.title+'” · '+count(saved.count)),
               btn('Open TV playlist',()=>displayList(local,saved),'wide'),
+              direct&&index+1===total?btn('Connect Spotify',connectSpotify,'wide primary'):
               btn(index+1<total?'Next part':'Import another list',()=>choose(index+1<total?index+1:0),'wide primary'));
           }catch(e){
             if(confirm.isConnected){update();toast(e.message);}
