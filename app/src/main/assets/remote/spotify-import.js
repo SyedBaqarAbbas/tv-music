@@ -63,3 +63,150 @@ const SpotifyImport=(()=>{
   return {LIMIT,files,batch,exact};
 })();
 if(typeof module!=='undefined')module.exports=SpotifyImport;
+
+// The OS file picker can suspend polling. Keep its input outside the replaceable library view.
+function chooseSpotifyFiles(){
+  const picker=$('spotifyFiles'),key=session;
+  picker.onchange=()=>perform(async()=>{
+    const selection=Array.from(picker.files);
+    picker.value='';
+    if(!selection.length)return;
+    const listsFromFile=await SpotifyImport.files(selection);
+    if(document.hidden)await new Promise(done=>document.addEventListener('visibilitychange',done,{once:true}));
+    if(!connected)await poll();
+    if(!connected||session!==key||tab!=='lists'||source!==local||!permitted(local))return;
+    const view=++libraryView,targets=await lists(local);
+    if(view===libraryView&&connected&&tab==='lists')openSpotifyImport(listsFromFile,targets.lists);
+  });
+  sheet('Import from Spotify',
+    el('p','Choose a Spotify snapshot or unzip your Account data and select YourLibrary.json for Liked Songs or Playlist files for your own playlists.'),
+    el('p','Your files stay in this browser. You can review a list before searching for songs.','fine'),
+    btn('Choose JSON files',()=>picker.click(),'primary'));
+}
+
+function openSpotifyImport(library,targets){
+  $('toast').hidden=true;
+  const root=el('div');
+  root.id='spotifyImport';
+  $('library').replaceChildren(root);
+  const back=btn('‹ All playlists',()=>showLibrary(),'quiet');
+  const options=(items,label)=>{
+    const select=el('select');
+    select.setAttribute('aria-label',label);
+    items.forEach((text,index)=>select.add(new Option(text,String(index))));
+    return select;
+  };
+  const list=options(library.map(item=>item.name+' · '+count(item.tracks.length)),'Spotify playlist');
+  list.selectedIndex=library.findIndex(item=>item.tracks.length);
+  list.onchange=()=>choose();
+  function page(...children){
+    cancelSongLookup();
+    root.replaceChildren(back,el('h2','Import from Spotify'),...children);
+    window.scrollTo(0,0);
+  }
+  function choose(index=0){
+    const item=library[list.selectedIndex],size=item.tracks.length;
+    const total=Math.ceil(size/SpotifyImport.LIMIT);
+    const ranges=Array.from({length:total},(_,i)=>'Part '+(i+1)+' · Songs '+(i*SpotifyImport.LIMIT+1)+'–'+Math.min(size,(i+1)*SpotifyImport.LIMIT));
+    const part=options(ranges,'Songs to import');
+    part.selectedIndex=index;
+    part.onchange=()=>choose(part.selectedIndex);
+    const batch=SpotifyImport.batch(item,index);
+    page(el('label','Spotify playlist'),list);
+    if(total>1)root.append(el('label','Choose up to 200 songs for each TV playlist'),part);
+    if(item.skipped)root.append(el('p','Skipped '+item.skipped+' unsupported or incomplete '+(item.skipped===1?'entry.':'entries.'),'fine'));
+    if(!size){root.append(el('p','No songs with a title and artist in this playlist.'));return;}
+    root.append(preview(batch.tracks),el('p','Matching sends the selected song titles and artists through your TV to YouTube Music. Keep this page open. You’ll review the results before saving.','fine'),
+      btn('Match '+count(batch.tracks.length),()=>match(batch,index,total),'wide primary'));
+  }
+
+  async function match(batch,index,total){
+    const progress=el('progress'),note=el('p');
+    progress.max=batch.tracks.length;progress.value=0;
+    note.setAttribute('role','status');
+    page(el('p',batch.title),progress,note,btn('Cancel',()=>choose(index),'wide'));
+    const cache=new Map(),rows=[];
+    for(const song of batch.tracks){
+      const query=song.title+' '+song.artist;
+      note.textContent='Matching '+(rows.length+1)+' of '+batch.tracks.length+' · '+song.title;
+      if(!cache.has(query)){
+        // Serial requests, including on a fast cache hit. Navigation cancels any remaining work.
+        if(rows.length)await new Promise(done=>setTimeout(done,350));
+        if(!progress.isConnected||!connected||document.hidden)return;
+        try{
+          const result=await api({op:'matchSong',q:query});
+          cache.set(query,result.tracks);
+        }catch(e){
+          if(progress.isConnected)page(el('p',e.message),el('p','Nothing was saved.'),
+            btn('Try again',()=>match(batch,index,total)),btn('Back',()=>choose(index),'quiet'));
+          return;
+        }
+        if(!progress.isConnected||!connected||document.hidden)return;
+      }
+      const hits=cache.get(query);
+      rows.push({song,hits,id:SpotifyImport.exact(song,hits)});
+      progress.value=rows.length;
+    }
+    review(batch,index,total,rows);
+  }
+
+  function review(batch,index,total,rows){
+    const title=el('input'),summary=el('p'),details=el('div','','review');
+    const skipped=library[list.selectedIndex].skipped;
+    title.maxLength=100;title.value=batch.title;title.setAttribute('aria-label','New TV playlist name');
+    const target=options(['Create a new TV playlist',...targets.map(t=>'Replace “'+t.title+'” · '+count(t.count))],'Save to');
+    const confirm=btn('Review and save',prepare,'wide primary');
+    function update(){
+      const n=rows.filter(row=>row.id).length,partial=n<rows.length||skipped>0;
+      if(partial)target.selectedIndex=0;
+      target.disabled=partial;
+      title.hidden=target.selectedIndex!==0;
+      confirm.disabled=!n||(!title.hidden&&!title.value.trim());
+      summary.textContent=n+' of '+count(rows.length)+' selected. '+
+        (skipped?skipped+' unsupported '+(skipped===1?'entry':'entries')+' in this list. ':'')+(partial?
+        'Check skipped songs. Partial matches can only create a new playlist.':'Check the recordings before saving.');
+    }
+    title.oninput=target.onchange=update;
+    for(const [i,row] of rows.entries()){
+      const label=(i+1)+'. '+row.song.title+' · '+row.song.artist;
+      const heading=el('label',label);
+      const select=options([row.hits.length?'Skip this song':'No matches',...row.hits.map(hit=>[hit.title,hit.artist,hit.album].filter(Boolean).join(' · '))],label);
+      select.selectedIndex=row.hits.findIndex(hit=>hit.id===row.id)+1;
+      select.disabled=!row.hits.length;
+      heading.classList.toggle('missing',!row.id);
+      select.onchange=()=>{
+        row.id=row.hits[select.selectedIndex-1]?.id||'';
+        heading.classList.toggle('missing',!row.id);update();
+      };
+      details.append(heading,select);
+    }
+    function prepare(){
+      const ids=rows.filter(row=>row.id).map(row=>row.id);
+      const previous=targets[target.selectedIndex-1];
+      const name=previous?previous.title:title.value.trim();
+      const action=previous?'Replace playlist':'Create playlist';
+      const warning=previous?'This replaces all '+count(previous.count)+' on this TV. Other copies stay unchanged.':
+        'This playlist will be visible on the TV and to phones with TV playlist access.';
+      sheet(action+'?',el('p',name+' · '+count(ids.length)+' · '+(rows.length-ids.length)+' skipped in this batch'+
+        (skipped?' · '+skipped+' unsupported in this list':'')),
+        el('p',warning),btn(action,async()=>{
+          if(!confirm.isConnected||confirm.disabled)return;
+          confirm.disabled=true;
+          try{
+            const saved=await write({op:'saveList',id:previous?.id,version:previous?.version,title:name,ids});
+            if(!confirm.isConnected)return;
+            targets=targets.filter(t=>t.id!==saved.id);
+            targets.push({id:saved.id,title:saved.title,count:saved.count,version:saved.version});
+            page(el('p','Saved “'+saved.title+'” · '+count(saved.count)),
+              btn('Open TV playlist',()=>displayList(local,saved),'wide'),
+              btn(index+1<total?'Next part':'Import another list',()=>choose(index+1<total?index+1:0),'wide primary'));
+          }catch(e){
+            if(confirm.isConnected){update();toast(e.message);}
+          }
+        },previous?'danger':'primary'));
+    }
+    update();
+    page(el('p',batch.title),summary,details,target,title,confirm,btn('Back to import',()=>choose(index),'wide quiet'));
+  }
+  choose();
+}

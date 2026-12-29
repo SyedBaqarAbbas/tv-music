@@ -87,3 +87,10 @@ dialog .fine{margin:14px 0 0}
   #now #artist,#now #transport,#now #aux{margin:6px auto}
   #now #playState{font-size:13px}
 }
+
+#spotifyImport label{display:block;font-size:14px;margin:14px 0 6px;overflow-wrap:anywhere}
+#spotifyImport select{display:block;width:100%;min-height:44px;border-radius:10px;border:1px solid #373b45;padding:8px;font:inherit;color:inherit;background:var(--panel)}
+#spotifyImport progress{width:100%;accent-color:var(--blue)}
+#spotifyImport .missing{color:#f4c587}
+#spotifyImport .review{max-height:33vh;overflow-y:auto;margin-bottom:16px;border-block:1px solid var(--line);padding-bottom:14px}
+#spotifyImport input{margin-top:8px}
