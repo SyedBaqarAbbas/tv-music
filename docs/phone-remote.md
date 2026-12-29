@@ -20,6 +20,20 @@ Each phone can **Search** independently. You can also paste a public YouTube or 
 
 Everyone connected can see and change the shared queue. If another person edits it while you’re making a change, check the new order before trying again.
 
+## Import Liked Songs or a playlist from Spotify
+
+1. On the TV, open **Phones → Access** beside your phone and enable **Manage TV playlists**.
+2. In your paired browser, open **Playlists → On this TV → Connect Spotify**. Tap **Continue to Spotify** and approve read access on Spotify’s site. Keep the remote tab open.
+3. Choose **Liked Songs** or a playlist you own. Check the remote address and tap **Send to remote**. Return to the remote tab if the browser keeps the sign-in tab open.
+4. For more than 200 songs, choose a part. Check the preview and tap **Match**. Leave the remote visible. Matching sends the selected song titles and artists through the TV to YouTube Music.
+5. Check the results. Select a different recording or skip a song if needed. Choose **Review and save**, check the count and confirm **Create playlist**. Every saved part becomes a separate [TV playlist](usage.md#save-music-on-this-tv).
+
+To refresh a TV copy, connect again, select the same list, choose **Replace** and confirm **Replace playlist**. This overwrites the entire TV copy. Lists with skipped or unmatched entries can only create a new playlist. Changes to TV playlists never change Spotify.
+
+**Trouble signing in?** Use a current browser that allows pop-ups for the remote and the connection page. Personal Spotify apps require an invite from the app owner. You can also use **Import Spotify file** to select a [snapshot or account download](spotify-export.md).
+
+**Privacy**. The connection page keeps credentials in memory and disconnects after sending one list, closing the page or 15 minutes. Choose **Disconnect** to end earlier. Revoke the grant in [Spotify account access](https://www.spotify.com/account/apps/). Delete saved copies from TV playlists separately.
+
 ## Save a playlist on the TV
 
 1. On the TV, open **Phones → Access** beside your phone and turn on **Manage TV playlists**.

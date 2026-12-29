@@ -54,7 +54,11 @@ const landing='Open Connect phone on the TV, then check both devices are on the 
 $('device').value=/iPhone/i.test(navigator.userAgent)?'iPhone':/Android/i.test(navigator.userAgent)?'Android phone':'My phone';
 if(location.protocol==='http:')$('warning').textContent+=' Local control is unencrypted.';
 function status(text,ok=false){$('connection').textContent=text;$('connection').className=ok?'online':'';}
+let songLookup;
+function cancelSongLookup(){songLookup?.abort();}
 function reset(message){
+  cancelSongLookup();
+  spotifyPending=null;$('spotifyFiles').onchange=null;
   clearTimeout(timer);refreshId++;discovery++;libraryView++;
   session='';searching=false;searchPreview=null;kind='SONG';$('query').value='';filters();source='local';forgetCovers();sessionStorage.removeItem('remote');state=null;queue=[];selected=[];connected=false;
   for(const id of ['results','library','selection','mini','upcoming','pinned','cover','choices','tools','title','artist','toast'])$(id).replaceChildren();
@@ -66,6 +70,7 @@ function reset(message){
 async function api(data,timeout=22000){
   const key=session,controller=new AbortController(),limit=setTimeout(()=>controller.abort(),timeout);
   try{
+    if(data.op==='matchSong')songLookup=controller;
     const r=await fetch('/api',{method:'POST',cache:'no-store',credentials:'omit',
       headers:{'Content-Type':'application/json','X-TV-Remote':'1','X-Session':key},
       body:JSON.stringify(data),signal:controller.signal});
@@ -81,7 +86,7 @@ async function api(data,timeout=22000){
   }catch(e){
     if(e.name==='Error'&&e.message)throw e;
     throw new Error('Connection interrupted. Check the TV and refresh before retrying.');
-  }finally{clearTimeout(limit);}
+  }finally{clearTimeout(limit);if(songLookup===controller)songLookup=null;}
 }
 $('join').onsubmit=async e=>{
   e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;
@@ -94,6 +99,7 @@ $('join').onsubmit=async e=>{
 };
 $('leave').onclick=async()=>{try{await api({op:'bye'},2500);}catch(e){}reset('Disconnected. '+landing);};
 function clearLists(){
+  cancelSongLookup();
   libraryView++;$('library').replaceChildren();$('sheet').close();$('choices').replaceChildren();
   $('toast').hidden=true;$('toast').textContent='';selected=[];showSelection();
 }
@@ -101,7 +107,7 @@ function suspend(){
   clearTimeout(timer);refreshId++;connected=false;seekActive=false;
   $('app').inert=true;document.querySelector('footer').inert=true;
   $('sheet').close();
-  if(state?.rights&2){
+  if(state?.rights&2||$('spotifyImport')){
     // Clear confidential results even when the TV has closed its listener.
     clearLists();forgetCovers();state.account='';state.rightsVersion=-1;
   }
@@ -163,6 +169,8 @@ async function control(action,extra={}){
   await write({op:'control',action,current:state.current,version:state.version,...extra});
 }
 function go(target,fetchLists=true){
+  if(target!=='lists')spotifyPending=null;
+  if(target!=='lists'&&$('spotifyImport'))clearLists();
   if(target==='search'&&tab!=='search'&&!$('query').value.trim()){kind='SONG';filters();}
   tab=target;
   for(const id of ['now','search','queue','lists'])$(id).hidden=id!==tab;
@@ -456,6 +464,8 @@ function listLabel(where,item){
   return {title:item.title,artist:count(item.count)+' · '+(editable(where,item)?'Editable':'Read only')};
 }
 async function showLibrary(id){
+  if(id||source!==local||!permitted(local))spotifyPending=null;
+  cancelSongLookup();
   const view=++libraryView,where=source,box=$('library');
   listTabs();box.replaceChildren();
   if(!permitted(where)){
@@ -469,6 +479,8 @@ async function showLibrary(id){
     if(view!==libraryView)return;
     if(id){displayList(where,data);return;}
     box.replaceChildren(el('p',where===local?'Shared with phones granted TV playlist access.':destination(where),'fine'));
+    if(where===local)box.append(btn('Connect Spotify',connectSpotify,'wide primary'),
+      btn('Import Spotify file',chooseSpotifyFiles,'wide quiet'));
     if(data.partial)box.append(el('p','Showing the first 200 playlists.'));
     if(!data.lists.length)box.append(el('p','Save a queue or select songs in Search to create a playlist.'));
     for(const item of data.lists)box.append(track(listLabel(where,item),()=>showLibrary(item.id)));

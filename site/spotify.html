@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self'; style-src 'self'; connect-src https://accounts.spotify.com https://api.spotify.com">
+<meta name="spotify-client-id" content="$client_id">
+<title>Connect Spotify · TV Music</title>
+<link rel="stylesheet" href="assets/spotify.css">
+<script src="assets/spotify.js" defer></script>
+</head>
+<body>
+<main>
+  <header><span aria-hidden="true">▮▏▮</span> TV Music</header>
+  <h1 id="title">Connect Spotify</h1>
+  <p role="status" id="status">Opening secure sign-in…</p>
+  <section id="intro" hidden>
+    <p>Choose Liked Songs or one of your own playlists. Spotify will ask for read access in a new tab.</p>
+    <button id="login">Continue to Spotify</button>
+  </section>
+  <section id="library" hidden>
+    <label for="playlist">Your Spotify library</label>
+    <select id="playlist"></select>
+    <p id="destination"></p>
+    <button id="send">Send to remote</button>
+  </section>
+  <button id="leave" class="secondary" hidden>Cancel</button>
+  <details id="privacy" hidden>
+    <summary>Privacy and account access</summary>
+    <p>This page reads your library in this tab. Only the name and song details of the list you choose go to the remote. Matching sends titles and artists through your TV to YouTube Music. Saved TV playlists are shared with permitted phones.</p>
+    <p>Use your home network. The default TV connection is unencrypted. Spotify tokens stay in this tab until you disconnect or close it. This page makes no changes to Spotify.</p>
+    <p>To revoke permission, remove this app in <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener noreferrer">Spotify account access</a>. You can delete saved TV copies under Playlists.</p>
+  </details>
+</main>
+</body>
+</html>

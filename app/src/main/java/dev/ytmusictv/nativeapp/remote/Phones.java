@@ -108,6 +108,12 @@ public final class Phones {
         synchronized void change(int mask){
             if(permissions!=mask){permissions=mask;rightsVersion++;songs.clear();covers.clear();}
         }
+        private long nextMatch;
+        void reserveMatch(long now){
+            require(LOCAL);
+            if(now<nextMatch)throw new Problem("Wait a moment before matching another song.");
+            nextMatch=now+300;
+        }
         void accept(long seq){
             if(seq<=lastSequence)throw new Problem("Request already received. Check the updated list.");
             if(seq<=0||seq>9007199254740991L)throw new Problem("Invalid request number.");
