@@ -72,4 +72,6 @@ For the [Spotify transfer](spotify-export.md), run the following offline checks 
 node --test tests/spotify-import.test.cjs
 python3 tests/test_spotify_export.py
 .tools/phone-tests/bin/python scripts/check-spotify-browser.py
+python3 site/build.py
+.tools/phone-tests/bin/python scripts/check-spotify-connect.py
 ```

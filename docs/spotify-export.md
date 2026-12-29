@@ -1,4 +1,6 @@
-# Get a fresh copy of your Spotify library
+# Optional Spotify file import
+
+For direct sign-in, follow [Connect Spotify](phone-remote.md#import-liked-songs-or-a-playlist-from-spotify). The steps below are an alternative if your account cannot use the connection page.
 
 The [playlist importer](phone-remote.md) accepts files from Spotify’s [Account data download](https://support.spotify.com/us/article/understanding-your-data/). Unzip the download and select only the library and playlist JSON files. Keep the rest of the archive private.
 
@@ -22,7 +24,7 @@ Use `--liked-only` for Liked Songs, `--playlists-only` for playlists, or `--play
 
 The terminal prints the path to a new `spotify-library-*.json` file in your home folder. Add `--directory PATH` to choose an existing folder. The file contains playlist names, song titles, primary artists and albums. The helper skips local files, unavailable entries and episodes. It preserves order and repeated songs.
 
-Open the paired remote in a browser on the same computer or transfer the file privately to your phone. On the TV, grant **Manage TV playlists** to that browser. Choose **Playlists → On this TV → Import from Spotify**, select the file, and review the matches. Matching sends song titles and artists via the TV to YouTube Music. The TV saves selected matches as local playlists. You can delete the file afterwards.
+Open the paired remote in a browser on the same computer or transfer the file privately to your phone. On the TV, grant **Manage TV playlists** to that browser. Choose **Playlists → On this TV → Import Spotify file**, select the file, and review the matches. Matching sends song titles and artists via the TV to YouTube Music. The TV saves selected matches as local playlists. You can delete the file afterwards.
 
 To refresh a playlist, make a new export and repeat the import. Check the target name and song count before confirming a replacement. A partial match can create a separate list. The remote accepts up to 16 MiB per selection and splits long lists into groups of 200 songs.
 
