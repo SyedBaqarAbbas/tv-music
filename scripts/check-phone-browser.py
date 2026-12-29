@@ -16,6 +16,7 @@ def exercise(browser, engine, width):
     page = browser.new_page(viewport={'width': width, 'height': 650}, is_mobile=True, has_touch=True)
     page.set_default_timeout(5000)
     errors, writes, offline = [], [], False
+    log_reads = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     live = dict(video=False, tv='Living room television', version='1', current='entry1', queue=songs, rights=7,
                 rightsVersion=1, playing=False, running=False, next=True, previous=False, position=27000,
@@ -52,6 +53,13 @@ def exercise(browser, engine, width):
         if op == 'more':
             route.fulfill(json={'tracks':[dict(songs[2],type='UPLOAD')], 'more':False})
             return
+        if op == 'playbackLogs':
+            assert live['rights'] & 8
+            log_reads.append(data)
+            entry = '2026-12-29T13:34:00Z PLAYBACK_FAILED media3=2004 cause=HTTP_403'
+            history = '\n'.join(['Playback events · ISO 8601 UTC'] + [entry] * 100)
+            route.fulfill(json={'log': '' if len(log_reads) == 1 else history})
+            return
         if op == 'art':
             assert data['key'] in {song['art'] for song in songs}
             route.fulfill(json={'image': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='})
@@ -82,6 +90,26 @@ def exercise(browser, engine, width):
     expect(page.locator('#app')).to_be_visible()
     page.wait_for_function("document.querySelector('#cover img')?.naturalWidth===1")
     inspect('now')
+    log_button = page.get_by_role('button', name='Playback logs', exact=True)
+    expect(log_button).to_have_count(0)
+    live.update(rights=15, rightsVersion=2)
+    expect(log_button).to_be_visible()
+    assert not log_reads
+    log_button.click()
+    expect(page.locator('#playbackLog')).to_contain_text('No events yet')
+    click('Refresh', '#sheet')
+    log = page.locator('#playbackLog')
+    expect(log).to_contain_text('HTTP_403')
+    assert log.evaluate('e => e.scrollTop > 0 && e.scrollWidth <= e.clientWidth')
+    inspect('playback-logs')
+    click('Close', '#sheet')
+    expect(log).to_have_count(0)
+    log_button.click()
+    expect(log).to_contain_text('HTTP_403')
+    live.update(rights=7, rightsVersion=3)
+    expect(log).to_have_count(0)
+    expect(log_button).to_have_count(0)
+    assert len(log_reads) == 3 and not writes
     click('Queue', 'nav')
     inspect('queue')
     click('Clear upcoming')
@@ -147,7 +175,7 @@ def exercise(browser, engine, width):
     offline = False
     expect(page.locator('#connection')).to_contain_text('Connected')
     expect(page.locator('#library')).to_contain_text('Demo channel')
-    live.update(rights=0, rightsVersion=2, account='')
+    live.update(rights=0, rightsVersion=4, account='')
     expect(page.locator('#library')).to_contain_text('Choose Access')
     assert 'Demo channel' not in page.locator('body').text_content()
     click('Playing', 'nav')
