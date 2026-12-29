@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0b0d">
+  <title>$title</title>
+  <meta name="description" content="$description">
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/space-grotesk.woff2">
+  <link rel="stylesheet" href="assets/guide.css">
+  <script src="assets/search-index.js" defer></script>
+  <script src="assets/guide.js" defer></script>
+  $extras
+</head>
+<body class="$slug">
+  $icons
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="index.html"><img src="assets/mark.svg" width="32" height="32" alt="">Music for TV</a>
+      <nav aria-label="Main" id="primary">
+        <a href="index.html"$overview>Overview</a>
+        <details class="dropdown">
+          <summary$guides>Guides <svg aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <div>$links</div>
+        </details>
+        <a href="install.html"$installation>Installation</a>
+        <a href="inside.html"$inside>Under the hood</a>
+      </nav>
+      <button class="search js" aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+        <svg aria-hidden="true"><use href="#i-search"/></svg><span>Search docs</span><kbd>/</kbd>
+      </button>
+      <a class="github" href="$repo" aria-label="GitHub repository"><svg aria-hidden="true"><use href="#i-github"/></svg></a>
+      <button class="menu js" aria-label="Navigation" aria-controls="primary" aria-expanded="false"><svg aria-hidden="true"><use href="#i-menu"/></svg></button>
+    </div>
+  </header>
+  <main id="main">$content</main>
+  <footer class="wrap">
+    <p>Music for TV is an unofficial player. It has no affiliation with YouTube or Google.</p>
+    <a href="$repo/blob/main/THIRD_PARTY_NOTICES.md">Credits</a>
+    <a href="$repo">GitHub <svg aria-hidden="true"><use href="#i-external"/></svg></a>
+  </footer>
+  <dialog id="find" aria-label="Search the guide">
+    <div><svg aria-hidden="true"><use href="#i-search"/></svg>
+      <input type="search" placeholder="Search the guide…" aria-label="Search the guide" autocomplete="off" autofocus>
+      <button aria-label="Close search"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <nav aria-label="Search results" aria-live="polite"></nav>
+  </dialog>
+  <dialog id="zoom" aria-label="Screenshot viewer">
+    <button aria-label="Close screenshot" autofocus><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    <img alt="">
+  </dialog>
+</body>
+</html>

@@ -136,13 +136,21 @@ final class PlaylistEditor implements AutoCloseable {
     static String count(int songs) { return songs + (songs == 1 ? " song" : " songs"); }
 
     void name(Playlist previous, List<NativeTrack> songs, Consumer<Playlist> saved) {
+        name(previous, songs, saved, previous == null ? "" : previous.title);
+    }
+
+    void importList(String suggestion, List<NativeTrack> songs, Consumer<Playlist> saved) {
+        name(null, songs, saved, suggestion);
+    }
+
+    private void name(Playlist previous, List<NativeTrack> songs, Consumer<Playlist> saved, String suggestion) {
         EditText input = new EditText(tv);
         input.setHint("Playlist name");
         input.setSingleLine();
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        if (previous != null) {
-            input.setText(previous.title);
+        if (!suggestion.isEmpty()) {
+            input.setText(suggestion);
             input.selectAll();
         }
         AlertDialog dialog = new AlertDialog.Builder(tv, R.style.AppDialogTheme)

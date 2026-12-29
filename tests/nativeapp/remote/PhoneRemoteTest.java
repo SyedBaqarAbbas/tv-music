@@ -17,6 +17,37 @@ public final class PhoneRemoteTest {
     static void rejected(Work work)throws Exception{
         try{work.run();throw new AssertionError("Expected refusal");}catch(Problem expected){tests++;}
     }
+    static void imports()throws Exception{
+        Phones phones=new Phones();
+        phones.panel(true);
+        Phones.Phone phone=phones.request("Import",0);
+        JSONObject lookup=new JSONObject().put("op","matchSong").put("q","Example");
+        rejected(()->phone.reserveMatch(1));
+        phones.allow(phone,1);
+        phones.grant(phone,Phones.EDIT);
+        rejected(()->phone.reserveMatch(1));
+        rejected(()->Catalogue.call(phone,lookup));
+        phones.grant(phone,Phones.LOCAL);
+        phone.reserveMatch(0);
+        rejected(()->phone.reserveMatch(299));
+        phone.reserveMatch(300);
+        rejected(()->Catalogue.call(phone,lookup.put("q"," ".repeat(3))));
+        rejected(()->Catalogue.call(phone,lookup.put("q","x".repeat(257))));
+        JSONArray ids=new JSONArray();
+        for(int i=0;i<200;i++){
+            List<NativeTrack> hits=new ArrayList<>();
+            for(int j=0;j<4;j++)hits.add(new NativeTrack("track"+(100000+4*i+j),"Title","Artist","",120,"",false));
+            JSONArray rows=Catalogue.matches(phone,hits);
+            check(rows.length()==3);
+            ids.put(rows.getJSONObject(i%3).getString("id"));
+        }
+        for(int i=0;i<200;i++)phone.remember(new NativeTrack("queue"+(100000+i),"Q","A","",120,"",false));
+        check(phone.selection(new JSONObject().put("ids",ids)).size()==200);
+        phones.grant(phone,0);
+        rejected(()->Catalogue.matches(phone,List.of()));
+        rejected(()->phone.selection(new JSONObject().put("ids",ids)));
+        phones.clear();
+    }
     static void sessions()throws Exception{
         Phones phones=new Phones();
         rejected(()->phones.request("Outside",1));
@@ -139,6 +170,7 @@ public final class PhoneRemoteTest {
             server.start();check(origin.equals(server.origin)&&!origin.contains("?"));
             String page=send("GET /",host,"",type,"","");
             check(page.endsWith("index.html")&&page.contains("no-store")&&page.contains("frame-ancestors 'none'"));
+            check(send("GET /spotify-import.js",host,"",type,"","").endsWith("spotify-import.js"));
             check(send("GET /api",host,"",type,"","").contains(" 404 "));
             check(send(post,"example.org",origin,type,marker,json).contains(" 403 "));
             check(send(post,host,"https://example.org",type,marker,json).contains(" 403 "));
@@ -155,6 +187,6 @@ public final class PhoneRemoteTest {
         }
     }
     public static void main(String[] args)throws Exception{
-        sessions();web();System.out.println(tests+" phone permission and HTTP checks passed");
+        sessions();imports();web();System.out.println(tests+" phone permission and HTTP checks passed");
     }
 }

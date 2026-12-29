@@ -1,0 +1,14 @@
+<h2 id="preload">Before you press OK</h2>
+<p>Leave a song highlighted in Search for 400 milliseconds and the TV gives it priority. The <a href="https://github.com/SyedBaqarAbbas/tv-music/blob/main/app/src/main/java/dev/ytmusictv/nativeapp/playback/PlaybackPreloader.java">preloader</a> can fetch the first 64 KiB of an audio stream while you decide. It also looks ahead in the queue.</p>
+<p>Say a friend finds the same recording on their phone. The TV recognises the recording ID and can reuse those opening bytes. The preloader works on one request at a time and can keep the beginnings of up to 12 recordings in memory.</p>
+
+<h2 id="sound">How a chorus takes shape</h2>
+<p>Press <kbd>OK</kbd> and the TV’s <a href="https://github.com/SyedBaqarAbbas/tv-music/blob/main/app/src/main/java/dev/ytmusictv/nativeapp/playback/NativePlaybackService.java">playback service</a> takes over. It runs a single Media3 player that keeps going while you browse.</p>
+<p>The <a href="https://github.com/SyedBaqarAbbas/tv-music/blob/main/app/src/main/java/dev/ytmusictv/nativeapp/playback/PlaybackWaveform.java">waveform</a> samples decoded audio on its way to the speakers. It divides the song into 160 time intervals and remembers the strongest level it measures in each. Watch the progress bar as a quiet verse gives way to a big chorus. You’ll see the peaks grow behind the playhead.</p>
+
+<h2 id="picture">Bring in the picture</h2>
+<p>Try switching to <strong>Video</strong> halfway through a performance. The <a href="https://github.com/SyedBaqarAbbas/tv-music/blob/main/app/src/main/java/dev/ytmusictv/nativeapp/playback/OptionalVideoSource.java">video track</a> joins the song at the player’s current position. If the picture fails to load, the TV can drop it and keep the original audio running. Even when the video file includes its own soundtrack, the player ignores that second copy.</p>
+
+<h2 id="sync">One queue, four phones</h2>
+<p>If you and your friend both add that song, the TV gives each copy its own queue ID. You can remove the second copy without losing the first.</p>
+<p>What if your friend reverses the queue just as you drag a song to the top? The <a href="https://github.com/SyedBaqarAbbas/tv-music/blob/main/app/src/main/java/dev/ytmusictv/nativeapp/remote/PlayerRemote.java">phone remote</a> sends the queue version you saw when you started. The TV spots the mismatch and asks you to review the new order before trying again.</p>

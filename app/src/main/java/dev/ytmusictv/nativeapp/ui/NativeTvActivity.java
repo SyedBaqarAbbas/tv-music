@@ -66,6 +66,7 @@ import dev.ytmusictv.nativeapp.model.NativeArtistPage;
 import dev.ytmusictv.nativeapp.model.NativeAlbumPage;
 import dev.ytmusictv.nativeapp.playback.NativePlaybackCommands;
 import dev.ytmusictv.nativeapp.playback.NativePlaybackService;
+import dev.ytmusictv.nativeapp.playback.PlaybackDiagnostics;
 import dev.ytmusictv.nativeapp.provider.NativeMusicProvider;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -84,6 +85,8 @@ public final class NativeTvActivity extends Activity {
     TvTheme.Face face;
     boolean largeType, sleek;
     private ThemeStore appearance;
+    private PlaybackDiagnostics diagnostics;
+    private TextView playbackLogsValue;
     private AppearanceDialog appearanceDialog;
     private boolean applyingAppearance;
     private enum Screen { HOME, SEARCH, ARTIST, ALBUM, NOW, QUEUE, ACCOUNT, PREFERENCES, GUIDE, FAVOURITES, PLAYLISTS }
@@ -212,6 +215,7 @@ public final class NativeTvActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);debugRemote=(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,WindowManager.LayoutParams.FLAG_FULLSCREEN);
         appearance=new ThemeStore(this);
+        diagnostics=new PlaybackDiagnostics(this);
         theme=appearance.active();face=appearance.face();largeType=appearance.large();sleek=appearance.sleek();
         favourites=new TvFavourites(this);
         follows=new TvFollowedArtists(this);
@@ -988,7 +992,8 @@ public final class NativeTvActivity extends Activity {
         final LinearLayout page=vertical(),heading=row(),tools=row();
         final TextView name=title("Playlists"),detail=subtitle(getString(R.string.playlist_saved_here));
         final TextView hint=subtitle("");
-        final Button create,backButton,rename,delete,refresh,playAll,next,append,find;
+        final Button create,spotifyButton,backButton,rename,delete,refresh,playAll,next,append,find;
+        final SpotifyPanel spotify;
         List<Summary> index=Collections.emptyList();
         final RecyclerView list=recycler(this);
         Playlist current;
@@ -997,6 +1002,8 @@ public final class NativeTvActivity extends Activity {
         PlaylistPage(){
             labels(heading,name,detail);
             create=primaryAction(heading,"New playlist",()->playlistEditor.name(null,Collections.emptyList(),this::open));
+            spotify=new SpotifyPanel(NativeTvActivity.this,playlistEditor,this::open);
+            spotifyButton=add(heading,"Spotify",spotify::open);
             backButton=add(heading,"Back",NativeTvActivity.this::onBackPressed);
             refresh=add(heading,"Refresh",this::reload);
             rename=add(heading,"Rename",()->playlistEditor.name(current,current.tracks,this::updateHeader));
@@ -1028,6 +1035,7 @@ public final class NativeTvActivity extends Activity {
             detail.setText(R.string.playlist_saved_here);
             hint.setText(shelf?"Loading playlists…":"Opening playlist…");
             create.setVisibility(shelf?View.VISIBLE:View.GONE);
+            spotifyButton.setVisibility(shelf?View.VISIBLE:View.GONE);
             backButton.setVisibility(shelf?View.GONE:View.VISIBLE);
             rename.setVisibility(View.GONE);delete.setVisibility(View.GONE);tools.setVisibility(View.GONE);
             focusTarget(shelf?create:refresh);
@@ -1066,7 +1074,7 @@ public final class NativeTvActivity extends Activity {
             rememberNavigation();
             if(item instanceof Playlist){
                 id=item.id;
-                create.setVisibility(View.GONE);backButton.setVisibility(View.VISIBLE);
+                create.setVisibility(View.GONE);spotifyButton.setVisibility(View.GONE);backButton.setVisibility(View.VISIBLE);
                 bind((Playlist)item);
                 focusTarget(find);
             }else{
@@ -1209,7 +1217,9 @@ public final class NativeTvActivity extends Activity {
             item.addView(badge,box(-2,28));NativeUi.focusable(item,0,theme.card,6,0);
             item.setOnClickListener(v->callback.run());
         }
-        list.addView(item,box(-1,57));View line=new View(this);line.setBackgroundColor(theme.line);list.addView(line,box(-1,1));
+        // Preferences share the available height. The non-interactive guide wraps its rows.
+        list.addView(item,callback==null?box(-1,57):flexVertical());
+        View line=new View(this);line.setBackgroundColor(theme.line);list.addView(line,box(-1,1));
         return badge;
     }
     private void connectPhone(){hideKeyboard();phones.open();}
@@ -1222,6 +1232,12 @@ public final class NativeTvActivity extends Activity {
         appearanceDialog.setOnDismissListener(dialog->appearanceDialog=null);
         appearanceDialog.show();
     }
+    private void setPlaybackLogsEnabled(boolean enabled){
+        diagnostics.setEnabled(enabled);
+        if(!enabled)phones.revokePlaybackLogs();
+        playbackLogsValue.setText(enabled?"On":"Off");
+        status.setText(enabled?"Saving playback logs on this TV.":"Playback logs cleared.");
+    }
     private View createPreferences(){
         LinearLayout page=vertical();
         add(pageHeader(page,"Preferences",subtitle("Appearance, playback and storage on this TV")),"Connect phone",this::connectPhone);
@@ -1232,6 +1248,9 @@ public final class NativeTvActivity extends Activity {
                 ()->send(NativePlaybackCommands.SET_BACKGROUND,NativePlaybackCommands.boolArgs(!background),"Listening preference saved."));
         option(page,"Saved queue","Restore your last queue and playback position","Resume",this::restoreQueue);
         option(page,"Retry playback","Try loading the current track again","Retry",this::retryPlayback);
+        playbackLogsValue=option(page,"Playback logs",
+                "Keep the last 100 events on this TV. Share via Phones → Access. Turning off clears the logs.",
+                diagnostics.isEnabled()?"On":"Off",()->setPlaybackLogsEnabled(!diagnostics.isEnabled()));
         option(page,"Artwork cache","Free cached covers without changing your library","Clear cache",()->{
             covers.cache.evictAll();covers.colors.evictAll();status.setText("Artwork cache cleared.");
         });
@@ -2504,6 +2523,7 @@ public final class NativeTvActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();resumed=true;covers.setRunning(true);refreshPreloads();
         if(screen==Screen.PLAYLISTS)playlists.reload();
+        playlists.spotify.resume();
         if(screen==Screen.ARTIST)scheduleArtistSongs();
         if(screen==Screen.NOW){updateNow();updateTransport();}
         else preparePlayingArtist();
@@ -2513,6 +2533,7 @@ public final class NativeTvActivity extends Activity {
         finishOkHold(false);
         if(coverBackdrop!=null)coverBackdrop.finish();
         playlistEditor.leave();
+        playlists.spotify.pause();
         if(phones!=null)phones.close();
         artistSongRows.stopPaging();
         cancelArtistPlay();
@@ -2776,6 +2797,7 @@ public final class NativeTvActivity extends Activity {
         if(coverBackdrop!=null)coverBackdrop.finish();
         if(libraryDrawer!=null)libraryDrawer.dismiss();
         if(appearanceDialog!=null)appearanceDialog.dismiss();
+        playlists.spotify.close();
         playlistEditor.close();
         closeLikeWriter();
         destroyed=true;dismissQualityDialog();video.setKeepScreenOn(false);main.removeCallbacks(hideFullscreenControlsTask);cancelArtworkRepair();cancelNativeVoice(false,false);videoCaptureGeneration++;main.removeCallbacksAndMessages(null);playingArtist.close();provider.close();libraryProvider.close();lyrics.stop();covers.close();

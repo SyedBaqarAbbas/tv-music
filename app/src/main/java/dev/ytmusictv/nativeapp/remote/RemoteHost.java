@@ -5,6 +5,7 @@ import android.net.*;
 import android.os.*;
 import dev.ytmusictv.nativeapp.remote.Phones.Phone;
 import dev.ytmusictv.nativeapp.playback.NativePlaybackService;
+import dev.ytmusictv.nativeapp.playback.PlaybackDiagnostics;
 import java.io.*;
 import java.net.*;
 import java.util.*;
@@ -23,6 +24,7 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
     private final Listener ui;
     private final ConnectivityManager cm;
     private final Library library;
+    private final PlaybackDiagnostics logs;
     private final RemoteArtwork artwork=new RemoteArtwork();
     private final PlayerRemote player=new PlayerRemote();
     private final Phones phones=new Phones();
@@ -68,6 +70,7 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
 
     public RemoteHost(Context c,Listener listener){
         context=c.getApplicationContext();ui=listener;
+        logs=new PlaybackDiagnostics(context);
         cm=context.getSystemService(ConnectivityManager.class);library=new Library(context);
     }
     public void start(){
@@ -81,7 +84,7 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
         setup.execute(()->{
             try{
                 RemoteConfig settings=new RemoteConfig(context.getFilesDir());
-                for(String name:new String[]{"index.html","remote.js","remote.css"}){
+                for(String name:new String[]{"index.html","remote.js","remote.css","spotify-import.js"}){
                     try(InputStream input=context.getAssets().open("remote/"+name)){
                         ByteArrayOutputStream sink=new ByteArrayOutputStream();
                         byte[] buffer=new byte[8192];
@@ -109,7 +112,13 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
     public void remove(Phone p){phones.remove(p);if(previews.remove(p))publishPreviews();ui.refresh();}
     public void clear(){phones.clear();previews.clear();publishPreviews();ui.refresh();}
     public void grant(Phone p,int mask){
-        if(p.allowed())phones.grant(p,linked()?mask:mask&Phones.LOCAL);
+        if(!logs.isEnabled())mask&=~Phones.LOGS;
+        if(p.allowed())phones.grant(p,linked()?mask:mask&Phones.DEVICE_ACCESS);
+        ui.refresh();
+    }
+    public boolean logsEnabled(){return logs.isEnabled();}
+    public void revokePlaybackLogs(){
+        for(Phone p:devices())if(p.allowed())phones.grant(p,p.rights()&~Phones.LOGS);
         ui.refresh();
     }
     public boolean configured(){return account!=null;}
@@ -119,7 +128,7 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
     public void unlink(){if(account!=null)account.unlink();}
     private void accountChanged(){
         if(closed)return;
-        if(!linked())for(Phone p:devices())if(p.allowed())phones.grant(p,p.rights()&Phones.LOCAL);
+        if(!linked())for(Phone p:devices())if(p.allowed())phones.grant(p,p.rights()&Phones.DEVICE_ACCESS);
         ui.refresh();
     }
     private <T> T onTV(Callable<T> work)throws Exception{
@@ -150,6 +159,12 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
         if(p==null)return new JSONObject().put("disconnected",true);
         if(op.equals("bye")){remove(p);return new JSONObject().put("disconnected",true);}
         if(!p.allowed())return new JSONObject().put("waiting",p.code);
+        if(op.equals("playbackLogs")){
+            // Check access and take the bounded snapshot in the same TV turn as revocations.
+            p.require(Phones.LOGS);
+            if(!logs.isEnabled())throw new Problem("Playback logs are off on the TV.");
+            return new JSONObject().put("log",logs.read());
+        }
         if(op.equals("state")){
             if(previews.update(p,r.optString("first"),r.optString("focus"),now))publishPreviews();
             return player.state(p,p.rightsVersion==r.optLong("rightsVersion",-1)?r.optString("known"):"")
@@ -162,6 +177,7 @@ public final class RemoteHost implements LanServer.Api,AutoCloseable {
             case "search":case "collection":case "link":
                 if(previews.remove(p))publishPreviews();
                 break;
+            case "matchSong":p.reserveMatch(now);break;
             case "art":case "lists":case "openList":case "more":
             case "accountLists":case "accountOpen":break;
             default:throw new Problem("Unknown request.");

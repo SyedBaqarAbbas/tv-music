@@ -65,3 +65,13 @@ python3 -m venv .tools/phone-tests
 ```
 
 The last command checks both engines at 320 and 390 pixels wide. Screenshots go in `.tools/phone-remote/`. See the [TV test record](native-preview-validation.md) for checks that still need hardware.
+
+For the [Spotify transfer](spotify-export.md), run the following offline checks with the same browser environment. They use sample exports and simulated responses.
+
+```sh
+node --test tests/spotify-import.test.cjs
+python3 tests/test_spotify_export.py
+.tools/phone-tests/bin/python scripts/check-spotify-browser.py
+python3 site/build.py
+.tools/phone-tests/bin/python scripts/check-spotify-connect.py
+```

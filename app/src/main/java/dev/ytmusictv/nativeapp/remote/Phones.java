@@ -9,7 +9,8 @@ import org.json.*;
 
 /** Session and approval decisions are serialized with TV commands on the player thread. */
 public final class Phones {
-    public static final int LOCAL=1, VIEW=2, EDIT=4, LIMIT=4;
+    public static final int LOCAL=1, VIEW=2, EDIT=4, LOGS=8, LIMIT=4;
+    static final int DEVICE_ACCESS=LOCAL|LOGS;
     public static final long WINDOW=120_000;
     private final SecureRandom random = new SecureRandom();
     private final LinkedHashMap<String,Phone> devices = new LinkedHashMap<>();
@@ -107,6 +108,12 @@ public final class Phones {
         }
         synchronized void change(int mask){
             if(permissions!=mask){permissions=mask;rightsVersion++;songs.clear();covers.clear();}
+        }
+        private long nextMatch;
+        void reserveMatch(long now){
+            require(LOCAL);
+            if(now<nextMatch)throw new Problem("Wait a moment before matching another song.");
+            nextMatch=now+300;
         }
         void accept(long seq){
             if(seq<=lastSequence)throw new Problem("Request already received. Check the updated list.");

@@ -28,6 +28,23 @@ On the TV, choose **Link YouTube Music**, follow Google’s instructions and che
 
 New account playlists are private. The editor reads back the title and track order after a write. If only the first part was saved, retry adds the missing tracks. If verification fails, reopen the destination and inspect it before trying again. The app cannot publish or delete account playlists.
 
+## Configure Spotify once for the project
+
+The remote opens a standalone HTTPS transfer page on GitHub Pages. The page uses [authorization code with PKCE](https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow) with the read scopes `user-library-read` and `playlist-read-private`. It reads only song metadata from Liked Songs and playlists owned by the signed-in user. A separate tab returns the code through a same-origin browser channel. The verifier and Spotify access token stay on the secure page. The phone remote receives the selected list via a message bound to the requesting window and origin. The TV sees only the searches and playlist edits the user confirms.
+
+1. Create a Web API app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). Register `https://syedbaqarabbas.github.io/tv-music/spotify.html` as a redirect URI. For forks, change the page address in [spotify-import.js](../app/src/main/assets/remote/spotify-import.js) and register that exact HTTPS URL instead.
+2. In the GitHub repository, set the Actions variable `SPOTIFY_CLIENT_ID` to the public client ID. Never put a client secret here. Run the **Publish TV Music guide** workflow on main after changing the variable. Pages includes the public ID when building the sign-in page.
+3. Add test users under User Management in Spotify’s dashboard. Check [Spotify access tiers](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers) before distributing the integration. Personal access requires a Premium owner and limits who can sign in.
+
+### TV and optional Android companion
+
+The native [TV](../app/src/main/java/dev/ytmusictv/nativeapp/spotify/TvAuthorization.java) and [phone companion](../companion/src/main/java/dev/ytmusictv/spotify/ConnectActivity.java) use the project’s public client ID. If you use your own registration, update both client IDs and the hosted page settings together. Leave secrets out of the builds.
+
+- For TV-only access register `http://127.0.0.1:8765/callback`. A listener bound to the TV’s loopback interface waits up to five minutes for the matching request. The TV stores the refresh token in an encrypted file with an Android Keystore key, excluded from backups. It refreshes access on demand.
+- For Android sign-in register `dev.ytmusictv.spotify://auth/callback`. Run `./scripts/build.sh :companion:signingReport :companion:assembleDebug` and add the package `dev.ytmusictv.spotify` and the matching SHA-1 certificate fingerprint in the dashboard. Install `companion/build/outputs/apk/debug/companion-debug.apk` on the phone. Register the release certificate separately if publishing.
+- The [Spotify Android authorization library](https://github.com/spotify/android-auth) handles app sign-in. The phone companion receives a challenge and sends a one-time code back to the fixed HTTPS page in a URL fragment. The verifier remains in the original browser tab. For a fork, also update the return page address in ConnectActivity.
+- Test with `./scripts/build.sh :app:testDebugUnitTest :companion:testDebugUnitTest`. The browser suite in [development](development.md) simulates the companion return. On hardware, test sign-in and cancellation in the default browser, TV reconnection after a restart and disconnect.
+
 ## What to test on hardware
 
 Run the [local checks](development.md) first. They simulate account changes and use a temporary HTTPS identity. Live account access still needs a dedicated test account.

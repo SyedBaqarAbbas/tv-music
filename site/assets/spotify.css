@@ -1,0 +1,22 @@
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;color:#f6f7fb;background:#0b0c10}
+*{box-sizing:border-box}
+main{max-width:450px;margin:8vh auto;padding:0 16px;overflow-wrap:anywhere}
+header{display:flex;align-items:center;gap:10px;font-weight:600}
+header span{background:#f1f4fc;color:#121725;border-radius:10px;padding:6px 9px;font-size:15px}
+h1{font-size:28px;letter-spacing:-.8px;margin:32px 0 8px}
+p,details{color:#b6bece}
+#status:empty{display:none}
+label{display:block;margin-top:18px}
+button,select{font:inherit;color:inherit;border:0;border-radius:14px;min-height:50px;width:100%;margin:10px 0 0;padding:10px 14px}
+button{font-weight:600;background:#2268ed;cursor:pointer}
+select{background:#222732}
+.secondary{background:transparent;color:#c5cbd5}
+:disabled{opacity:.5}
+:focus-visible{outline:3px solid #80adff;outline-offset:2px}
+details{margin-top:24px;border-top:1px solid #2a2f3b;font-size:14px}
+summary{cursor:pointer;padding:16px 0}
+a{color:#9ac4ff}
+#android{display:block;padding:13px 8px;background:#2268ed;color:white;border-radius:14px;text-decoration:none;text-align:center;font-weight:600}
+#android[hidden]{display:none}
+#android:not([hidden])~button{background:#252b36}
+small{color:#b6bece}

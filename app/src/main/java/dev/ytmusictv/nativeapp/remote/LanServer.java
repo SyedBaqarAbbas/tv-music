@@ -76,6 +76,7 @@ public final class LanServer implements AutoCloseable {
             }
             switch (first) {
                 case "GET / HTTP/1.1": reply(c, 200, "text/html", api.asset("index.html")); return;
+                case "GET /spotify-import.js HTTP/1.1": reply(c, 200, "text/javascript", api.asset("spotify-import.js")); return;
                 case "GET /remote.js HTTP/1.1": reply(c, 200, "text/javascript", api.asset("remote.js")); return;
                 case "GET /remote.css HTTP/1.1": reply(c, 200, "text/css", api.asset("remote.css")); return;
                 case "POST /api HTTP/1.1": break;

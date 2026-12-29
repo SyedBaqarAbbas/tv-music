@@ -50,3 +50,7 @@ The Gradle wrapper and downloaded JDK/Android build tools retain their upstream 
 ## Phone remote
 
 The TV generates QR codes locally with [ZXing Core 3.5.3](https://github.com/zxing/zxing/tree/zxing-3.5.3/core), copyright ZXing authors. Distributed under the [Apache License 2.0](https://github.com/zxing/zxing/blob/zxing-3.5.3/LICENSE).
+
+## Optional Android sign-in companion
+
+The separate phone APK uses [Spotify Android Auth 5.0.0](https://github.com/spotify/android-auth), copyright Spotify AB, under the [Apache License 2.0](licenses/Apache-2.0.txt). It also uses Kotlin and AndroidX Browser under Apache 2.0.
