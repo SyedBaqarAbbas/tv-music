@@ -1255,7 +1255,7 @@ public final class NativeTvActivity extends Activity {
         TextView style=option(page,"Appearance",(sleek?"Sleek":"Classic")+"  ·  "+theme.name+"  ·  "+face.label+"  ·  "+(largeType?"Large":"Standard")
                 +(quietButtons==null?"":"  ·  Quiet buttons"),"Layout, themes, buttons and fonts",this::editAppearance);
         firstFocus.put(Screen.PREFERENCES,(View)style.getParent());
-        backgroundValue=option(page,"Background playback","Keep audio playing while browsing other TV apps","Off",
+        backgroundValue=option(page,"Background playback","Keep audio playing while browsing other TV apps","…",
                 ()->send(NativePlaybackCommands.SET_BACKGROUND,NativePlaybackCommands.boolArgs(!background),"Listening preference saved."));
         option(page,"Saved queue","Restore your last queue and playback position","Resume",this::restoreQueue);
         option(page,"Retry playback","Try loading the current track again","Retry",this::retryPlayback);

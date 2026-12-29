@@ -37,6 +37,10 @@ public class AppearanceDialogTest {
     @Before public void start() {
         host = Robolectric.buildActivity(Activity.class).setup();
         store = new ThemeStore(host.get());
+        // Exercise the editor from the classic layout with the fixed Jade palette.
+        store.select(TvTheme.JADE, TvTheme.Face.SPACE, true);
+        store.setSleek(false);
+        store.setQuietButtons(false);
         open();
     }
 
@@ -242,7 +246,7 @@ public class AppearanceDialogTest {
         assertSame(TvTheme.IRIS, store.active());
     }
 
-    @Test public void layoutIsOptInAndIndependentOfPalette() {
+    @Test public void layoutIsIndependentOfPalette() {
         assertFalse(store.sleek());
         click("Classic");
         click("Sleek");

@@ -16,14 +16,30 @@ public class ThemeStoreTest {
     private final ThemeStore store = new ThemeStore(context);
 
     @Test public void defaultsAndIndependentTypographySurviveReopen() {
-        assertSame(TvTheme.JADE, store.active());
-        assertSame(TvTheme.Face.SPACE, store.face());
+        assertSame(TvTheme.DYNAMIC, store.active());
+        assertSame(TvTheme.Face.INTER, store.face());
+        assertTrue(store.sleek());
+        assertTrue(store.quietButtons());
         assertTrue(store.large());
+        store.setSleek(false);
+        store.setQuietButtons(false);
         store.select(TvTheme.EMBER, TvTheme.Face.FRAUNCES, false);
         ThemeStore reopened = new ThemeStore(context);
         assertSame(TvTheme.EMBER, reopened.active());
         assertSame(TvTheme.Face.FRAUNCES, reopened.face());
         assertFalse(reopened.large());
+        assertFalse(reopened.sleek());
+        assertFalse(reopened.quietButtons());
+    }
+
+    @Test public void existingProfilesKeepTheirPreviousDefaults() {
+        context.getSharedPreferences("appearance", 0).edit().clear().putString("palette", "Ember").apply();
+        ThemeStore upgraded = new ThemeStore(context);
+        assertSame(TvTheme.EMBER, upgraded.active());
+        assertSame(TvTheme.Face.SPACE, upgraded.face());
+        assertFalse(upgraded.sleek());
+        assertFalse(upgraded.quietButtons());
+        assertTrue(upgraded.large());
     }
 
     @Test public void savingUpdatingAndDeletingOnlyTouchOneCustomEntry() {

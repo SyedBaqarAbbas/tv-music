@@ -44,7 +44,10 @@ public class SleekLayoutTest {
     private final NativeTrack song = new NativeTrack("example", "Afterglow", "Northline", "Night Drives", 238, "", false);
 
     @Before public void create() {
-        new ThemeStore(RuntimeEnvironment.getApplication()).setSleek(true);
+        ThemeStore prefs = new ThemeStore(RuntimeEnvironment.getApplication());
+        prefs.setSleek(true);
+        prefs.setQuietButtons(false);
+        prefs.select(TvTheme.JADE, TvTheme.Face.SPACE, true);
         host = Robolectric.buildActivity(NativeTvActivity.class).create().visible();
         app = host.get();
         setField(app, "playing", song);

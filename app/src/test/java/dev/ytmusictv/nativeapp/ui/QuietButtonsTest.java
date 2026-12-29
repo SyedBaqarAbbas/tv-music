@@ -49,9 +49,11 @@ public class QuietButtonsTest {
     }
 
     @Test public void selectedControlsKeepTheirIconsWhenTheAlbumChanges() {
-        prefs.setSleek(true);
-        prefs.setQuietButtons(true);
-        prefs.select(TvTheme.DYNAMIC, TvTheme.Face.INTER, true);
+        assertTrue(prefs.sleek());
+        assertTrue(prefs.quietButtons());
+        assertTrue(prefs.large());
+        assertSame(TvTheme.DYNAMIC, prefs.active());
+        assertSame(TvTheme.Face.INTER, prefs.face());
         var host = Robolectric.buildActivity(NativeTvActivity.class).create().visible().windowFocusChanged(true);
         NativeTvActivity app = host.get();
         try {
@@ -88,6 +90,7 @@ public class QuietButtonsTest {
     }
 
     @Test public void classicKeepsCustomContrastAndDefaultReturnsAfterRestart() {
+        prefs.setSleek(false);
         int[] roles = TvTheme.EMBER.roles();
         roles[0] = 0xff492051;
         prefs.save("Quiet", roles, TvTheme.Face.FRAUNCES, false, null);

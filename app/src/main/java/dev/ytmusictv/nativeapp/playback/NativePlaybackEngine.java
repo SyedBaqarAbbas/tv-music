@@ -29,6 +29,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
+import dev.ytmusictv.nativeapp.InstallDefaults;
 import dev.ytmusictv.nativeapp.model.NativeStreamResolver;
 import dev.ytmusictv.nativeapp.model.NativeTrack;
 import dev.ytmusictv.nativeapp.model.PlaybackSource;
@@ -592,6 +593,8 @@ public final class NativePlaybackEngine implements AutoCloseable {
     }
     private void restore() {
         Bundle saved = storage.load(); videoQuality = VideoQualityPolicy.restored(saved.getInt("videoQuality", 0));
+        // Preferences still apply before the first song and after clearing the queue.
+        background = saved.getBoolean("background", InstallDefaults.useSleekDefaults(context));
         ArrayList<Bundle> entries = saved.getParcelableArrayList("entries");
         if (entries == null || entries.isEmpty()) return;
         ArrayList<MediaItem> items = new ArrayList<>(); HashSet<String> seen = new HashSet<>();
@@ -605,7 +608,7 @@ public final class NativePlaybackEngine implements AutoCloseable {
         ArrayList<String> savedBase = saved.getStringArrayList("baseOrder");
         List<String> base = QueueOrder.retainExisting(savedBase == null ? savedTraversal : savedBase, savedTraversal);
         for (String id : base) items.add(item(id, tracks.get(id)));
-        video = saved.getBoolean("video"); shuffle = saved.getBoolean("shuffle"); background = saved.getBoolean("background");
+        video = saved.getBoolean("video"); shuffle = saved.getBoolean("shuffle");
         int current = 0; for (int i = 0; i < items.size(); i++) if (items.get(i).mediaId.equals(saved.getString("currentId"))) current = i;
         player.setMediaItems(items, current, saved.getLong("position", 0));
         traversal = savedTraversal; applyTraversal(traversal); player.setRepeatMode(saved.getInt("repeat", 0));

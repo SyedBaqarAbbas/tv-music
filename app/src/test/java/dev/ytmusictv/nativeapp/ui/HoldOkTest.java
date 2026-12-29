@@ -53,6 +53,8 @@ public class HoldOkTest {
         button = getField(app, "heroPlay");
         button.setOnClickListener(v -> taps++);
         assertTrue(button.requestFocusFromTouch());
+        // Sleek can already have focus here, so the listener above need not fire.
+        Shadows.shadowOf(app).setCurrentFocus(app.getWindow().getDecorView().findFocus());
         MediaController controller = Shadow.newInstanceOf(MediaController.class);
         playback = Shadow.extract(controller);
         setField(app, "controller", controller);
