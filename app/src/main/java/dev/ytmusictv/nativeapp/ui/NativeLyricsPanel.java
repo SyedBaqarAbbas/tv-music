@@ -6,6 +6,10 @@ import android.provider.Settings;
 import androidx.recyclerview.widget.LinearSmoothScroller;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextPaint;
+import android.text.style.CharacterStyle;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -43,9 +47,9 @@ public final class NativeLyricsPanel extends LinearLayout {
     private final List<Line> lines=new ArrayList<>();
     private final Runnable frame=this::advance;
     private LyricHighlight highlight;
-    private static final int TRANSITION_MS=560;
-    private int transitionMs,scrollDistance,scrolled;
-    private float progress=1f,shift=1f;
+    private static final int TRANSITION_MS=560,FOCUS_MS=450;
+    private int transitionMs,focusMs,scrollDistance,scrolled;
+    private float progress=1f,focusProgress=1f;
     private int accent;
     private final TvTheme theme;
     private final boolean sleek;
@@ -124,7 +128,9 @@ public final class NativeLyricsPanel extends LinearLayout {
     }
     private void setFollowing(boolean value){
         following=value;
-        if(!value){finishTransition();list.stopScroll();}
+        if(!value)list.stopScroll();
+        if(transitionMs>0)finishTransition();
+        else styleAttachedLines();
         follow.setText(value?"Follow on":"Follow off");
         follow.setSelected(value);
     }
@@ -247,16 +253,18 @@ public final class NativeLyricsPanel extends LinearLayout {
     // The word highlights and the follow transition share a single playback clock and frame callback.
     private void beginTransition(int previous,long at,long boundary){
         transitionMs=0;
-        progress=shift=1f;
+        progress=focusProgress=1f;
         if(following&&active>=0){
             list.stopScroll();
             View row=list.getLayoutManager().findViewByPosition(active);
             if(previous>=0&&active==previous+1&&row!=null&&clock.playing()&&ValueAnimator.areAnimatorsEnabled()){
                 long start=lines.get(active).start;
                 float scale=Settings.Global.getFloat(getContext().getContentResolver(),Settings.Global.ANIMATOR_DURATION_SCALE,1f);
-                int duration=(int)Math.min(boundary-start,Math.round(TRANSITION_MS*Math.min(5,scale)));
+                scale=Math.min(5,scale);
+                int duration=(int)Math.min(boundary-start,Math.round(TRANSITION_MS*scale));
                 if(at-start<duration){
                     transitionMs=duration;
+                    focusMs=Math.max(1,Math.min(duration,Math.round(FOCUS_MS*scale)));
                     scrollDistance=Math.max(0,row.getTop()-centerTop(row));
                     scrolled=0;
                     return;
@@ -267,10 +275,12 @@ public final class NativeLyricsPanel extends LinearLayout {
         styleAttachedLines();
     }
     private void advanceTransition(long at){
-        float t=clock.playing()&&ValueAnimator.areAnimatorsEnabled()
-                ?Math.min(1f,(at-lines.get(active).start)/(float)transitionMs):1f;
+        long elapsed=clock.playing()&&ValueAnimator.areAnimatorsEnabled()
+                ?at-lines.get(active).start:transitionMs;
+        float t=Math.min(1f,elapsed/(float)transitionMs);
         progress=smooth(t);
-        shift=smooth(1f-(1f-t)*(float)Math.sqrt(1f-t));
+        focusProgress=smooth(Math.min(1f,elapsed/(float)focusMs));
+        float shift=smooth(1f-(1f-t)*(float)Math.sqrt(1f-t));
         int target=Math.round(scrollDistance*shift);
         if(scrolled!=target)list.scrollBy(0,target-scrolled);
         scrolled=target;
@@ -281,7 +291,7 @@ public final class NativeLyricsPanel extends LinearLayout {
     private void finishTransition(){
         if(transitionMs==0)return;
         transitionMs=0;
-        progress=shift=1f;
+        progress=focusProgress=1f;
         styleAttachedLines();
     }
     private void styleAttachedLines(){
@@ -346,8 +356,18 @@ public final class NativeLyricsPanel extends LinearLayout {
             NativeUi.display(text,timed?650:500);
             NativeUi.size(text,size(timed));
             holder.restScale=timed?dp(size(false))/Math.max(1f,text.getTextSize()):1f;
-            text.setText(position==active&&highlight!=null?highlight.text:lines.get(position).text);
+            if(timed){
+                SpannableString content=new SpannableString(position==active&&highlight!=null
+                        ?highlight.text:lines.get(position).text);
+                // Apply focus after word colours so they come into focus with the whole line.
+                content.setSpan(holder.focus,0,content.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                text.setText(content);
+            }else text.setText(lines.get(position).text);
             style(holder,position);
+        }
+        @Override public void onViewAttachedToWindow(LineHolder holder){
+            // RecyclerView can reattach a cached row without binding it after manual browsing.
+            style(holder,holder.getBindingAdapterPosition());
         }
         private int size(boolean selected){
             if(!sleek&&videoMode)return selected?15:14;
@@ -363,22 +383,36 @@ public final class NativeLyricsPanel extends LinearLayout {
             else if(delta==-1)emphasis=1f-progress;
             float scale=holder.restScale+(1f-holder.restScale)*emphasis;
             text.setScaleX(scale);text.setScaleY(scale);
-            float opacity=1f;
-            int color=theme.muted;
-            if(active>=0&&!text.hasFocus()){
-                float offset=delta+1f-shift;
-                float base=delta<0?.55f:.78f;
-                opacity=base+(1f-base)*emphasis-.25f*Math.min(1f,Math.max(0f,Math.abs(offset)-1f));
-                color=delta==-1?TvTheme.blend(theme.ink,accent,emphasis):theme.ink;
-            }
-            text.setAlpha(opacity);
-            color=text.hasFocus()?theme.ink:color;
+            float clarity=1f;
+            boolean autoFollow=following&&active>=0&&!text.hasFocus();
+            if(autoFollow)clarity=delta==0?focusProgress:delta==-1?1f-focusProgress:0f;
+            holder.focus.setClarity(text,clarity);
+            int color=autoFollow||delta==0||text.hasFocus()?theme.ink:theme.muted;
+            if(autoFollow&&delta==-1)color=TvTheme.blend(theme.ink,accent,emphasis);
             if(text.getCurrentTextColor()!=color)text.setTextColor(color);
         }
         @Override public int getItemCount(){return lines.size();}
     }
     private static final class LineHolder extends RecyclerView.ViewHolder{
+        final LineFocus focus=new LineFocus();
         float restScale=1f;
         final TextView text;LineHolder(TextView text){super(text);this.text=text;}
+    }
+    /** A centred text shadow gives us soft glyphs on Android 8–11 without a bitmap per line. */
+    private static final class LineFocus extends CharacterStyle {
+        private float clarity=1f;
+        void setClarity(TextView text,float value){
+            if(clarity==value)return;
+            clarity=value;
+            text.setAlpha(.3f+.7f*value);
+            text.invalidate();
+        }
+        @Override public void updateDrawState(TextPaint paint){
+            if(clarity>=1f)return;
+            // Keep the shadow independent of the foreground alpha as the text sharpens.
+            float radius=paint.getTextSize()*.04f*(1f-clarity);
+            paint.setShadowLayer(radius,0,0,(paint.getColor()&0xffffff)|0xfe000000);
+            paint.setAlpha(1);
+        }
     }
 }
