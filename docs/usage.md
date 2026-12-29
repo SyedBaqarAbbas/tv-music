@@ -37,10 +37,13 @@ Use **Apply** to switch themes or change typography. The TV remembers the font a
 
 ## Connect Spotify on the TV
 
+TV Music finds the songs on YouTube Music and saves a separate TV playlist. Editing the TV copy leaves Spotify unchanged. To pick up later changes from Spotify, import the list again.
+
 1. Open **Playlists → Spotify → Sign in on TV**. In the TV browser, check the account and approve read access to Liked Songs and private playlists. You can do this without pairing a phone.
 2. When the browser confirms approval, return with **Back** or reopen TV Music from **Home**. Choose **Liked Songs** or **My playlists**. Only playlists you own are listed.
-3. Choose **Match** to search YouTube Music by song title and artist. Use **Next part** for another group of up to 200 entries. Use the D-pad to review each match and press **OK** to pick a different recording or skip it.
-4. Choose **Save as new**, check the name and confirm **Save**. The TV copy is shared with everyone who has TV playlist access. Repeat to make a fresh copy.
+3. For lists over 200 entries, check the range shown. Choose **Next part** until you reach the group you want. Each part becomes a separate TV playlist.
+4. Choose **Match** to search YouTube Music by title and artist for the displayed part. Use the D-pad to review the results. Press **OK** on a song to pick another recording or skip it.
+5. Choose **Save as new**, check the name and confirm **Save**. Anyone with TV playlist access can see the copy. To import another part, reopen the same Spotify list and choose that part before matching.
 
 Anyone using the TV can access this Spotify connection until you choose **Playlists → Spotify → Disconnect Spotify** or Spotify requires another sign-in. Disconnect removes the stored grant. Saved playlists and the browser session are separate. On a shared TV, also sign out in the browser. You can revoke the grant through [Spotify account access](https://www.spotify.com/account/apps/).
 
@@ -89,7 +92,7 @@ Editing the queue leaves saved playlists alone. To change a saved list, open **P
 
 ## If something goes wrong
 
-- **A song won’t start.** Open **Now Playing → ••• → Retry playback**. If it still fails, try a different search result. Some restricted recordings won’t play even when you’re signed in.
+- **A song won’t start or stops halfway through.** If the TV says it’s retrying, give it a few seconds. If playback stays stopped, choose **Preferences → Retry playback** or open **•••** (**More** in Sleek) in Now Playing and choose **Retry playback**. Some restricted recordings won’t play even when you’re signed in.
 - **Playback keeps failing.** Turn on **Preferences → Playback logs** before trying again. The TV keeps the latest 100 playback events across restarts. [Read the log from your phone](phone-remote.md#check-playback-logs). Turning the setting off erases the history and revokes phone access to the logs.
 - **Video stalls or falls back to audio.** Try **Quality → Auto**. Auto goes up to 720p. Higher settings depend on the recording and the TV’s decoder.
 - **Lyrics don’t scroll.** Check that Follow is on. If the app shows **Untimed**, it couldn’t match the line times to this recording.
