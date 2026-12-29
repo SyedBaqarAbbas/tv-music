@@ -19,7 +19,7 @@ Hold **OK** on another song to queue it or add it to a playlist. Find **Favourit
 
 These lists stay on the TV across account changes. If you sign in, you can also browse up to 60 YouTube Music likes. Some restricted tracks won’t play even when you’re signed in.
 
-The [listening guide](docs/usage.md) covers playback, lyrics and managing your library. To let someone else choose the next song, [connect a phone](docs/phone-remote.md) on your home network. You can also [copy Liked Songs and playlists from Spotify](docs/phone-remote.md#import-liked-songs-or-a-playlist-from-spotify) to this TV.
+The [listening guide](docs/usage.md) covers playback, lyrics and managing your library. To let someone else choose the next song, [connect a phone](docs/phone-remote.md) on your home network. Copy Spotify Liked Songs and playlists [directly on the TV](docs/usage.md#connect-spotify-on-the-tv) or through the [phone remote](docs/phone-remote.md#import-liked-songs-or-a-playlist-from-spotify).
 
 ## For developers
 

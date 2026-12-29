@@ -35,6 +35,17 @@ To make a custom theme, start with a fixed palette and highlight one of its five
 
 Use **Apply** to switch themes or change typography. The TV remembers the font and size when you change palettes. Themes stay on this TV. Deleting the active custom theme switches back to Jade.
 
+## Connect Spotify on the TV
+
+1. Open **Playlists → Spotify → Sign in on TV**. In the TV browser, check the account and approve read access to Liked Songs and private playlists. You can do this without pairing a phone.
+2. When the browser confirms approval, return with **Back** or reopen TV Music from **Home**. Choose **Liked Songs** or **My playlists**. Only playlists you own are listed.
+3. Choose **Match** to search YouTube Music by song title and artist. Use **Next part** for another group of up to 200 entries. Use the D-pad to review each match and press **OK** to pick a different recording or skip it.
+4. Choose **Save as new**, check the name and confirm **Save**. The TV copy is shared with everyone who has TV playlist access. Repeat to make a fresh copy.
+
+Anyone using the TV can access this Spotify connection until you choose **Playlists → Spotify → Disconnect Spotify** or Spotify requires another sign-in. Disconnect removes the stored grant. Saved playlists and the browser session are separate. On a shared TV, also sign out in the browser. You can revoke the grant through [Spotify account access](https://www.spotify.com/account/apps/).
+
+If the TV has no compatible browser, use the [phone remote](phone-remote.md#import-liked-songs-or-a-playlist-from-spotify).
+
 ## Save music on this TV
 
 | To save | What to do | Where to find it |
