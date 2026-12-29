@@ -79,6 +79,7 @@ Editing the queue leaves saved playlists alone. To change a saved list, open **P
 ## If something goes wrong
 
 - **A song won’t start.** Open **Now Playing → ••• → Retry playback**. If it still fails, try a different search result. Some restricted recordings won’t play even when you’re signed in.
+- **Playback keeps failing.** Turn on **Preferences → Playback logs** before trying again. The TV keeps the latest 100 playback events across restarts. [Read the log from your phone](phone-remote.md#check-playback-logs). Turning the setting off erases the history and revokes phone access to the logs.
 - **Video stalls or falls back to audio.** Try **Quality → Auto**. Auto goes up to 720p. Higher settings depend on the recording and the TV’s decoder.
 - **Lyrics don’t scroll.** Check that Follow is on. If the app shows **Untimed**, it couldn’t match the line times to this recording.
 - **Voice search is unavailable.** Use the TV keyboard. Voice input depends on the TV’s speech recognition service.
