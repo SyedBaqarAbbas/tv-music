@@ -9,7 +9,8 @@ import org.json.*;
 
 /** Session and approval decisions are serialized with TV commands on the player thread. */
 public final class Phones {
-    public static final int LOCAL=1, VIEW=2, EDIT=4, LIMIT=4;
+    public static final int LOCAL=1, VIEW=2, EDIT=4, LOGS=8, LIMIT=4;
+    static final int DEVICE_ACCESS=LOCAL|LOGS;
     public static final long WINDOW=120_000;
     private final SecureRandom random = new SecureRandom();
     private final LinkedHashMap<String,Phone> devices = new LinkedHashMap<>();

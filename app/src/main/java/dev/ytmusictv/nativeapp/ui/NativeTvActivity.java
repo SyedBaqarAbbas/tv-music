@@ -1230,6 +1230,7 @@ public final class NativeTvActivity extends Activity {
     }
     private void setPlaybackLogsEnabled(boolean enabled){
         diagnostics.setEnabled(enabled);
+        if(!enabled)phones.revokePlaybackLogs();
         playbackLogsValue.setText(enabled?"On":"Off");
         status.setText(enabled?"Saving playback logs on this TV.":"Playback logs cleared.");
     }
