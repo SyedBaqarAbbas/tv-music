@@ -19,9 +19,16 @@ import java.util.Map;
  */
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
 final class RangeMediaDataSource implements DataSource {
+    interface Refresh {
+        Uri next(Uri rejected, HttpDataSource.InvalidResponseCodeException failure) throws InterruptedIOException;
+        default void resumed() {}
+    }
+
     private final HttpDataSource http;
     private final int firstBytes, chunkBytes;
     private final Prefix prefix;
+    private final Refresh refresh;
+    private Uri original, replacement;
     private boolean readingPrefix;
     private DataSpec range;
     private long consumed, remaining;
@@ -31,6 +38,11 @@ final class RangeMediaDataSource implements DataSource {
     }
 
     RangeMediaDataSource(HttpDataSource http, int firstBytes, int chunkBytes, Prefix prefix) {
+        this(http, firstBytes, chunkBytes, prefix, null);
+    }
+
+    RangeMediaDataSource(HttpDataSource http, int firstBytes, int chunkBytes, Prefix prefix, Refresh refresh) {
+        this.refresh = refresh;
         this.prefix = prefix;
         this.http = http;
         this.firstBytes = firstBytes;
@@ -81,6 +93,8 @@ final class RangeMediaDataSource implements DataSource {
     @Override public long open(DataSpec spec) throws IOException {
         readingPrefix = false;
         range = null;
+        // Media3 reopens the original item URI after a seek.
+        if (replacement != null && spec.uri.equals(original)) spec = spec.withUri(replacement);
         if (spec.length != C.LENGTH_UNSET || spec.httpMethod != DataSpec.HTTP_METHOD_GET) {
             return http.open(spec);
         }
@@ -114,6 +128,45 @@ final class RangeMediaDataSource implements DataSource {
         return http.open(spec);
     }
 
+    /** Recover on Media3's loader while the renderer still has samples from the previous range. */
+    private void openNextRange() throws IOException {
+        DataSpec next = range.subrange(consumed);
+        long size = Math.min(chunkBytes, remaining);
+        try {
+            openRange(next, size);
+        } catch (HttpDataSource.InvalidResponseCodeException denied) {
+            if (refresh == null || !ResolvingMediaSource.rejectedUrl(denied)) throw denied;
+            Uri rejected = next.uri;
+            for (int attempt = 0; attempt < 2; attempt++) {
+                http.close();
+                Uri fresh = refresh.next(rejected, denied);
+                if (fresh == null) break;
+                if (fresh.equals(rejected)) continue;
+                DataSpec candidate = next.withUri(fresh);
+                try {
+                    http.open(candidate.subrange(0, size));
+                } catch (HttpDataSource.InvalidResponseCodeException failure) {
+                    if (!ResolvingMediaSource.rejectedUrl(failure)) break;
+                    rejected = fresh;
+                    continue;
+                } catch (IOException failure) {
+                    if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+                    break;
+                }
+                // Never splice a full response, a different offset or a different length into the stream.
+                if (rangeLength(http, next.position) != next.position + remaining) break;
+                if (original == null) original = next.uri;
+                replacement = fresh;
+                range = candidate;
+                consumed = 0;
+                refresh.resumed();
+                return;
+            }
+            // Keep the original rejection so the player can still rebuild at the saved position.
+            throw denied;
+        }
+    }
+
     @Override public int read(byte[] buffer, int offset, int length) throws IOException {
         if (length == 0) return 0;
         if (range != null && remaining == 0) return C.RESULT_END_OF_INPUT;
@@ -127,13 +180,13 @@ final class RangeMediaDataSource implements DataSource {
                 return copied;
             }
             readingPrefix = false;
-            openRange(range.subrange(consumed), Math.min(chunkBytes, remaining));
+            openNextRange();
         }
         int count = http.read(buffer, offset, length);
         if (range != null && count == C.RESULT_END_OF_INPUT) {
             if (consumed == 0) throw new EOFException("Empty media range");
             http.close();
-            openRange(range.subrange(consumed), Math.min(chunkBytes, remaining));
+            openNextRange();
             count = http.read(buffer, offset, length);
         }
         if (range != null) {

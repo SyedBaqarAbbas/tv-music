@@ -9,7 +9,9 @@
 3. [YouTubeStreamResolver](../app/src/main/java/dev/ytmusictv/nativeapp/provider/YouTubeStreamResolver.java) uses NewPipeExtractor to find streams for the recording. It runs as a guest. A song can appear in search or in a signed-in library even if playback is restricted.
 4. Switching between audio and video keeps the recording and position. Auto caps video at 720p. The optional 4K path checks for hardware decoding and compatible SDR VP9 streams. Leaving Now Playing suspends video decoding while audio can continue.
 
-If the stream server rejects a media link with HTTP 403 or 410, the player drops the cached link and requests a fresh one at the current position. If playback becomes ready and the link fails again mid-song within a minute, [StreamRecovery](../app/src/main/java/dev/ytmusictv/nativeapp/playback/StreamRecovery.java) allows one final refresh after four seconds. Pausing, choosing another track or retrying manually supersedes the pending refresh. Persistent failures show a retry message.
+When the server rejects a continuation request with HTTP 403 or 410, [AudioRangeRefresh](../app/src/main/java/dev/ytmusictv/nativeapp/playback/AudioRangeRefresh.java) requests a fresh audio link while buffered samples keep playing. The loader can try twice, at least four seconds apart. It resumes at the first missing byte only if the format, revision, headers, offset and file length match. Slow or repeated rejections can still interrupt playback.
+
+If the loader cannot safely resume, the player drops the cached link and prepares the current item again at the saved position. If that link becomes playable and fails again mid-song within a minute, [StreamRecovery](../app/src/main/java/dev/ytmusictv/nativeapp/playback/StreamRecovery.java) allows one final player retry after four seconds. Pausing, choosing another track or retrying manually supersedes that pending retry. Persistent failures show a retry message.
 
 ## Where state lives
 

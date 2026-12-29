@@ -10,6 +10,7 @@ import java.time.Instant;
 public final class PlaybackDiagnostics {
     public enum Event {
         AUDIO_REQUESTED, AUDIO_RESOLVED, AUDIO_RESOLUTION_FAILED, READY,
+        AUDIO_RANGE_REFRESH, AUDIO_RANGE_RESUMED,
         VIDEO_RESOLUTION_FAILED, VIDEO_FALLBACK, AUTO_RETRY, MANUAL_RETRY, PLAYBACK_FAILED
     }
 
