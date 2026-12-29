@@ -170,6 +170,25 @@ public class PlaylistEditorTest {
         return getField(list().findViewHolderForAdapterPosition(position), control);
     }
 
+    @Test public void spotifyStartsOnTheTvWithoutPairingOrOpeningABrowserBeforeConfirmation() throws Exception {
+        showPlaylists();
+        action("Spotify");
+        Object spotify = getField(getField(app, "playlists"), "spotify");
+        ExecutorService worker = getField(spotify, "worker");
+        worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+        settle();
+        AlertDialog prompt = panel();
+        assertEquals("Sign in on TV", prompt.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+        prompt.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        settle();
+        assertNull(Shadows.shadowOf(app).getNextStartedActivity());
+        assertTrue(library.lists().isEmpty());
+        action("New playlist");
+        submit("A local list");
+        Button spotifyButton = getField(getField(app, "playlists"), "spotifyButton");
+        assertFalse(spotifyButton.isShown());
+    }
+
     @Test public void createsEmptyListsAndRequiresConfirmationBeforeDeleting() throws Exception {
         showPlaylists();
         assertEquals(0, list().getAdapter().getItemCount());

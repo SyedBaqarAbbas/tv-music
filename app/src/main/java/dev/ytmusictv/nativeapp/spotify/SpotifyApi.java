@@ -72,6 +72,7 @@ public final class SpotifyApi {
         if (token.isEmpty() || first && refresh.isEmpty()
                 || (first || reply.has("scope")) && !(scopes.contains("user-library-read") && scopes.contains("playlist-read-private")))
             throw new Problem("Spotify did not grant library access. Please reconnect.");
+        if (first && Thread.currentThread().isInterrupted()) throw new InterruptedException();
         if (!refresh.isEmpty()) credentials.save(refresh);
         access = token;
         validUntil = System.currentTimeMillis() + 1000L * Math.max(0, reply.optInt("expires_in", 3600) - 60);

@@ -988,7 +988,8 @@ public final class NativeTvActivity extends Activity {
         final LinearLayout page=vertical(),heading=row(),tools=row();
         final TextView name=title("Playlists"),detail=subtitle(getString(R.string.playlist_saved_here));
         final TextView hint=subtitle("");
-        final Button create,backButton,rename,delete,refresh,playAll,next,append,find;
+        final Button create,spotifyButton,backButton,rename,delete,refresh,playAll,next,append,find;
+        final SpotifyPanel spotify;
         List<Summary> index=Collections.emptyList();
         final RecyclerView list=recycler(this);
         Playlist current;
@@ -997,6 +998,8 @@ public final class NativeTvActivity extends Activity {
         PlaylistPage(){
             labels(heading,name,detail);
             create=primaryAction(heading,"New playlist",()->playlistEditor.name(null,Collections.emptyList(),this::open));
+            spotify=new SpotifyPanel(NativeTvActivity.this,playlistEditor,this::open);
+            spotifyButton=add(heading,"Spotify",spotify::open);
             backButton=add(heading,"Back",NativeTvActivity.this::onBackPressed);
             refresh=add(heading,"Refresh",this::reload);
             rename=add(heading,"Rename",()->playlistEditor.name(current,current.tracks,this::updateHeader));
@@ -1028,6 +1031,7 @@ public final class NativeTvActivity extends Activity {
             detail.setText(R.string.playlist_saved_here);
             hint.setText(shelf?"Loading playlists…":"Opening playlist…");
             create.setVisibility(shelf?View.VISIBLE:View.GONE);
+            spotifyButton.setVisibility(shelf?View.VISIBLE:View.GONE);
             backButton.setVisibility(shelf?View.GONE:View.VISIBLE);
             rename.setVisibility(View.GONE);delete.setVisibility(View.GONE);tools.setVisibility(View.GONE);
             focusTarget(shelf?create:refresh);
@@ -1066,7 +1070,7 @@ public final class NativeTvActivity extends Activity {
             rememberNavigation();
             if(item instanceof Playlist){
                 id=item.id;
-                create.setVisibility(View.GONE);backButton.setVisibility(View.VISIBLE);
+                create.setVisibility(View.GONE);spotifyButton.setVisibility(View.GONE);backButton.setVisibility(View.VISIBLE);
                 bind((Playlist)item);
                 focusTarget(find);
             }else{
@@ -2504,6 +2508,7 @@ public final class NativeTvActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();resumed=true;covers.setRunning(true);refreshPreloads();
         if(screen==Screen.PLAYLISTS)playlists.reload();
+        playlists.spotify.resume();
         if(screen==Screen.ARTIST)scheduleArtistSongs();
         if(screen==Screen.NOW){updateNow();updateTransport();}
         else preparePlayingArtist();
@@ -2513,6 +2518,7 @@ public final class NativeTvActivity extends Activity {
         finishOkHold(false);
         if(coverBackdrop!=null)coverBackdrop.finish();
         playlistEditor.leave();
+        playlists.spotify.pause();
         if(phones!=null)phones.close();
         artistSongRows.stopPaging();
         cancelArtistPlay();
@@ -2776,6 +2782,7 @@ public final class NativeTvActivity extends Activity {
         if(coverBackdrop!=null)coverBackdrop.finish();
         if(libraryDrawer!=null)libraryDrawer.dismiss();
         if(appearanceDialog!=null)appearanceDialog.dismiss();
+        playlists.spotify.close();
         playlistEditor.close();
         closeLikeWriter();
         destroyed=true;dismissQualityDialog();video.setKeepScreenOn(false);main.removeCallbacks(hideFullscreenControlsTask);cancelArtworkRepair();cancelNativeVoice(false,false);videoCaptureGeneration++;main.removeCallbacksAndMessages(null);playingArtist.close();provider.close();libraryProvider.close();lyrics.stop();covers.close();
