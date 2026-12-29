@@ -106,7 +106,8 @@ final class RangeMediaDataSource implements DataSource {
                 return remaining;
             }
         } catch (HttpDataSource.InvalidResponseCodeException e) {
-            if (e.responseCode != 400 && e.responseCode != 403 && e.responseCode != 416) throw e;
+            // A forbidden link needs a fresh resolution, not a second read on the same URL.
+            if (e.responseCode != 400 && e.responseCode != 416) throw e;
         }
         // A server without range support must not truncate the song at the first chunk.
         http.close();
